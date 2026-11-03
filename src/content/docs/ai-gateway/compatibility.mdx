@@ -264,9 +264,9 @@ from weakest to strongest:
 
 | Level | `privacy` | Meaning |
 |-------|-----------|---------|
-| Anonymous | `"anonymized"` | Varity withholds your identity and raw key data from the provider; the provider still processes the content under its disclosed handling terms. |
-| Private | `"private"` | The provider's contract supports the required retention and training posture. It is not confidential compute. |
-| TEE | `"tee"` | The route has current, Varity-verified hardware attestation and is served in a confidential enclave. |
+| Anonymous | `"anonymized"` | Varity withholds your identity and raw key data from the provider. Varity's gateway and the provider's API see the prompt, and the provider may keep it under its own handling terms. |
+| Private | `"private"` | Varity's gateway and the provider's API see the prompt. The provider's contract supports the required retention and training posture. It is not confidential compute. |
+| TEE | `"tee"` | The route has current, Varity-verified hardware attestation and is served in a confidential enclave. Varity's gateway and the provider's API still see the prompt in plaintext. |
 
 `privacy_routes` lists the route set behind `privacy` (for example
 `["private", "anonymized"]` when a model has routes at both levels). This field
@@ -312,6 +312,10 @@ non-confidential route. Retry later, or choose a non-confidential model.
 
 **What TEE does not prove.**
 
+- The prompt is not encrypted end to end. Varity's gateway reads it in
+  plaintext to route and meter the request, and the provider's API receives it
+  in plaintext before it reaches the enclave. Only the model serving step runs
+  inside the attested hardware.
 - It is not end-to-end encryption of your whole workflow. It covers the model
   serving the request, not your application, your client, or what you do with
   the answer.
