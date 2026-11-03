@@ -47,7 +47,7 @@ them.
 
 Set two variables and send a request. This is the whole integration.
 
-  
+  **curl:**
 
     ```bash
     curl https://ai.varity.app/v1/chat/completions \
@@ -61,8 +61,7 @@ Set two variables and send a request. This is the whole integration.
       }'
     ```
 
-  
-  
+  **Python:**
 
     ```python
     # pip install openai
@@ -82,8 +81,7 @@ Set two variables and send a request. This is the whole integration.
     print(response.choices[0].message.content)
     ```
 
-  
-  
+  **Node:**
 
     ```javascript
     // npm install openai
@@ -101,8 +99,6 @@ Set two variables and send a request. This is the whole integration.
 
     console.log(response.choices[0].message.content);
     ```
-
-  
 
 `base_url` / `baseURL` is the only line that differs from an OpenAI setup. Model
 ids come from the Varity catalog, not OpenAI's. See
@@ -213,7 +209,7 @@ model error.
 Set `stream: true` for server-sent events, exactly as with OpenAI. Read
 `capabilities.streaming` per model rather than assuming it is universal.
 
-  
+  **curl:**
 
     ```bash
     curl https://ai.varity.app/v1/chat/completions \
@@ -228,8 +224,7 @@ Set `stream: true` for server-sent events, exactly as with OpenAI. Read
       }'
     ```
 
-  
-  
+  **Python:**
 
     ```python
     stream = client.chat.completions.create(
@@ -244,8 +239,7 @@ Set `stream: true` for server-sent events, exactly as with OpenAI. Read
             print(delta, end="")
     ```
 
-  
-  
+  **Node:**
 
     ```javascript
     const stream = await client.chat.completions.create({
@@ -258,8 +252,6 @@ Set `stream: true` for server-sent events, exactly as with OpenAI. Read
       process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
     }
     ```
-
-  
 
 Streaming *tool calls* are a narrower capability than streaming text, and are
 only supported on some models. Check `capabilities.streaming_tool_calls` before
@@ -338,8 +330,10 @@ Create, list, and revoke keys on the **Inference keys** tab.
 - Each key is identified by an id of the form `vki_…`.
 - A key can be limited to a list of up to 64 model ids. An empty list allows
   every model, including models added later.
-- A key has a privacy floor, `private` or `anonymized`. An `anonymized` key
-  requires the account itself to allow anonymized processing first.
+- A key has a privacy floor: `anonymized`, `private` or `tee`. An `anonymized`
+  key requires the account itself to allow anonymized processing first. A key's
+  floor only tightens the account's; the strictest floor wins, and a `tee` key
+  can call only TEE models. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing).
 - A key can carry its own `requests_per_minute` and `concurrency_limit` (the
   smaller of the key's and the account's bound applies), a spending budget, and
   an expiry.
@@ -420,7 +414,7 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `POST /v1/images/edits` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with base64 image data (`image/png`, `image/jpeg`, `image/webp`); a source image or mask at or above 25 MB is rejected. |
 | `POST /v1/audio/transcriptions` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with the audio as a base64 typed part; the model must advertise `capabilities.transcription`. Returns JSON, or plain text when `response_format` is `text`. No streaming mode. |
 | `POST /v1/audio/speech` | **Supported.** Requires a bearer API key. The model must advertise `capabilities.speech` and the format must be one of its `capabilities.speech_formats`. Returns audio bytes with a matching `audio/*` content type; `stream: true` gives a chunked binary response, not SSE. |
-| `GET /v1/models/{id}` | **Not implemented.** Returns `404`. Fetch the list and filter client-side. |
+| `GET /v1/models/{id}` | **Supported.** Public, no key required. One catalog entry by Varity model id (`models.retrieve`). An unlisted id returns `404 model_not_found`. |
 | `POST /v1/completions` (legacy text completions) | **Not implemented.** Returns `404`. |
 | `POST /v1/responses` | **Not implemented.** Returns `404`. |
 | `/v1/assistants` | **Not implemented.** Returns `404`. |
@@ -574,6 +568,7 @@ that response; the column below is what the gateway publishes today.
 | `model_not_allowed` | `403` | no | The model exists but this credential's model scope excludes it. |
 | `tenant_not_admitted` | `403` | no | Managed inference is not enabled for the account, or the key is expired. |
 | `privacy_policy_violation` | `403` | no | The request asked for a privacy floor weaker than the account's. |
+| `confidential_feature_unsupported` | `400` | no | A request to a TEE model asked for web search, X search, link reading or a provider-default system prompt. See [TEE models](#tee-models). |
 | `duplicate_request` | `409` | no | The idempotency identity was already admitted. |
 | `request_cancelled` | `499`, `408` | no | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it. |
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes or the client disconnects. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
@@ -591,6 +586,7 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 |------|------|-----------|-------|
 | `model_unavailable` | `503` | yes | No callable route for this model right now. Choose another model or retry. |
 | `privacy_route_unavailable` | `403` | no | The model has no callable route at the required privacy level. |
+| `confidential_attestation_unavailable` | `503` | yes | The TEE model's enclave attestation is not currently fresh. Retry later or choose a non-confidential model; Varity never serves it from a weaker route. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
 | `upstream_balance_exhausted` | varies | no | Provider funding is exhausted. Varity's problem, not yours; pick another model. |
@@ -637,20 +633,70 @@ provider does with a request depends on the model's privacy class; see
 
 ## Privacy Routing
 
-The live catalog reports two routing privacy classes: `privacy: "private"` with
-`privacy_routes: ["private"]`, and `privacy: "anonymized"` with
-`privacy_routes: ["anonymized"]`. This field has no OpenAI equivalent; it is
-Varity-specific catalog metadata describing how each model is routed. Read it per
-model.
+Every model in the live catalog carries one of three routing privacy classes,
+from weakest to strongest:
 
-Your account has a privacy floor. A new account starts at `anonymized`, with
-nothing to acknowledge, which lets requests use both `private` and `anonymized`
-models. Set it to `private` with `PUT /v1/inference/policy` (or on the portal's
-**Gateway settings** tab) and only `private` models are callable. A `PUT` that
-sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. A single chat request can
-tighten the floor, never loosen it, with
-`"varity_extensions": { "privacy_floor": "private" }`; asking for a weaker floor
-than the account's returns `403 privacy_policy_violation`.
+| Level | `privacy` | Meaning |
+|-------|-----------|---------|
+| Anonymous | `"anonymized"` | Varity withholds your identity and raw key data from the provider; the provider still processes the content under its disclosed handling terms. |
+| Private | `"private"` | The provider's contract supports the required retention and training posture. It is not confidential compute. |
+| TEE | `"tee"` | The route has current, Varity-verified hardware attestation and is served in a confidential enclave. |
+
+`privacy_routes` lists the route set behind `privacy` (for example
+`["private", "anonymized"]` when a model has routes at both levels). This field
+has no OpenAI equivalent; it is Varity-specific catalog metadata describing how
+each model is routed. Read it per model.
+
+### Floors: request, key and account
+
+A floor is the weakest privacy level a request may use. Three floors apply, and
+the strictest one wins:
+
+- **Account floor.** A new account starts at `anonymized`, with nothing to
+  acknowledge, which lets requests use every level. Set it to `private` or
+  `tee` with `PUT /v1/inference/policy` (or on the portal's **Gateway settings**
+  tab). A `PUT` that sets it to `anonymized` carries
+  `acknowledge_anonymized_processing: true`.
+- **Key floor.** An inference key can carry its own `privacy_floor`
+  (`anonymized`, `private` or `tee`). It only ever tightens the account floor;
+  a key with no floor inherits the account's.
+- **Request floor.** A single chat request can tighten the floor, never loosen
+  it, with `"varity_extensions": { "privacy_floor": "tee" }` (or `"private"`).
+  Asking for a weaker floor than the account's returns
+  `403 privacy_policy_violation`.
+
+A request is served only by a route at or above its effective floor. With a
+`tee` floor, only TEE models are callable, and Varity never falls back to a
+weaker route. A model with no route at the required level answers
+`403 privacy_route_unavailable`.
+
+### TEE models
+
+A TEE model's catalog entry carries `privacy: "tee"` and a `confidential`
+object describing what Varity verified (`attestation_scope`, `attested_at` and
+`verification`).
+
+**What TEE proves.** Before routing a request to a TEE model, Varity checks a
+fresh hardware attestation of the serving enclave: the CPU quote and the GPU
+attestation must verify, and every answer must carry the provider's TEE
+confirmation before it is returned. When the attestation is not currently
+fresh, the request is refused with a retryable
+`503 confidential_attestation_unavailable` instead of running on a
+non-confidential route. Retry later, or choose a non-confidential model.
+
+**What TEE does not prove.**
+
+- It is not end-to-end encryption of your whole workflow. It covers the model
+  serving the request, not your application, your client, or what you do with
+  the answer.
+- Response signatures are checked for a sample of answers, after delivery. A
+  signature made by the provider's gateway is recorded, but it is not bound to
+  the enclave, so it does not show that an enclave signed the answer. Neither
+  kind of signature proves the response content.
+
+Requests to a TEE model cannot use web search, X search, link reading or
+provider-default system prompts, because each would move content outside the
+enclave; such requests are refused with `400 confidential_feature_unsupported`.
 
 ## Next Steps
 
@@ -1241,7 +1287,8 @@ curl https://ai.varity.app/v1/models
 (`"anonymized"` on this unauthenticated route). Varity adds fields OpenAI does
 not return on each entry: `display_name`, `maker`, `capabilities`,
 `context_window`, `max_completion_tokens`, `privacy`, `privacy_routes`,
-`availability`, `refreshed_at`, and `customer_pricing`.
+`availability`, `refreshed_at`, and `customer_pricing`. TEE models also carry
+`confidential`.
 
 Do not hardcode the catalog. Resolve models at runtime from `/v1/models` and read
 `capabilities` per model. The catalog changes without a docs release.
@@ -1294,8 +1341,9 @@ Each entry in `data` carries these Varity fields:
 | `capabilities.speech` | boolean | `true` when `POST /v1/audio/speech` accepts the model; `speech_formats` lists its output formats |
 | `context_window` | integer | Total tokens, input plus output |
 | `max_completion_tokens` | integer | Ceiling on generated tokens |
-| `privacy` | string | Routing privacy class. The live catalog contains both `"private"` and `"anonymized"` entries |
-| `privacy_routes` | array | Route set matching `privacy` |
+| `privacy` | string | Strongest routing privacy class: `"anonymized"`, `"private"` or `"tee"`. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing) |
+| `privacy_routes` | array | Every route class the model has, strongest first, for example `["private", "anonymized"]` |
+| `confidential` | object | TEE models only: `modes` (`["tee"]`), `attestation_scope`, `attested_at`, and `verification`, which states what Varity checked. See [TEE models](/ai-gateway/compatibility/#tee-models) |
 | `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
@@ -1373,9 +1421,12 @@ the current managed rate for the model's preferred route, not a permanent
 guarantee: each admitted request snapshots its own price before it runs.
 
 These are the rates for requests sent with an inference key: the provider's
-cost plus 5%, with cached-input discounts passed through. Chat and Build in the
-Developer Portal are charged to the same balance, have no per-action price, and
-are not priced from this field.
+cost plus 5%, with cached-input discounts passed through.
+
+#### Chat and Build have no per-action price
+
+Chat and Build in the Developer Portal are charged to the same balance, but
+they have no per-action price and are not priced from `customer_pricing`.
 
 Input and output prices both vary widely across the catalog and change with it,
 so read `customer_pricing` per model instead of carrying a range from this page.
@@ -1392,8 +1443,9 @@ large answer, so read both fields per model.
 - **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
 - **Cost sensitive?** Sort the live catalog by `customer_pricing.input` within one `unit`; rates change with the catalog, so do not rely on a named model.
 
-There is no per-model retrieval route. `GET /v1/models/{id}` returns `404`; fetch
-the list and filter it client-side.
+`GET /v1/models/{id}` returns one catalog entry by its Varity model id (the
+OpenAI SDK's `models.retrieve`); an id the catalog does not list returns
+`404 model_not_found`.
 
 ## Next Steps
 
@@ -1590,7 +1642,7 @@ OpenAPI parameter is authoritative.
 
 Do not fire concurrent create requests with the same idempotency key; atomic concurrent idempotency is a backend hardening follow-up for v1.
 
-  
+  **Repository:**
 
     ```bash
     curl -X POST https://varity.app/api/deployments \
@@ -1605,8 +1657,7 @@ Do not fire concurrent create requests with the same idempotency key; atomic con
       }'
     ```
 
-  
-  
+  **Image:**
 
     ```bash
     curl -X POST https://varity.app/api/deployments \
@@ -1622,8 +1673,7 @@ Do not fire concurrent create requests with the same idempotency key; atomic con
       }'
     ```
 
-  
-  
+  **Template:**
 
     ```bash
     curl -X POST https://varity.app/api/templates/agent-zero/deploy \
@@ -1632,8 +1682,6 @@ Do not fire concurrent create requests with the same idempotency key; atomic con
       -H "Idempotency-Key: deploy-agent-zero-001" \
       -d '{ "name": "my-agent" }'
     ```
-
-  
 
 The `202` response includes `id`, `app_name`, `status: "deploying"`, `runtime`, `run_id`, and `status_url`. `public_url` is **not** guaranteed on acceptance. On the durable path the URL is only projected once the canonical route is proven, so read it from the deployment once the run succeeds rather than from the create response.
 
@@ -2004,7 +2052,7 @@ moves ahead of the reference's release marker.
 
 ## Setup
 
-  
+  **Cursor:**
     Add this to `.cursor/mcp.json` in your project:
 
     ```json
@@ -2019,15 +2067,15 @@ moves ahead of the reference's release marker.
     ```
 
     Restart Cursor after saving the file.
-  
-  
+
+  **Claude Code:**
     Run once:
 
     ```bash
     claude mcp add varity -- npx -y @varity-labs/mcp
     ```
-  
-  
+
+  **VS Code:**
     Add this to `.vscode/mcp.json`:
 
     ```json
@@ -2040,10 +2088,9 @@ moves ahead of the reference's release marker.
       }
     }
     ```
-  
-  
+
+  **Windsurf:**
     Add the same server entry to `~/.codeium/windsurf/mcp_config.json`.
-  
 
 ## Authentication
 
@@ -2154,19 +2201,15 @@ Varity is built to be driven from your AI coding tool. Add the MCP server once, 
 
 ## Available Tools
 
-  
     Model Context Protocol server for Cursor, Claude Code, VS Code, and Windsurf. Deploy, search docs, and manage apps from your AI editor.
 
     [View Spec →](/ai-tools/mcp-server-spec)
-  
-  
+
     Machine-readable documentation for AI assistants. Available in two formats: `/llms.txt` (summary) and `/llms-full.txt` (detailed).
-  
-  
+
     Deploy and operate apps programmatically. Machine-readable [`/openapi.yaml`](/openapi.yaml) (HTTP API) and [`/mcp-schema.json`](/mcp-schema.json) (MCP tools).
 
     [View API Reference →](/ai-tools/api-reference)
-  
 
 ## Quick Start: MCP Server
 
@@ -3158,18 +3201,13 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 
 ## What You Can Do
 
-  
     Deploy supported Node, Python, Go, static, and Docker workloads with one command.
-  
-  
+
     Move an existing Vercel app to Varity in one step: analyze, transform, and deploy.
-  
-  
+
     List deployments, view status and runtime logs, and redeploy or restart an app on the same URL.
-  
-  
+
     Run diagnostics to ensure your development environment is ready.
-  
 
 ## Commands at a Glance
 
@@ -3411,35 +3449,25 @@ If your project includes a `prisma/schema.prisma` file, Varity reads the `dataso
 
 ## What Each Service Provides
 
-  
     A relational database for structured data. Includes vector extension support, which means you can store and query embeddings for AI features without any additional setup.
 
     Your app receives `DATABASE_URL` automatically.
-  
 
-  
     An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries.
 
     Your app receives `REDIS_URL` automatically.
-  
 
-  
     A document database for flexible, schema-optional data. Good for apps where data shape varies across records.
 
     Your app receives `MONGODB_URI` automatically.
-  
 
-  
     A relational database for apps and frameworks that expect MySQL. Auto-provisioned alongside your app when a MySQL client is in your dependencies.
 
     Your app receives `MYSQL_URL` automatically.
-  
 
-  
     Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. No separate bucket to provision. Auto-wired when your dependencies include an S3 client (`@aws-sdk/client-s3`, `boto3`, or `minio`).
 
     Your app receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` automatically.
-  
 
 Auto-provisioned databases are in beta. They are great for getting an app running end-to-end without standing up a separate database service; bring your own managed database (via [environment variables](/deploy/env-variables)) for workloads that need durability guarantees.
 
@@ -3629,11 +3657,15 @@ The response tells you whether the deployment supports a custom domain, and retu
 
 The records depend on whether you are attaching a subdomain or a root domain. Use the values returned by the API rather than copying the examples below.
 
+**Subdomain:**
+
 A subdomain routes with a single CNAME record pointing at the value in `expectedCname`:
 
 | Type  | Name (Host) | Value               |
 |-------|-------------|---------------------|
 | CNAME | `app`       | `expectedCname`     |
+
+**Root domain:**
 
 A root domain cannot hold a CNAME, so it takes an A record pointing at `expectedA`, plus the TXT record in `challenge` that proves the zone is yours. Both are required:
 
@@ -3726,18 +3758,13 @@ When your code needs a database, Varity provisions one in the same deployment an
 
 Varity detects these from your dependencies and provisions them alongside your app:
 
-  
     Relational database, with `pgvector` for embeddings. Injected as `DATABASE_URL`.
-  
-  
+
     In-memory cache / store. Injected as `REDIS_URL`.
-  
-  
+
     Document database. Injected as `MONGODB_URI`.
-  
-  
+
     Relational database. Injected as `MYSQL_URL`.
-  
 
 Varity also provisions an **S3-compatible object store** (`MINIO_URL`,
 `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) when the current detection contract
@@ -3789,7 +3816,7 @@ Public and private Docker/OCI images are supported when the image starts a runna
 
 ## Three Ways to Deploy an Image
 
-  
+  **CLI:**
 
   Pass an image reference instead of a project directory:
 
@@ -3813,8 +3840,7 @@ Public and private Docker/OCI images are supported when the image starts a runna
     --image-password my-password
   ```
 
-  
-  
+  **Developer Portal:**
 
   1. Open [developer.store.varity.so/dashboard/deploy](https://developer.store.varity.so/dashboard/deploy?utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=docker-image-dashboard)
   2. Select the **Docker image** tab
@@ -3822,14 +3848,11 @@ Public and private Docker/OCI images are supported when the image starts a runna
   4. For a private image, add the registry host, username, and password or secret value
   5. Click deploy
 
-  
-  
+  **MCP (AI coding tools):**
 
   If you have the [Varity MCP server](/ai-tools/mcp-server-spec) installed in Claude Code, Cursor, or another AI coding tool, the `varity_deploy` tool accepts an `image` parameter (plus optional `port` and `image_credentials` for private registries). Ask:
 
   > "Deploy the Docker image ghcr.io/acme/my-api:1.4.2 on Varity"
-
-  
 
 ## Public vs. Private Registries
 
@@ -3923,19 +3946,14 @@ A brand-new dynamic app can briefly show a connection error for a minute or two 
 
 Everything after deploy lives in the dashboard:
 
-  
     See whether your app is live, and follow each deployment's progress.
-  
-  
+
     View your app's output to diagnose issues.
-  
-  
+
     See the monthly maximum for each app, prorated by running time. It doesn't move with traffic.
-  
-  
+
     Request app teardown from the dashboard, then verify terminal cleanup and
     billing state. Acceptance is not closure proof.
-  
 
 ## What Varity Handles for You
 
@@ -4025,7 +4043,6 @@ All of this happens automatically.
 
 Choose the right hosting for your application type:
 
-  
     **Best for**: React, Vue, Next.js static exports, documentation, landing pages
 
     **Features**:
@@ -4037,8 +4054,7 @@ Choose the right hosting for your application type:
     ```bash
     varitykit app deploy
     ```
-  
-  
+
     **Best for**: Full-stack apps, APIs, real-time applications, databases
 
     **Features**:
@@ -4050,7 +4066,6 @@ Choose the right hosting for your application type:
     ```bash
     varitykit app deploy --hosting dynamic
     ```
-  
 
 ## Before You Deploy
 
@@ -4605,18 +4620,13 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 Varity detects supported source projects from files already in your repo:
 
-  
     Next.js, React, Vue, Astro, Qwik, Vite, Express, Fastify, NestJS, Koa, and Hono are detected from `package.json` and framework config.
-  
-  
+
     FastAPI, Django, and Flask are detected from `requirements.txt`, `pyproject.toml`, and app entry files.
-  
-  
+
     Go modules deploy when the project builds to a runnable HTTP service.
-  
-  
+
     Plain static output deploys as static hosting at a `varity.app` path.
-  
 
 Source deployments do not require a local Docker install. Unsupported source languages return a clear unsupported stack error. You can still deploy those workloads by providing a runnable Docker or OCI image.
 
@@ -4830,155 +4840,123 @@ The following frameworks work today. Varity detects them from your project files
 
 ### JavaScript and TypeScript
 
-  
     Full-stack React framework. Static exports and server-rendered apps both work.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Client-side React apps built with Vite or Create React App.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Vue 3 single-page applications.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Astro apps, including static documentation or content sites.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Qwik and QwikCity projects.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Vite projects are auto-detected and deployed as static apps.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Node.js HTTP server with Express.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     High-performance Node.js API server.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Opinionated Node.js framework for scalable server-side apps.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Lightweight Node.js middleware framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Ultra-fast edge-friendly web framework for Node.js.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 ### Python
 
-  
     Modern async Python API framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Full-featured Python web framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Lightweight Python web framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 ### Go
 
-  
     Go projects with a `go.mod` file are supported.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 ### Static
 
-  
     Static sites with an `index.html` file are supported.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 You do not need to tell Varity which framework you are using. It reads your `package.json`, `requirements.txt`, or project structure and figures it out.
 
@@ -5197,21 +5175,15 @@ Varity serves three deployment categories:
 
 ### Applications
 
-  
     Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono.
-  
-  
+
     FastAPI, Django, Flask.
-  
-  
+
     Plain HTML and supported static build outputs.
-  
-  
+
     Go modules with a runnable HTTP service.
-  
-  
+
     Deploy public or private Docker/OCI images that run an HTTP service.
-  
 
 See [Supported Frameworks](/deploy/supported-frameworks/) for the full detection matrix.
 
@@ -5386,18 +5358,13 @@ For the exact framework matrix, use [Supported Frameworks](/deploy/supported-fra
 
 ## What Varity Reads
 
-  
     Package manifests, Python requirements, Go modules, framework config, build output, and Docker image settings.
-  
-  
+
     App name, hosting mode, port, environment variables, image reference, and registry credentials when supplied.
-  
-  
+
     Database, cache, object storage, and model runtime dependencies that map to supported services.
-  
-  
+
     CLI flags, dashboard fields, or MCP tool arguments passed by your AI coding tool.
-  
 
 ## What Varity Returns
 
@@ -5456,14 +5423,14 @@ Install the Varity tools that fit how you work. The MCP server is the primary pa
 
 The MCP server connects Varity to your AI coding tool. It gives you a full set of tools for deploying, monitoring, and managing apps using plain English. You do not need to add any code to your project.
 
-  
+  **Claude Code:**
     ```bash
     claude mcp add varity -- npx -y @varity-labs/mcp
     ```
 
     Restart Claude Code after running this command. You will see Varity tools available in your session.
-  
-  
+
+  **Cursor:**
     Add the following to `.cursor/mcp.json` in your project:
 
     ```json
@@ -5478,8 +5445,8 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
     ```
 
     Restart Cursor after saving the file.
-  
-  
+
+  **Other AI tools:**
     For any MCP-compatible AI tool, use:
 
     ```json
@@ -5490,7 +5457,6 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
     ```
 
     Refer to your AI tool's documentation for how to add MCP servers.
-  
 
 Once the MCP server is installed, you do not need to add any code to your app to deploy it. Varity builds from your project's GitHub repository, so push the project to GitHub first (the MCP can do this with `varity_create_repo`).
 
@@ -5614,7 +5580,6 @@ shipped developer interfaces and current limits.
 
 ## Start Here
 
-  
     Add the MCP server to Claude Code, Cursor, Windsurf, or VS Code.
 
     ```bash
@@ -5622,8 +5587,7 @@ shipped developer interfaces and current limits.
     ```
 
     [Set up MCP](/ai-tools/mcp-server-spec/)
-  
-  
+
     Install `varitykit` and deploy from a supported project folder.
 
     ```bash
@@ -5632,7 +5596,6 @@ shipped developer interfaces and current limits.
     ```
 
     [Quickstart](/getting-started/quickstart/)
-  
 
 ## What Varity Supports Today
 
@@ -5755,29 +5718,23 @@ Deploy an existing Python web app to Varity in one command. Varity detects your 
 
 3. **Confirm it runs locally** (optional)
 
-   
-     
+     **FastAPI:**
 
      ```bash
      uvicorn main:app --reload
      ```
 
-     
-     
+     **Django:**
 
      ```bash
      python manage.py runserver
      ```
 
-     
-     
+     **Flask:**
 
      ```bash
      flask run
      ```
-
-     
-   
 
 4. **Deploy to Varity**
 
@@ -5825,15 +5782,11 @@ Description: Get started with Varity in minutes. Migrate an existing app, deploy
 
 Three ways to get started. Pick the one that fits where you are today.
 
-  
     You already have an app on Vercel. The migration tool moves it and deploys it.
-  
-  
+
     Already have code? Deploy directly from your project folder.
-  
-  
+
     Using Claude Code or Cursor? Add the Varity MCP server and ask your AI tool to deploy.
-  
 
 ---
 
@@ -5889,13 +5842,12 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
 
 1. **Add the Varity MCP server**
 
-   
-     
+     **Claude Code:**
        ```bash
        claude mcp add varity -- npx -y @varity-labs/mcp
        ```
-     
-     
+
+     **Cursor:**
        Add this to your Cursor MCP config (`~/.cursor/mcp.json`):
 
        ```json
@@ -5908,8 +5860,6 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
          }
        }
        ```
-     
-   
 
 2. **Open your project and ask your AI tool to deploy**
 
@@ -6004,18 +5954,13 @@ Use [Pricing and Costs](/resources/pricing/) for the current pricing workflow an
 
 ## What This Means in Practice
 
-  
     Your bill is planned around the app profile before deploy, then stays tied to that profile as traffic changes.
-  
-  
+
     Supported source projects and runnable images can deploy from the CLI, dashboard, or AI editor workflow.
-  
-  
+
     Varity applies hosting defaults, runtime variables, credentials, and detected service wiring for the supported surface.
-  
-  
+
     Unsupported source stacks, business critical data, and unreleased features are documented openly so teams can plan around the beta.
-  
 
 ## When Varity Is a Good Fit
 
@@ -6053,7 +5998,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
 
 ## Install the MCP server
 
-  
+  **Claude Code:**
     Run this once from any directory:
 
     ```bash
@@ -6067,8 +6012,8 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     ```
 
     You should see `varity` in the list.
-  
-  
+
+  **Cursor:**
     Create `.cursor/mcp.json` in your project root:
 
     ```json
@@ -6083,8 +6028,8 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     ```
 
     Restart Cursor. The Varity tools appear in the MCP tool list under the agent panel.
-  
-  
+
+  **Windsurf:**
     Add to `~/.codeium/windsurf/mcp_config.json`:
 
     ```json
@@ -6099,8 +6044,8 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     ```
 
     Restart Windsurf to load the server.
-  
-  
+
+  **VS Code (Copilot):**
     Add to `.vscode/mcp.json` in your workspace:
 
     ```json
@@ -6113,7 +6058,6 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
       }
     }
     ```
-  
 
 Node.js 22.11 or later and Python 3.11 or later are required. If you do not have `varitykit` installed, your AI editor will prompt you to install it: `pipx install varitykit`.
 
@@ -6343,27 +6287,23 @@ Description: Predictable cloud hosting for a Next.js app with a database, automa
 
 Deploy a production Next.js app with a database and a live URL. No server configuration, no environment variable setup, no infrastructure decisions.
 
-  
     Varity detects your framework, wires your database, and deploys from your editor or terminal.
-  
-  
+
     Up to a fixed monthly maximum per app, prorated by running time. An unchanged profile keeps the same price as traffic grows. No DevOps overhead.
-  
 
 ## Two ways to deploy
 
 You can deploy from your AI editor using the Varity MCP server (the fastest path), or from the terminal using the CLI.
 
-  
+  **From Claude Code or Cursor (MCP):**
     **Step 1. Add the Varity MCP server**
 
-    
-      
+      **Claude Code:**
         ```bash
         claude mcp add varity -- npx -y @varity-labs/mcp
         ```
-      
-      
+
+      **Cursor:**
         Add to `.cursor/mcp.json` in your project root:
 
         ```json
@@ -6378,8 +6318,8 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
         ```
 
         Restart Cursor.
-      
-      
+
+      **Windsurf:**
         Add to `~/.codeium/windsurf/mcp_config.json`:
 
         ```json
@@ -6392,8 +6332,6 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
           }
         }
         ```
-      
-    
 
     **Step 2. Ask your AI to deploy**
 
@@ -6412,8 +6350,8 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
     ```
 
     You will get the live URL, framework detected, build time, and status.
-  
-  
+
+  **From the terminal (CLI):**
     **Step 1. Install the CLI**
 
     ```bash
@@ -6441,7 +6379,6 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
     ```
 
     Your app is live. The terminal prints your URL.
-  
 
 ## What gets auto-configured
 
@@ -6501,7 +6438,7 @@ No environment variables to copy, no credential files to manage. The auto-wired 
    Detecting framework...   Next.js (App Router)
    Building app...          Done in 42s
    Deploying...             Done in 18s
-   
+
    Live at: https://my-nextjs-app.varity.app/
    ```
 
@@ -7361,20 +7298,34 @@ Security is a partnership between Varity and you. This page explains what Varity
 - **Validated deploy inputs:** the public deploy interfaces validate supported
   source, image, network, and resource shapes before execution.
 
+- **TEE models in the AI Gateway:** models with the `tee` privacy class run in
+  a hardware-attested confidential enclave that Varity verifies before routing
+  each request, with no fallback to a weaker route. This covers model serving
+  only; it is not end-to-end encryption of your workflow. See
+  [Privacy Routing](/ai-gateway/compatibility/#privacy-routing) for what it
+  does and does not prove.
+
 These are scoped platform controls, not a certification statement or a claim
 that Varity and the selected infrastructure never process customer data.
 
+## Console access to your machines
+
+The browser Console signs in to a machine through your Varity account, using a
+Varity-managed SSH key that is added to the machine's `authorized_keys`. Its
+line ends with the comment `varity-managed-console-key`.
+
+- **Turn off Console for this machine** stops Console access for that machine.
+  Any open Console session closes, and your own SSH keys keep working.
+- The managed key line stays in `authorized_keys` until you delete it. Only
+  deleting that line removes the access completely.
+
 ## Shared-responsibility model
 
-  
     The platform and control plane: edge encryption, routing, the deploy pipeline, secret injection, and patching our own services.
-  
-  
+
     The underlying hosts: physical security, the host operating system, and container-runtime isolation. Varity selects and continuously evaluates providers.
-  
-  
+
     Your application: your code and dependencies, your in-app authentication, the secret values you set, and the data your app stores.
-  
 
 ## Your responsibilities in practice
 
@@ -7389,7 +7340,8 @@ Found a security issue? Email **security@varity.so**. Please report it responsib
 
 ## On our roadmap
 
-Platform-managed encryption at rest, broader confidential-compute coverage,
+Platform-managed encryption at rest, confidential-compute coverage beyond the
+AI Gateway's TEE models,
 tamper-evident audit logging, team role controls, fully homomorphic encryption,
 and post-quantum migration are roadmap architecture. They are not current
 product-wide controls. Any future confidential-compute statement will name the
@@ -7935,7 +7887,7 @@ The proven path for these templates is the **Developer Portal**. Open the templa
 
 If you prefer the terminal or your AI editor, deploy the same certified templates by template ID:
 
-  
+  **CLI:**
 
   Use the portal or MCP tools to find the certified template ID, then deploy it from the CLI. Pass any required environment variables with repeated `--env` flags:
 
@@ -7943,16 +7895,13 @@ If you prefer the terminal or your AI editor, deploy the same certified template
   varitykit app deploy --template flowise --name my-flowise
   ```
 
-  
-  
+  **MCP (AI coding tools):**
 
   With the [Varity MCP server](/ai-tools/mcp-server-spec) installed, ask your AI editor to use the template tools:
 
   > "Show details for Agent Zero, then deploy Agent Zero on Varity"
 
   The MCP should call `varity_template_info` first, then `varity_deploy_template` with `template: "agent-zero"`. Use `varity_deploy` for a local project or Docker image.
-
-  
 
 The rest of this guide covers deploying an agent you wrote yourself.
 
@@ -8303,8 +8252,9 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `refreshed_at`: no description in the contract
 - `evidence`: see #/components/schemas/CapabilityEvidenceMap
 
-### Models (196)
+### Models (202)
 
+- `abliterated-large-flash`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.3125 output 2.625 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.1496abe25f3c5dde)
 - `abliterated-large-v2`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 3.15 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.01822ec28ea991ab)
 - `aion-3-0`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 3.9375 output 7.875 cached_input 0.984375 (price set 2026-10-18.ai-api.v5.35914f9bc861f0aa)
 - `aion-3-0-mini`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 0.91875 output 1.8375 cached_input 0.23625 (price set 2026-10-18.ai-api.v5.e92e904345a76802)
@@ -8322,7 +8272,6 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `claude-opus-4-6`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 5.25 output 26.25 cached_input 0.525 (price set 2026-10-18.ai-api.v5.d5bfe0981376551a)
 - `claude-opus-4-7`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 5.25 output 26.25 cached_input 0.525 (price set 2026-10-18.ai-api.v5.d5bfe0981376551a)
 - `claude-opus-4-8`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 5.25 output 26.25 cached_input 0.525 (price set 2026-10-18.ai-api.v5.d5bfe0981376551a)
-- `claude-opus-4-8-fast`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 10.5 output 52.5 cached_input 1.05 (price set 2026-10-18.ai-api.v5.d926b248b94dc542)
 - `claude-opus-5`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 5.25 output 26.25 cached_input 0.525 (price set 2026-10-18.ai-api.v5.d5bfe0981376551a)
 - `claude-opus-5-5`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 4.2 output 21 cached_input 0.21 (price set 2026-10-18.ai-api.v5.baf016340c475b5e)
 - `claude-opus-5-5-fast`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 8.4 output 42 cached_input 0.42 (price set 2026-10-18.ai-api.v5.2b867ca80218c90a)
@@ -8330,8 +8279,11 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `claude-sonnet-4-6`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 64000; usd per_million_tokens input 3.15 output 15.75 cached_input 0.315 (price set 2026-10-18.ai-api.v5.9aaac01007a2df01)
 - `claude-sonnet-5`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 64000; usd per_million_tokens input 2.1 output 10.5 cached_input 0.21 (price set 2026-10-18.ai-api.v5.19daeab245314f4f)
 - `claude-sonnet-5-5`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 2.1 output 10.5 cached_input 0.105 (price set 2026-10-18.ai-api.v5.fd2c41d792e4da57)
+- `deepseek-v3-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 160000; max completion 32768; usd per_million_tokens input 0.3465 output 0.504 cached_input 0.168 (price set 2026-10-18.ai-api.v5.844b9e207d604eaf)
 - `deepseek-v4-1-flash`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
 - `deepseek-v4-1-flash-1017`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
+- `deepseek-v4-1-flash-1017-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
+- `deepseek-v4-1-flash-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
 - `deepseek-v4-flash`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 0.1449 output 0.28875 cached_input 0.0294 (price set 2026-10-18.ai-api.v5.e6be115b6531e668)
 - `deepseek-v4-flash-0731`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 0.1365 output 0.273 cached_input 0.0294 (price set 2026-10-18.ai-api.v5.95776f6a5957fcca)
 - `deepseek-v4-flash-0731-fast`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 0.3675 output 0.735 cached_input 0.091875 (price set 2026-10-18.ai-api.v5.5d39b99ca17dad89)
@@ -8362,6 +8314,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `glm-5-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.47 output 4.62 cached_input 0.273 (price set 2026-10-18.ai-api.v5.eafce4b346016198)
 - `glm-5-3`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.8375 output 5.775 cached_input 0.34125 (price set 2026-10-18.ai-api.v5.9788b9ed03083e97)
 - `glm-5-3-flash`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 0.1575 output 0.525 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.63329c6aee89fa37)
+- `glm-5-3-flash-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 0.168 output 0.567 cached_input 0.0399 (price set 2026-10-18.ai-api.v5.a8ab2db65e1b4172)
 - `glm-5-turbo`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.26 output 4.2 cached_input 0.252 (price set 2026-10-18.ai-api.v5.84a73d5bffe1c002)
 - `glm-5v-turbo`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.575 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.839003934ef3e88c)
 - `google-gemma-3-27b-instruct`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 16384; usd per_million_tokens input 0.126 output 0.21 cached_input 0.126 (price set 2026-10-18.ai-api.v5.6b989734988462ba)
@@ -8384,6 +8337,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `gpt-5-6-terra-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 2.1 output 12.6 cached_input 0.21 (price set 2026-10-18.ai-api.v5.343e4a3630746932)
 - `gpt-6-1-sol`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 2.1 output 10.5 cached_input 0.105 (price set 2026-10-18.ai-api.v5.fd2c41d792e4da57)
 - `gpt-6-1-sol-ultrafast`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 12.6 output 63 cached_input 0.63 (price set 2026-10-18.ai-api.v5.b1c563d739a0e1da)
+- `gpt-6-1-terra`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 1.05 output 5.25 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.69502022b01bceaa)
 - `gpt-6-astra`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 10.5 output 52.5 cached_input 1.05 (price set 2026-10-18.ai-api.v5.d926b248b94dc542)
 - `gpt-6-astra-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 10.5 output 52.5 cached_input 1.05 (price set 2026-10-18.ai-api.v5.d926b248b94dc542)
 - `gpt-6-luna`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 0.105 output 0.525 cached_input 0.0105 (price set 2026-10-18.ai-api.v5.5a7b2cb5497016a5)
@@ -8404,20 +8358,17 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `grok-build-0-1`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 1.05 output 2.1 cached_input 0.21 (price set 2026-10-18.ai-api.v5.90ce0b42121fd2d1)
 - `grok-imagine`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0315 (price set 2026-10-18.ai-api.v5.35cc4c3cb8d4a1df)
 - `grok-imagine-2-0`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0735 (price set 2026-10-18.ai-api.v5.548cacbc51378b99)
-- `grok-imagine-high-quality`: privacy private; in text,image -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
-- `grok-imagine-high-quality-sota`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
-- `hermes-3-llama-3-1-405b`: privacy private; in text,document -> out text; chat yes; tool_calls no; streaming_tool_calls no; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 1.155 output 3.15 cached_input 1.155 (price set 2026-10-18.ai-api.v5.5ed0a0827e82e2ac)
 - `hunyuan-image-3-0`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0945 (price set 2026-10-18.ai-api.v5.771c1f5d419ed0f9)
 - `hy4-preview`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 64000; usd per_million_tokens input 1.094625 output 3.2825625 cached_input 0.055125 (price set 2026-10-18.ai-api.v5.22791dec60cc15cf)
 - `ideogram-v4`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
 - `ideogram-v4-5`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.273 (price set 2026-10-18.ai-api.v5.f476409646596531)
-- `imagineart-1-5-pro`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
-- `inkling`: privacy private; in text,document,audio,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 524288; max completion 65536; usd per_million_tokens input 1.3125 output 5.315625 cached_input 0.223125 (price set 2026-10-18.ai-api.v5.395d3377aac739ab)
 - `inworld-tts-1-5-max`: privacy anonymized; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 13.125 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.28eef1505a3d6b57)
 - `kimi-k2-5`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.588 output 3.675 cached_input 0.231 (price set 2026-10-18.ai-api.v5.6c905d9374df7aa3)
 - `kimi-k2-6`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.7875 output 3.675 cached_input 0.168 (price set 2026-10-18.ai-api.v5.d9f5619923d0fe0e)
 - `kimi-k2-7-code`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.7875 output 3.675 cached_input 0.168 (price set 2026-10-18.ai-api.v5.d9f5619923d0fe0e)
 - `kimi-k3`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 3.9375 output 19.6875 cached_input 0.39375 (price set 2026-10-18.ai-api.v5.baf7b6084985ad01)
+- `kimi-k3-1-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 3.9375 output 19.6875 cached_input 0.39375 (price set 2026-10-18.ai-api.v5.baf7b6084985ad01)
+- `kimi-k3-1-pro-highspeed`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 7.875 output 39.375 cached_input 0.7875 (price set 2026-10-18.ai-api.v5.1b65574f7b299048)
 - `kimi-k3-fast`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 4.725 output 23.625 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.76adc35e241bb225)
 - `kokoro-text-to-speech`: privacy private; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 3.675 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.851b965eae8dcb12)
 - `krea-2-turbo`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.042 (price set 2026-10-18.ai-api.v5.7a010657a70fec6a)
@@ -8432,23 +8383,25 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `lustify-v8`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0105 (price set 2026-10-18.ai-api.v5.6e6ca6d2f98e1d62)
 - `mercury-2`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 50000; usd per_million_tokens input 0.328125 output 0.984375 cached_input 0.0328125 (price set 2026-10-18.ai-api.v5.0496210f7611303e)
 - `mercury-2-5`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 260000; max completion 65536; usd per_million_tokens input 0.2625 output 0.984375 cached_input 0.02625 (price set 2026-10-18.ai-api.v5.6d160235e7de68ed)
+- `mercury-3`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.105 output 0.3675 cached_input 0.0105 (price set 2026-10-18.ai-api.v5.cef855bef18ad47e)
 - `mimo-v2-5`: privacy private; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.42 output 2.1 cached_input 0.084 (price set 2026-10-18.ai-api.v5.cb73aad7507ce980)
 - `mimo-v2-6-flash`: privacy private; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.18375 output 0.3675 cached_input 0.0039375 (price set 2026-10-18.ai-api.v5.782c022678885647)
 - `minimax-m2-5`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 32768; usd per_million_tokens input 0.2835 output 0.9975 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.50103701ad48fd82)
 - `minimax-m2-7`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 32768; usd per_million_tokens input 0.39375 output 1.575 cached_input 0.0721875 (price set 2026-10-18.ai-api.v5.ca31c6d683071563)
-- `minimax-m3-1-flash`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.196875 output 0.7875 cached_input 0.0196875 (price set 2026-10-18.ai-api.v5.3eda0cc39da79a0c)
+- `minimax-m3-1-flash`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.196875 output 0.7875 cached_input 0.0196875 (price set 2026-10-18.ai-api.v5.3eda0cc39da79a0c)
 - `minimax-m3-preview`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 524288; max completion 65536; usd per_million_tokens input 0.315 output 1.26 cached_input 0.063 (price set 2026-10-18.ai-api.v5.5fea7c3a2afb0a94)
 - `minimax-speech-02-hd`: privacy anonymized; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 131.25 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.9b3c9d160c69139f)
 - `mistral-small-3-2-24b-instruct`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.0984375 output 0.2625 cached_input 0.0984375 (price set 2026-10-18.ai-api.v5.c4d26ead0dc4cfad)
 - `multilingual-e5-large-instruct`: privacy private; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 512; max completion 0; usd per_million_tokens input 0.013125 output 0.013125 cached_input 0.013125 (price set 2026-10-18.ai-api.v5.2a1fb046663a92ff)
 - `muse-image`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.021 (price set 2026-10-18.ai-api.v5.838e61c5e205152a)
 - `muse-spark-open`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 1.640625 output 5.578125 cached_input 0.196875 (price set 2026-10-18.ai-api.v5.2cb1648f1c86bf27)
+- `muse-wonder`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls no; streaming_tool_calls unknown; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 5.25 output 26.25 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.346f63cd80888403)
 - `nano-banana-2`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.105 (price set 2026-10-18.ai-api.v5.0e8e35a80f78bddc)
 - `nano-banana-2-1`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.105 (price set 2026-10-18.ai-api.v5.0e8e35a80f78bddc)
 - `nano-banana-2-lite`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
 - `nano-banana-pro`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.189 (price set 2026-10-18.ai-api.v5.4922562df4208f71)
 - `nemotron-embed-vl-1b-v2`: privacy private; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 32768; max completion 0; usd per_million_tokens input 0.013125 output 0.013125 cached_input 0.013125 (price set 2026-10-18.ai-api.v5.2a1fb046663a92ff)
-- `nvidia-nemotron-3-5-super-vl-120b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 32768; usd per_million_tokens input 0.2625 output 1.3125 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.375c22fc663b78b5)
+- `nvidia-nemotron-3-5-super-vl-120b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 32768; usd per_million_tokens input 0.21 output 0.525 cached_input 0.042 (price set 2026-10-18.ai-api.v5.c9ab2c1b551e6619)
 - `nvidia-nemotron-3-nano-30b`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.07875 output 0.315 cached_input 0.07875 (price set 2026-10-18.ai-api.v5.da24a92efe00325c)
 - `nvidia-nemotron-3-ultra`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 32768; usd per_million_tokens input 0.65625 output 3.28125 cached_input 0.196875 (price set 2026-10-18.ai-api.v5.489052587e9bd839)
 - `openai-gpt-oss-120b`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.0735 output 0.315 cached_input 0.0735 (price set 2026-10-18.ai-api.v5.7885698b259659b3)
@@ -8460,11 +8413,13 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `qwen-3-5-397b`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 0.7875 output 4.725 cached_input 0.7875 (price set 2026-10-18.ai-api.v5.27a86dd76385c386)
 - `qwen-3-6-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.34125 output 3.4125 cached_input 0.34125 (price set 2026-10-18.ai-api.v5.6749fa5dcbcb9239)
 - `qwen-3-6-35b-a3b`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.105 output 1.05 cached_input 0.105 (price set 2026-10-18.ai-api.v5.98d1248a23671fe7)
+- `qwen-3-6-35b-a3b-fp8-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 32000; max completion 4096; usd per_million_tokens input 0.1911 output 1.239 cached_input 0.063 (price set 2026-10-18.ai-api.v5.9fb96fdd5029dce5)
 - `qwen-3-6-plus-uncensored`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.65625 output 3.9375 cached_input 0.065625 (price set 2026-10-18.ai-api.v5.0081792701012eaa)
 - `qwen-3-7-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 2.835 output 8.4525 cached_input 0.2835 (price set 2026-10-18.ai-api.v5.681a89377bacf6d3)
 - `qwen-3-7-plus`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.525 output 2.1 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.0f146ebad7c06781)
 - `qwen-3-8-2-4t`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 2.625 output 7.875 cached_input 0.328125 (price set 2026-10-18.ai-api.v5.9398d313be4e88f9)
 - `qwen-3-8-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 0.4725 output 3.36 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.2c75e2ed88d93a46)
+- `qwen-3-8-27b-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 8192; usd per_million_tokens input 0.4935 output 3.7065 cached_input 0.04935 (price set 2026-10-18.ai-api.v5.af82b37f4f69d43d)
 - `qwen-3-8-flash`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.147 output 0.5145 cached_input 0.0147 (price set 2026-10-18.ai-api.v5.1fb5143c91831827)
 - `qwen-3-8-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 2.625 output 7.875 cached_input 0.328125 (price set 2026-10-18.ai-api.v5.9398d313be4e88f9)
 - `qwen-3-coder-480b-turbo`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.3675 output 1.575 cached_input 0.042 (price set 2026-10-18.ai-api.v5.c7e0fbe913038124)
@@ -8493,7 +8448,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `seedream-v5-pro`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
 - `text-embedding-3-large`: privacy anonymized; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 8191; max completion 0; usd per_million_tokens input 0.170625 output 0.170625 cached_input 0.170625 (price set 2026-10-18.ai-api.v5.8a9327b846316b69)
 - `text-embedding-3-small`: privacy anonymized; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 8191; max completion 0; usd per_million_tokens input 0.02625 output 0.02625 cached_input 0.02625 (price set 2026-10-18.ai-api.v5.92fc3fb9d58dc3de)
-- `uncensored-1-2`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 8192; usd per_million_tokens input 0.21 output 0.945 cached_input 0.21 (price set 2026-10-18.ai-api.v5.6f18e803f5196f47)
+- `uncensored-1-2`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls no; max_tools not known; context 128000; max completion 8192; usd per_million_tokens input 0.21 output 0.945 cached_input 0.21 (price set 2026-10-18.ai-api.v5.6f18e803f5196f47)
 - `wan-2-7`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.039375 (price set 2026-10-18.ai-api.v5.b31059f780e21318)
 - `wan-2-7-pro`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0984375 (price set 2026-10-18.ai-api.v5.19b0becddb543e23)
 - `whisper-large-v3`: privacy private; in audio -> out text; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_audio_second input 0.000105 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.53192566d0a865f7)

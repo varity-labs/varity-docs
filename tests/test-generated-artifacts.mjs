@@ -39,6 +39,12 @@ for (const field of CREDIT_POLICY_FIELDS) {
   if (/\bcredits?\b/i.test(rendered.replace(/`[^`]*`/g, ''))) errors.push(`credit policy field ${field} renders credits; render USD`);
 }
 if (full.includes('funding_service_fee_percent')) errors.push('llms-full.txt renders the superseded AI Gateway funding fee');
+// <Tabs> pages must keep each tab's label, or sibling tab bodies run together
+// (the deploy-ai-agent CLI and MCP template tabs did before 2026-11-03).
+if (!full.includes('**CLI:**') || !full.includes('**MCP (AI coding tools):**')) {
+  errors.push('llms-full.txt drops <TabItem> labels; tab bodies run together');
+}
+if (/^[ \t]+$/m.test(full)) errors.push('llms-full.txt carries whitespace-only lines left by stripped JSX');
 const failsClosed = (mutate, label) => {
   const broken = structuredClone(creditPolicy);
   mutate(broken.credit_policy);

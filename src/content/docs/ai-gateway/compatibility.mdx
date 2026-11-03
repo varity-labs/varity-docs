@@ -32,7 +32,7 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `POST /v1/images/edits` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with base64 image data (`image/png`, `image/jpeg`, `image/webp`); a source image or mask at or above 25 MB is rejected. |
 | `POST /v1/audio/transcriptions` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with the audio as a base64 typed part; the model must advertise `capabilities.transcription`. Returns JSON, or plain text when `response_format` is `text`. No streaming mode. |
 | `POST /v1/audio/speech` | **Supported.** Requires a bearer API key. The model must advertise `capabilities.speech` and the format must be one of its `capabilities.speech_formats`. Returns audio bytes with a matching `audio/*` content type; `stream: true` gives a chunked binary response, not SSE. |
-| `GET /v1/models/{id}` | **Not implemented.** Returns `404`. Fetch the list and filter client-side. |
+| `GET /v1/models/{id}` | **Supported.** Public, no key required. One catalog entry by Varity model id (`models.retrieve`). An unlisted id returns `404 model_not_found`. |
 | `POST /v1/completions` (legacy text completions) | **Not implemented.** Returns `404`. |
 | `POST /v1/responses` | **Not implemented.** Returns `404`. |
 | `/v1/assistants` | **Not implemented.** Returns `404`. |
@@ -190,6 +190,7 @@ that response; the column below is what the gateway publishes today.
 | `model_not_allowed` | `403` | no | The model exists but this credential's model scope excludes it. |
 | `tenant_not_admitted` | `403` | no | Managed inference is not enabled for the account, or the key is expired. |
 | `privacy_policy_violation` | `403` | no | The request asked for a privacy floor weaker than the account's. |
+| `confidential_feature_unsupported` | `400` | no | A request to a TEE model asked for web search, X search, link reading or a provider-default system prompt. See [TEE models](#tee-models). |
 | `duplicate_request` | `409` | no | The idempotency identity was already admitted. |
 | `request_cancelled` | `499`, `408` | no | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it. |
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes or the client disconnects. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
@@ -207,6 +208,7 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 |------|------|-----------|-------|
 | `model_unavailable` | `503` | yes | No callable route for this model right now. Choose another model or retry. |
 | `privacy_route_unavailable` | `403` | no | The model has no callable route at the required privacy level. |
+| `confidential_attestation_unavailable` | `503` | yes | The TEE model's enclave attestation is not currently fresh. Retry later or choose a non-confidential model; Varity never serves it from a weaker route. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
 | `upstream_balance_exhausted` | varies | no | Provider funding is exhausted. Varity's problem, not yours; pick another model. |
@@ -257,20 +259,70 @@ provider does with a request depends on the model's privacy class; see
 
 ## Privacy Routing
 
-The live catalog reports two routing privacy classes: `privacy: "private"` with
-`privacy_routes: ["private"]`, and `privacy: "anonymized"` with
-`privacy_routes: ["anonymized"]`. This field has no OpenAI equivalent; it is
-Varity-specific catalog metadata describing how each model is routed. Read it per
-model.
+Every model in the live catalog carries one of three routing privacy classes,
+from weakest to strongest:
 
-Your account has a privacy floor. A new account starts at `anonymized`, with
-nothing to acknowledge, which lets requests use both `private` and `anonymized`
-models. Set it to `private` with `PUT /v1/inference/policy` (or on the portal's
-**Gateway settings** tab) and only `private` models are callable. A `PUT` that
-sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. A single chat request can
-tighten the floor, never loosen it, with
-`"varity_extensions": { "privacy_floor": "private" }`; asking for a weaker floor
-than the account's returns `403 privacy_policy_violation`.
+| Level | `privacy` | Meaning |
+|-------|-----------|---------|
+| Anonymous | `"anonymized"` | Varity withholds your identity and raw key data from the provider; the provider still processes the content under its disclosed handling terms. |
+| Private | `"private"` | The provider's contract supports the required retention and training posture. It is not confidential compute. |
+| TEE | `"tee"` | The route has current, Varity-verified hardware attestation and is served in a confidential enclave. |
+
+`privacy_routes` lists the route set behind `privacy` (for example
+`["private", "anonymized"]` when a model has routes at both levels). This field
+has no OpenAI equivalent; it is Varity-specific catalog metadata describing how
+each model is routed. Read it per model.
+
+### Floors: request, key and account
+
+A floor is the weakest privacy level a request may use. Three floors apply, and
+the strictest one wins:
+
+- **Account floor.** A new account starts at `anonymized`, with nothing to
+  acknowledge, which lets requests use every level. Set it to `private` or
+  `tee` with `PUT /v1/inference/policy` (or on the portal's **Gateway settings**
+  tab). A `PUT` that sets it to `anonymized` carries
+  `acknowledge_anonymized_processing: true`.
+- **Key floor.** An inference key can carry its own `privacy_floor`
+  (`anonymized`, `private` or `tee`). It only ever tightens the account floor;
+  a key with no floor inherits the account's.
+- **Request floor.** A single chat request can tighten the floor, never loosen
+  it, with `"varity_extensions": { "privacy_floor": "tee" }` (or `"private"`).
+  Asking for a weaker floor than the account's returns
+  `403 privacy_policy_violation`.
+
+A request is served only by a route at or above its effective floor. With a
+`tee` floor, only TEE models are callable, and Varity never falls back to a
+weaker route. A model with no route at the required level answers
+`403 privacy_route_unavailable`.
+
+### TEE models
+
+A TEE model's catalog entry carries `privacy: "tee"` and a `confidential`
+object describing what Varity verified (`attestation_scope`, `attested_at` and
+`verification`).
+
+**What TEE proves.** Before routing a request to a TEE model, Varity checks a
+fresh hardware attestation of the serving enclave: the CPU quote and the GPU
+attestation must verify, and every answer must carry the provider's TEE
+confirmation before it is returned. When the attestation is not currently
+fresh, the request is refused with a retryable
+`503 confidential_attestation_unavailable` instead of running on a
+non-confidential route. Retry later, or choose a non-confidential model.
+
+**What TEE does not prove.**
+
+- It is not end-to-end encryption of your whole workflow. It covers the model
+  serving the request, not your application, your client, or what you do with
+  the answer.
+- Response signatures are checked for a sample of answers, after delivery. A
+  signature made by the provider's gateway is recorded, but it is not bound to
+  the enclave, so it does not show that an enclave signed the answer. Neither
+  kind of signature proves the response content.
+
+Requests to a TEE model cannot use web search, X search, link reading or
+provider-default system prompts, because each would move content outside the
+enclave; such requests are refused with `400 confidential_feature_unsupported`.
 
 ## Next Steps
 

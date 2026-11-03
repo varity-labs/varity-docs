@@ -52,8 +52,10 @@ Create, list, and revoke keys on the **Inference keys** tab.
 - Each key is identified by an id of the form `vki_…`.
 - A key can be limited to a list of up to 64 model ids. An empty list allows
   every model, including models added later.
-- A key has a privacy floor, `private` or `anonymized`. An `anonymized` key
-  requires the account itself to allow anonymized processing first.
+- A key has a privacy floor: `anonymized`, `private` or `tee`. An `anonymized`
+  key requires the account itself to allow anonymized processing first. A key's
+  floor only tightens the account's; the strictest floor wins, and a `tee` key
+  can call only TEE models. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing).
 - A key can carry its own `requests_per_minute` and `concurrency_limit` (the
   smaller of the key's and the account's bound applies), a spending budget, and
   an expiry.

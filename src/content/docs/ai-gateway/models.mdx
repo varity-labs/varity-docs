@@ -25,7 +25,8 @@ curl https://ai.varity.app/v1/models
 (`"anonymized"` on this unauthenticated route). Varity adds fields OpenAI does
 not return on each entry: `display_name`, `maker`, `capabilities`,
 `context_window`, `max_completion_tokens`, `privacy`, `privacy_routes`,
-`availability`, `refreshed_at`, and `customer_pricing`.
+`availability`, `refreshed_at`, and `customer_pricing`. TEE models also carry
+`confidential`.
 
 <Aside type="tip" icon="approve-check">
 Do not hardcode the catalog. Resolve models at runtime from `/v1/models` and read
@@ -80,8 +81,9 @@ Each entry in `data` carries these Varity fields:
 | `capabilities.speech` | boolean | `true` when `POST /v1/audio/speech` accepts the model; `speech_formats` lists its output formats |
 | `context_window` | integer | Total tokens, input plus output |
 | `max_completion_tokens` | integer | Ceiling on generated tokens |
-| `privacy` | string | Routing privacy class. The live catalog contains both `"private"` and `"anonymized"` entries |
-| `privacy_routes` | array | Route set matching `privacy` |
+| `privacy` | string | Strongest routing privacy class: `"anonymized"`, `"private"` or `"tee"`. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing) |
+| `privacy_routes` | array | Every route class the model has, strongest first, for example `["private", "anonymized"]` |
+| `confidential` | object | TEE models only: `modes` (`["tee"]`), `attestation_scope`, `attested_at`, and `verification`, which states what Varity checked. See [TEE models](/ai-gateway/compatibility/#tee-models) |
 | `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
@@ -161,9 +163,12 @@ the current managed rate for the model's preferred route, not a permanent
 guarantee: each admitted request snapshots its own price before it runs.
 
 These are the rates for requests sent with an inference key: the provider's
-cost plus 5%, with cached-input discounts passed through. Chat and Build in the
-Developer Portal are charged to the same balance, have no per-action price, and
-are not priced from this field.
+cost plus 5%, with cached-input discounts passed through.
+
+#### Chat and Build have no per-action price
+
+Chat and Build in the Developer Portal are charged to the same balance, but
+they have no per-action price and are not priced from `customer_pricing`.
 
 Input and output prices both vary widely across the catalog and change with it,
 so read `customer_pricing` per model instead of carrying a range from this page.
@@ -180,9 +185,10 @@ large answer, so read both fields per model.
 - **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
 - **Cost sensitive?** Sort the live catalog by `customer_pricing.input` within one `unit`; rates change with the catalog, so do not rely on a named model.
 
-<Aside type="caution">
-There is no per-model retrieval route. `GET /v1/models/{id}` returns `404`; fetch
-the list and filter it client-side.
+<Aside type="note">
+`GET /v1/models/{id}` returns one catalog entry by its Varity model id (the
+OpenAI SDK's `models.retrieve`); an id the catalog does not list returns
+`404 model_not_found`.
 </Aside>
 
 ## Next Steps

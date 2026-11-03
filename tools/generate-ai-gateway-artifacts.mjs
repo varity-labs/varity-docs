@@ -159,10 +159,15 @@ function mdxToText(body, componentText) {
         render(Object.fromEntries([...attrs.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]))));
     }
     text = text.replace(new RegExp(`<${tag}\\b[^>]*\\/>`, 'g'), '');
+    // A tab's label is the only thing that separates it from its siblings;
+    // without it the tab bodies run together as one undifferentiated block.
+    if (name === 'TabItem') {
+      text = text.replace(/<TabItem\b[^>]*\blabel="([^"]*)"[^>]*>/g, '**$1:**');
+    }
     text = text.replace(new RegExp(`<${tag}\\b[^>]*>`, 'g'), '');
     text = text.replace(new RegExp(`</${tag}\\s*>`, 'g'), '');
   }
-  return text.replace(/\n{3,}/g, '\n\n').trim();
+  return text.replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** Ordered, deterministic page list derived entirely from the checked-in docs. */

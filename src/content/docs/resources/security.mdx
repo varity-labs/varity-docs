@@ -27,8 +27,26 @@ Security is a partnership between Varity and you. This page explains what Varity
 - **Validated deploy inputs:** the public deploy interfaces validate supported
   source, image, network, and resource shapes before execution.
 
+- **TEE models in the AI Gateway:** models with the `tee` privacy class run in
+  a hardware-attested confidential enclave that Varity verifies before routing
+  each request, with no fallback to a weaker route. This covers model serving
+  only; it is not end-to-end encryption of your workflow. See
+  [Privacy Routing](/ai-gateway/compatibility/#privacy-routing) for what it
+  does and does not prove.
+
 These are scoped platform controls, not a certification statement or a claim
 that Varity and the selected infrastructure never process customer data.
+
+## Console access to your machines
+
+The browser Console signs in to a machine through your Varity account, using a
+Varity-managed SSH key that is added to the machine's `authorized_keys`. Its
+line ends with the comment `varity-managed-console-key`.
+
+- **Turn off Console for this machine** stops Console access for that machine.
+  Any open Console session closes, and your own SSH keys keep working.
+- The managed key line stays in `authorized_keys` until you delete it. Only
+  deleting that line removes the access completely.
 
 ## Shared-responsibility model
 
@@ -57,7 +75,8 @@ Found a security issue? Email **security@varity.so**. Please report it responsib
 
 ## On our roadmap
 
-Platform-managed encryption at rest, broader confidential-compute coverage,
+Platform-managed encryption at rest, confidential-compute coverage beyond the
+AI Gateway's TEE models,
 tamper-evident audit logging, team role controls, fully homomorphic encryption,
 and post-quantum migration are roadmap architecture. They are not current
 product-wide controls. Any future confidential-compute statement will name the
