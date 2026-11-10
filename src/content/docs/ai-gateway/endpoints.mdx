@@ -97,7 +97,7 @@ Two optional headers:
 
 | Header | Effect |
 |--------|--------|
-| `Idempotency-Key` | Send the same key when retrying. A key whose request is still running, or was admitted and may have reached a model, returns `409 duplicate_request` instead of charging twice. A request that failed before reaching a model, and was not charged, can be retried with the same key. |
+| `Idempotency-Key` | Send the same key when retrying. A key whose request is still running, or was admitted and may have reached a model, returns `409 duplicate_request` instead of charging twice. A request recorded as failed before reaching a model, and not charged, can be retried with the same key. If the retry of a `503 internal_error` returns `409 duplicate_request`, that failure could not be recorded and the key stays retired: the first attempt reached no model and is not charged, so send the request again with a new key. |
 | `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`, whether or not the client is still connected. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
 
 Streaming is covered on the [overview](/ai-gateway/#streaming).
