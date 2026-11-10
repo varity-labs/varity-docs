@@ -9,11 +9,11 @@
   "server": {
     "name": "varity",
     "package": "@varity-labs/mcp",
-    "version": "2.3.21",
+    "version": "2.3.22",
     "release": {
       "registry": "https://registry.npmjs.org/@varity-labs%2Fmcp/latest",
       "distTag": "latest",
-      "observedAt": "2026-09-27"
+      "observedAt": "2026-11-10"
     },
     "docs": "https://docs.varity.so/ai-tools/mcp-server-spec/",
     "install": {
@@ -31,11 +31,10 @@
       }
     },
     "transports": [
-      "stdio",
-      "http"
+      "stdio"
     ]
   },
-  "toolCount": 25,
+  "toolCount": 26,
   "tools": [
     {
       "name": "varity_search_docs",
@@ -97,13 +96,31 @@
       }
     },
     {
+      "name": "varity_balance",
+      "title": "Account Balance",
+      "description": "Read your Varity balance in USD: available, reserved, and owed, as exact decimal USD strings. Use before a billable action. An unavailable read is reported as unavailable, not as zero.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "varity_doctor",
       "title": "Check Environment",
       "description": "Check local-development and CLI-deployment readiness independently. Node.js and npm qualify local JavaScript tools; varitykit and authentication qualify deployment. Run this before varity_deploy to catch missing prerequisites early.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -117,9 +134,10 @@
       "title": "Set Up Varity Login",
       "description": "Check whether a deploy key is already configured and open the developer portal settings page when login is needed. Credentials are never accepted as MCP tool input; enter the deploy key only in the hidden prompt from `varitykit auth login` in a trusted terminal.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -396,7 +414,7 @@
     },
     {
       "name": "varity_delete_deployment",
-      "title": "Delete a Deployment and Stop Its Billing",
+      "title": "Request Deletion of a Deployment",
       "description": "Request deletion of an existing Varity deployment by id or app name and track it until billing stop is proven. Use this when a developer says 'stop my <name>', 'shut down my deployment', 'I'm done with <name>', 'delete <name>', or when they no longer need a running app or agent. The durable operation independently reconciles route removal, reserved hardware release, and billing stop. Use varity_deploy_status or list deployments at https://developer.store.varity.so/dashboard to confirm the deployment first if the developer is unsure.",
       "inputSchema": {
         "type": "object",
@@ -425,9 +443,10 @@
       "title": "Route Environment Configuration Safely",
       "description": "Compatibility route for environment configuration. It never accepts values and directs private configuration to an approved secret-safe interface.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -572,9 +591,10 @@
       "title": "List Certified Varity Templates",
       "description": "List the certified Varity deploy templates from the gateway-owned catalog. Use this before deploying a template.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -642,9 +662,10 @@
       "title": "List Available AI Agent Templates",
       "description": "Backward-compatible alias for varity_list_templates. Returns the gateway-owned certified template catalog, not a hardcoded MCP list.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true

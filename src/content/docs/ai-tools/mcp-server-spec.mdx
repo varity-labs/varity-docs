@@ -112,7 +112,8 @@ Important lifecycle semantics:
 
 1. Run `varity_doctor` to check local prerequisites.
 2. Run `varity_login` if authentication is missing.
-3. Use `varity_cost_calculator` or a live quote before a billable action.
+3. Use `varity_cost_calculator` or a live quote, and `varity_balance`, before a
+   billable action.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
 6. Follow the returned deployment state to a terminal outcome.
@@ -126,18 +127,10 @@ guidance tied to its recorded release marker.
 
 ## Transports
 
-The package supports:
-
-- **stdio**, for local editor integrations; and
-- **self-hosted HTTP**, for a server you operate yourself.
-
-Start a local HTTP transport with:
-
-```bash
-npx -y @varity-labs/mcp --transport http --port 3100
-```
-
-It serves MCP at `http://localhost:3100/mcp`.
+The published package runs over **stdio** only, for editors and clients that
+launch a local MCP process. `npx -y @varity-labs/mcp --transport stdio` is
+accepted as an explicit spelling of the default; any other transport argument
+is refused.
 
 <Aside type="caution" title="No hosted MCP endpoint">
 `mcp.varity.so` is retired. Varity does not currently operate a hosted MCP
@@ -145,8 +138,7 @@ transport. Browser-only clients that require a remote MCP URL cannot use the
 local stdio package directly.
 </Aside>
 
-Local-browser and local-dev-server tools require local execution, so use stdio
-for those workflows.
+Local-browser and local-dev-server tools also require local execution.
 
 ## LLM Context Without MCP
 
