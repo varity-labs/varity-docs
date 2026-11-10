@@ -114,7 +114,6 @@ if (!apiReference.includes('/openapi.yaml')) errors.push('API reference must lin
 if (!mcpReference.includes('/mcp-schema.json')) errors.push('MCP reference must link /mcp-schema.json');
 // The published package is stdio-only and refuses any other --transport value.
 if (JSON.stringify(mcp?.server?.transports) !== JSON.stringify(['stdio'])) errors.push('MCP schema transports must be exactly ["stdio"] (the published package refuses other transports)');
-if (/--transport\s+http|self-hosted HTTP/i.test(mcpReference)) errors.push('MCP reference must not document an HTTP transport the published package refuses');
 if (!mcpReference.includes('/openapi.yaml')) errors.push('MCP reference must link /openapi.yaml');
 for (const artifact of ['/openapi.yaml', '/mcp-schema.json', '/llms.txt', '/llms-full.txt']) {
   if (!aiOverview.includes(artifact)) errors.push(`AI tools overview must link ${artifact}`);
@@ -163,6 +162,7 @@ for (const page of docsPages('src/content/docs')) {
   const content = read(page);
   if (/capability_disabled/.test(content)) errors.push(`${page} documents capability_disabled, which no producer emits`);
   if (/\bGPU\s+containers?\b|\(containers, VMs/i.test(content)) errors.push(`${page} mentions GPU containers, which are not offered`);
+  if (/--transport\s+http|self-hosted HTTP/i.test(content)) errors.push(`${page} documents an MCP HTTP transport the published package refuses`);
 }
 // #184: environment values reach the compute host that runs the deployment.
 if (!/compute host that runs your deployment can read its environment values/.test(read('src/content/docs/deploy/env-variables.mdx'))) {

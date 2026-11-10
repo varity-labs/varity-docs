@@ -2097,8 +2097,8 @@ Important lifecycle semantics:
 
 1. Run `varity_doctor` to check local prerequisites.
 2. Run `varity_login` if authentication is missing.
-3. Use `varity_cost_calculator` or a live quote, and `varity_balance`, before a
-   billable action.
+3. Before a billable action, get a price with `varity_cost_calculator` or a
+   live quote, and read your balance with `varity_balance`.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
 6. Follow the returned deployment state to a terminal outcome.
@@ -3945,9 +3945,10 @@ Everything after deploy lives in the dashboard:
   
   
     Open a shell in your running app from the browser, where its runtime
-    offers one. Each session is single-use, and one session per app can be
-    open at a time. When the console cannot open, the dashboard says why
-    instead of showing an empty terminal.
+    offers one. Each session is single-use. One session per app can be open
+    at a time, and your account has a limit on open sessions. When the
+    console cannot open, the dashboard says why instead of showing an empty
+    terminal.
   
   
     See the monthly maximum for each app, prorated by running time. It doesn't move with traffic.
@@ -6220,6 +6221,7 @@ The Varity MCP server gives your AI editor a full set of tools. Here are the mos
 | `varity_delete_deployment` | "Tear down this deployment" |
 | `varity_migrate` | "Migrate my Vercel app to Varity" |
 | `varity_cost_calculator` | "How much does the web-app profile cost?" |
+| `varity_balance` | "How much balance do I have left?" |
 | `varity_list_templates` | "What templates can Varity deploy?" |
 | `varity_template_info` | "What does this template need?" |
 
