@@ -29,10 +29,11 @@ pipx install varitykit
 varitykit app deploy
 ```
 
-Or add the MCP server to your AI editor and deploy with natural language:
+Or add the MCP server to your AI editor and deploy with natural language
+(Claude Code shown; the server runs over stdio inside the editor):
 
 ```bash
-npx -y @varity-labs/mcp
+claude mcp add varity -- npx -y @varity-labs/mcp
 ```
 
 ## Supported Frameworks
@@ -74,10 +75,13 @@ Documentation content lives in `src/content/docs/`:
 ```
 src/content/docs/
 ├── getting-started/   # Introduction, installation, quickstart
+├── ai-gateway/        # AI Gateway API, models, limits, playground
+├── api/               # Public API errors and limits
 ├── cli/               # CLI command reference
 ├── deploy/            # Deployment guides and Vercel migration
 ├── ai-tools/          # MCP server and AI IDE integration
 ├── guides/            # Framework and workflow guides
+├── machines/          # CPU and GPU virtual machines
 ├── tutorials/         # End-to-end build tutorials
 └── resources/         # FAQ, glossary, pricing, troubleshooting
 ```

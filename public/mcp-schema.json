@@ -9,11 +9,11 @@
   "server": {
     "name": "varity",
     "package": "@varity-labs/mcp",
-    "version": "2.3.21",
+    "version": "2.3.22",
     "release": {
       "registry": "https://registry.npmjs.org/@varity-labs%2Fmcp/latest",
       "distTag": "latest",
-      "observedAt": "2026-09-27"
+      "observedAt": "2026-11-12"
     },
     "docs": "https://docs.varity.so/ai-tools/mcp-server-spec/",
     "install": {
@@ -31,11 +31,10 @@
       }
     },
     "transports": [
-      "stdio",
-      "http"
+      "stdio"
     ]
   },
-  "toolCount": 25,
+  "toolCount": 26,
   "tools": [
     {
       "name": "varity_search_docs",
@@ -727,6 +726,23 @@
         "required": [
           "github_url"
         ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "varity_balance",
+      "title": "Account Balance",
+      "description": "Read your Varity balance in USD: available, reserved, and owed. Amounts are exact decimal USD strings. Use before deploying or when asked how much balance remains. An unavailable read is never reported as zero.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
         "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },

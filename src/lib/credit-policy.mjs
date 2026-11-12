@@ -65,6 +65,7 @@ function categoryName(category) {
 const FIELDS = {
   'free-monthly-usage': (p) => creditsAsUsd(p, p.free?.monthlyCredits, 'free.monthlyCredits'),
   'free-daily-ai-usage': (p) => creditsAsUsd(p, p.free?.dailyAiCredits, 'free.dailyAiCredits'),
+  'free-static-sites': (p) => count(required(p.static?.freeSites, 'static.freeSites')),
   'free-promo-categories': (p) => list(required(p.free?.promoCategories, 'free.promoCategories').map(categoryName)),
   'rollover-cycles': (p) => {
     const cycles = required(p.rollover?.subscriptionCycles, 'rollover.subscriptionCycles');

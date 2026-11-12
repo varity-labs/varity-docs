@@ -74,10 +74,9 @@ The rest of this page covers the first path: deploying your own project.
 When you run `varitykit app deploy`:
 
 1. **Detects your framework:** automatically identifies Next.js, React, Vue, etc.
-2. **Builds your app:** runs your build command (`npm run build`)
-3. **Uploads your files:** stores them securely
-4. **Makes your app live:** generates a public URL
-5. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
+2. **Builds your app in the cloud:** Varity clones your Git repository and runs the build there; nothing is uploaded from your machine
+3. **Makes your app live:** generates a public URL
+4. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
 
 All of this happens automatically.
 
@@ -219,26 +218,11 @@ varitykit app deploy --dry-run
 
 ## Advanced Configuration
 
-### Deploy Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` (auto picks based on your project) |
-| `--name` | from `package.json` | App name (and URL) for this deployment |
-| `--path` | `.` | Project directory |
-| `--repo-url` | None | Deploy directly from a GitHub repo URL instead of a local path |
-| `--dry-run` | off | Simulate the deploy: show what would deploy without deploying (not supported with `--image`) |
+Every `varitykit app deploy` option is listed once, in the [deploy command reference](/cli/commands/deploy).
 
 ### Deploy a prebuilt Docker image
 
 Instead of a project directory, you can deploy an existing image. See [Deploy a Docker Image](/deploy/deploy-docker-image) for the full flow.
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--image` | None | Image reference to deploy as-is (e.g. `ghcr.io/acme/api:1.4.2`) |
-| `--port` | `80` | Container port your app listens on |
-| `--image-registry` / `--image-username` / `--image-password` | None | Credentials for a private registry |
-
 
 ## Next Steps
 

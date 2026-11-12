@@ -1,7 +1,6 @@
 # Varity Documentation Architecture
 
 Status: current repository architecture
-Last code-grounded audit: 2026-07-18
 
 This document is the repository-level architecture layer for
 `varity-docs`. The workspace-level system map owns cross-repository runtime
@@ -82,13 +81,11 @@ calls. The built site does not depend on those repositories or their secrets.
   billing codes) from `contracts/credit-policy.mirror.json` (`credit_policy` in
   `https://varity.app/api/pricing`). Pages render the same credit-policy fields
   through `src/components/CreditPolicy.astro`; both renderers share
-  `src/lib/credit-policy.mjs`, so no page copies a credit-policy value. Until the
-  producer serves `credit_policy`, that mirror is a file marked
-  `pending_fixture`.
+  `src/lib/credit-policy.mjs`, so no page copies a credit-policy value.
   `--refresh-mirror` replaces the mirrors: the platform one with the exact
   body of the live platform document `https://varity.app/api/openapi.json`, the
-  AI Gateway one from its two live endpoints, and the credit-policy one once
-  live pricing serves `credit_policy`.
+  AI Gateway one from its two live endpoints, and the credit-policy one from
+  live pricing's `credit_policy`.
   `public/mcp-schema.json` is a checked-in safety-oriented documentation
   reference tied to the latest package actually published at the public npm
   registry, not an MCP wire-contract mirror and not an unreleased source-branch
@@ -165,7 +162,7 @@ identify users.
 
 | Published surface | Checked-in owner | Narrower authority to reconcile | Required verification |
 |---|---|---|---|
-| Human pages | `src/content/docs/` | Workspace manifest, positioning, pricing, security, and current public behavior | `npm run check` plus browser review when visual/navigation behavior changes |
+| Human pages | `src/content/docs/` | Executable owners routed by `engineering:architecture/CHANGE-IMPACT.md`, positioning, pricing, security, and current public behavior | `npm run check` plus browser review when visual/navigation behavior changes |
 | OpenAPI | `public/openapi.yaml` (generated) | `contracts/openapi.platform.mirror.json`, refreshed from live `https://varity.app/api/openapi.json`; gateway-owned public platform interface | Generated-artifact drift check, JSON/OpenAPI structure, internal references, unique operation IDs, API-reference link, build copy |
 | MCP safety reference | `public/mcp-schema.json` | Installed published package `tools/list` response owns the executable contract; this reference may narrow prose that overclaims lifecycle guarantees | Release-identity drift, JSON/schema structure, tool-count/name uniqueness, reference-page links, build copy |
 | LLM summary | `public/llms.txt` (generated) | `src/content/docs/` and `public/mcp-schema.json` | Generated-artifact drift check, required identity/artifact links, no placeholder content, build copy |
@@ -218,7 +215,7 @@ and requires no production credential.
 |---|---|
 | Public deployment field or route | Gateway interface, OpenAPI, API reference, affected guides, MCP/CLI/portal consumers outside this repo |
 | MCP tool name or input/output contract | MCP implementation, MCP catalog, MCP reference, LLM artifacts |
-| Supported capability | Workspace manifest and gate evidence first, then affected pages and LLM artifacts |
+| Supported capability | The executable owner routed by `engineering:architecture/CHANGE-IMPACT.md` first, then affected pages and LLM artifacts |
 | Pricing language | Root pricing/positioning authority, affected pages and LLM artifacts; never hardcode live values |
 | Page or information architecture | Page source, `astro.config.mjs`, links, metadata, sitemap behavior, local responsive review |
 | Publishing topology or artifact provenance | This file, CI/workflows, pull-request architecture declaration, and a workspace ADR when load-bearing |

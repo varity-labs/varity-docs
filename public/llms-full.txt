@@ -2139,6 +2139,8 @@ Important lifecycle semantics:
   a secret-safe interface, and no tool result echoes a secret.
 - The CPU machine tools list, create, and delete SSH-accessible machines. Create
   takes your SSH public key, and a machine bills hourly until it is deleted.
+- The balance tool reads your available, reserved, and owed balance in USD. An
+  unavailable read is reported as unavailable, never as zero.
 
 ## Typical Workflow
 
@@ -2158,25 +2160,12 @@ guidance tied to its recorded release marker.
 
 ## Transports
 
-The package supports:
-
-- **stdio**, for local editor integrations; and
-- **self-hosted HTTP**, for a server you operate yourself.
-
-Start a local HTTP transport with:
-
-```bash
-npx -y @varity-labs/mcp --transport http --port 3100
-```
-
-It serves MCP at `http://localhost:3100/mcp`.
+The package has one transport, **stdio**, for local editor integrations. Any
+other `--transport` value is refused at startup.
 
 `mcp.varity.so` is retired. Varity does not currently operate a hosted MCP
 transport. Browser-only clients that require a remote MCP URL cannot use the
 local stdio package directly.
-
-Local-browser and local-dev-server tools require local execution, so use stdio
-for those workflows.
 
 ## LLM Context Without MCP
 
@@ -2658,7 +2647,7 @@ def call(method, url, **kw):
 
 Every response carries an `x-request-id` header. Send your own `X-Request-Id` and it is echoed back as `correlation_id` in any error body. See [API Errors](/api/errors/).
 
-Per-plan account limits are planned. When they ship, they will be documented on this page.
+Plan allowances (Free plan usage, free static sites, and the daily AI allowance) are on [Billing](/resources/billing/).
 
 ## Retries And Duplicate Resources
 
@@ -2953,6 +2942,7 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
 | `--dry-run` | `false` | Preview the deployment without shipping (not compatible with `--image` or `--template`) |
+| `--yes` | `false` | Deploy without the price confirmation prompt (non-interactive shells never prompt) |
 
 ## Basic Deployment
 
@@ -3215,7 +3205,7 @@ This runs all infrastructure checks in addition to the standard environment chec
 ## VarityKit CLI Overview Guide
 
 URL: https://docs.varity.so/cli/overview/
-Description: VarityKit CLI overview: deploy apps, run diagnostics, and manage domains. A familiar Python-based deploy CLI.
+Description: VarityKit CLI overview: deploy apps, manage CPU and GPU virtual machines, and run diagnostics. A familiar Python-based deploy CLI.
 
 VarityKit is a Python-based CLI that helps you deploy and manage applications. It is a familiar deploy CLI: install it, log in, and ship.
 
@@ -3267,6 +3257,17 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 | `varitykit app redeploy NAME` | Reapply the saved configuration on the same URL |
 | `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
 | `varitykit app logs NAME` | Show the runtime logs of a dynamic app (static sites have no runtime logs) |
+
+### Machines (CPU and GPU virtual machines)
+
+| Command | Description |
+|---------|-------------|
+| `varitykit machines profiles` | List machine profiles and OS images (the ids `create` needs) |
+| `varitykit machines list` | List your machines |
+| `varitykit machines create` | Quote, create, and wait until the machine is reachable over SSH |
+| `varitykit machines delete` | Delete a machine and wait until its billing is stopped |
+
+See [Machines](/machines/) for plans and pricing.
 
 ### Migration (Vercel → Varity)
 
@@ -4083,10 +4084,9 @@ The rest of this page covers the first path: deploying your own project.
 When you run `varitykit app deploy`:
 
 1. **Detects your framework:** automatically identifies Next.js, React, Vue, etc.
-2. **Builds your app:** runs your build command (`npm run build`)
-3. **Uploads your files:** stores them securely
-4. **Makes your app live:** generates a public URL
-5. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
+2. **Builds your app in the cloud:** Varity clones your Git repository and runs the build there; nothing is uploaded from your machine
+3. **Makes your app live:** generates a public URL
+4. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
 
 All of this happens automatically.
 
@@ -4226,25 +4226,11 @@ varitykit app deploy --dry-run
 
 ## Advanced Configuration
 
-### Deploy Options
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` (auto picks based on your project) |
-| `--name` | from `package.json` | App name (and URL) for this deployment |
-| `--path` | `.` | Project directory |
-| `--repo-url` | None | Deploy directly from a GitHub repo URL instead of a local path |
-| `--dry-run` | off | Simulate the deploy: show what would deploy without deploying (not supported with `--image`) |
+Every `varitykit app deploy` option is listed once, in the [deploy command reference](/cli/commands/deploy).
 
 ### Deploy a prebuilt Docker image
 
 Instead of a project directory, you can deploy an existing image. See [Deploy a Docker Image](/deploy/deploy-docker-image) for the full flow.
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--image` | None | Image reference to deploy as-is (e.g. `ghcr.io/acme/api:1.4.2`) |
-| `--port` | `80` | Container port your app listens on |
-| `--image-registry` / `--image-username` / `--image-password` | None | Credentials for a private registry |
 
 ## Next Steps
 
@@ -4803,23 +4789,20 @@ If a deployment breaks your app, the way to recover today is to **redeploy a kno
 
 ## Recover by Redeploying a Known-Good Version
 
-The reliable recovery path is to rebuild and redeploy a version you know works, under the same app name. Varity updates the app at that URL with the version you just built.
+The reliable recovery path is to put a version you know works back on GitHub and redeploy it under the same app name. Varity builds from your GitHub repository in the cloud, not from your local files, so a local checkout or build alone changes nothing.
 
-1. **Check out the last working version of your code**
+1. **Restore the last working version on GitHub**
 
-   In your project, return to the commit (or tag/branch) you know was healthy:
-
-   ```bash
-   git checkout <known-good-commit>
-   ```
-
-2. **Build it**
+   Varity builds your repository's default branch. Revert the bad commits there and push, so that branch holds the version you know was healthy:
 
    ```bash
-   npm run build
+   git revert <bad-commit>
+   git push
    ```
 
-3. **Redeploy under the same name**
+   If you deployed a prebuilt image, skip this step and redeploy the known-good image with `--image` instead.
+
+2. **Redeploy under the same name**
 
    Use the same `--name` you deployed with originally so the app URL stays the same:
 
@@ -4827,7 +4810,7 @@ The reliable recovery path is to rebuild and redeploy a version you know works, 
    varitykit app deploy --name my-app
    ```
 
-   Your app at `https://varity.app/my-app/` (static) or `https://my-app.varity.app/` (dynamic) serves the version you just built when the deployment operation succeeds.
+   Your app at `https://varity.app/my-app/` (static) or `https://my-app.varity.app/` (dynamic) serves the restored version when the deployment operation succeeds.
 
 ## See What's Currently Deployed
 
@@ -5518,7 +5501,7 @@ Install the Varity tools that fit how you work. The MCP server is the primary pa
 
 ## System Requirements
 
-- **Node.js** 20.0 or later
+- **Node.js** 20.0 or later for building JavaScript projects with the CLI; 22.11 or later for the MCP server
 - **Python** 3.11 or later (for the CLI)
 - **npm**, **pnpm**, or **yarn**
 - A modern browser (Chrome, Firefox, Safari, Edge)
@@ -5969,7 +5952,7 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
        ```
      
      
-       Add this to your Cursor MCP config (`~/.cursor/mcp.json`):
+       Add this to your Cursor MCP config (`.cursor/mcp.json`):
 
        ```json
        {
@@ -5999,7 +5982,8 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    Once the deploy finishes, your app is available at:
 
    ```
-   https://varity.app/your-app-name/
+   https://varity.app/your-app-name/      # static sites
+   https://your-app-name.varity.app/      # dynamic apps
    ```
 
 The first deploy needs a deploy key. Create one in the developer portal under **Settings > Deploy keys**, then ask your AI tool to "Log in to Varity with key `<your key>`", or set `VARITY_API_KEY` in the MCP server's environment.
@@ -6707,6 +6691,10 @@ so the authenticated catalog and a fresh quote are the only current sources.
 Both query parameters are required. Treat `availability` as a snapshot, not a
 reservation.
 
+Creating a machine needs a paid balance from a subscription or top-up. Free
+plan usage does not pay for machines; the catalog and capacity stay visible on
+every plan. See [Billing](/resources/billing/).
+
 Applications are a managed Varity Cloud workload: you provide a supported repo
 or image and Varity returns an application URL. Choose a machine only when you
 need host-level access or an exact accelerator configuration.
@@ -7020,6 +7008,12 @@ page of the Developer Portal.
 - Free usage pays only for Chat, Build, and static apps.
   Everything else, including AI Gateway API key requests, needs a paid balance
   from a subscription or top-up.
+
+### Free Static Sites
+
+Your first 3 live static sites (in
+creation order) are free on every plan. Each additional live site is billed
+monthly. Deleting a site frees its slot from the next UTC day.
 
 ### One Free Starter App
 
@@ -7379,7 +7373,7 @@ Use the source that matches the workload:
 | Pre-deploy application estimate | `GET https://varity.app/api/pricing?profile=<profile>` (no key needed) or `varity_cost_calculator`. `GET https://varity.app/api/pricing/estimate` also works but needs your key |
 | CPU VM or GPU machine | `POST https://varity.app/api/pricing/machine-quote` |
 | AI Gateway request rates | `GET https://ai.varity.app/v1/models` |
-| Your plan, balance, and free allowance | The billing page of the Developer Portal (`GET https://varity.app/api/billing/account`) |
+| Your plan, balance, and free allowance | The billing page of the Developer Portal |
 
 If the live pricing response or workload-bound quote is unavailable, no current
 numeric price is available to publish or spend against. Do not fall back to a
@@ -8254,6 +8248,10 @@ $5
 ### free-daily-ai-usage
 
 $0.50
+
+### free-static-sites
+
+3
 
 ### free-promo-categories
 
