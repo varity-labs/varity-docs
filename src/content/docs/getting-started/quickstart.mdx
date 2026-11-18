@@ -47,7 +47,11 @@ If you already have a Next.js, React, Vue, Node.js, Python, Astro, Qwik, or Vite
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repository, removes any platform-specific code, and deploys your app to Varity. `migrate` always deploys with `--hosting dynamic`, so your app is live at `https://my-app.varity.app/` when done. (Static-only projects deployed with `varitykit app deploy` live at `https://varity.app/<name>/` instead.)
+   This clones your repository, removes any platform-specific code, and
+   deploys your app to Varity. `migrate` always deploys with `--hosting
+   dynamic`, so your app is live at `https://my-app.varity.app/` when done.
+   (Static-only projects deployed with `varitykit app deploy` live at
+   `https://varity.app/<name>/` instead.)
 
 3. **Preview before deploying** (optional)
 
@@ -111,13 +115,27 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    </Tabs>
 
    <Aside type="tip" icon="approve-check" title="First deploy?">
-   The first deploy needs a deploy key. Create one on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), then give it to the MCP server. The Portal asks for a payment method before it creates a deploy key. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). In Claude Code, add the server with the key in one command, replacing `<key>` with your key. If you already added the server without a key, run `claude mcp remove varity` first.
+   The first deploy needs Varity connected. Where browser sign-in is available,
+   your agent runs `varity_login` and opens a browser tab: confirm there and the
+   deploy continues, with no key to copy. When it answers `SIGN_IN_UNAVAILABLE`,
+   sign-in is not switched on yet: create a deploy key on the
+   [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys)
+   and give it to the MCP server instead. The Portal asks for a payment method
+   before it creates a deploy key. Without a card, you can still put a site
+   online with
+   [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build).
+   In Claude Code, add the server with the key in one command, replacing
+   `<key>` with your key. If you already added the server without a key, run
+   `claude mcp remove varity` first.
 
    ```bash
-   claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@latest
+   claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y \
+     @varity-labs/mcp@latest
    ```
 
-   In other editors, set `VARITY_DEPLOY_KEY` in the MCP server's environment. Never paste a key into the chat: the MCP server does not accept credentials as tool input. Where browser sign-in is available, you confirm in a browser tab instead, with no key to copy; it is not switched on yet. See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
+   In other editors, set `VARITY_DEPLOY_KEY` in the MCP server's environment.
+   Never paste a key into the chat: the MCP server does not accept credentials
+   as tool input. See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
    </Aside>
 
 2. **Open your project and ask your AI tool to deploy**
@@ -128,11 +146,17 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    Deploy my app to Varity
    ```
 
-   Varity builds from your GitHub repository in the cloud, so the project needs a GitHub remote first. If it has none, your AI tool can create one with `varity_create_repo`, which pushes your code to a new repository. A prebuilt container image deploys without a repository. Varity then detects your framework, builds the app, and deploys it.
+   Varity builds from your GitHub repository in the cloud, so the project
+   needs a GitHub remote first. If it has none, your AI tool can create one
+   with `varity_create_repo`, which pushes your code to a new repository. A
+   prebuilt container image deploys without a repository. Varity then detects
+   your framework, builds the app, and deploys it.
 
 3. **Your app is live**
 
-   Once the deploy finishes, your app is available at its URL. Static sites live at `https://varity.app/<app-name>/`; dynamic apps live at `https://<app-name>.varity.app/`.
+   Once the deploy finishes, your app is available at its URL. Static sites
+   live at `https://varity.app/<app-name>/`; dynamic apps live at
+   `https://<app-name>.varity.app/`.
 
 </Steps>
 
