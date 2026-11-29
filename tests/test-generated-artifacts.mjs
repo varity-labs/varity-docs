@@ -8,18 +8,101 @@
 //
 // Check name: generated AI gateway artifacts match their sources
 import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { check, fetchCreditPolicyMirror, projectModel } from '../tools/generate-ai-gateway-artifacts.mjs';
 import { CREDIT_POLICY_FIELDS, creditPolicyMarkdown, creditPolicyField } from '../src/lib/credit-policy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { ok, errors } = check(root);
+// A page naming a field the renderer lacks throws inside generation; report it
+// and keep running, so every later assertion still names its own failure.
+let ok = false;
+let errors;
+try {
+  ({ ok, errors } = check(root));
+} catch (error) {
+  errors = [`generating artifacts failed: ${error.message}`];
+}
 
 // llms-full.txt must carry the live AI Gateway catalog, not prose about it:
 // before 2026-09-24 it named 9 of 183 model ids and none of the funding terms,
 // so an LLM answering from it quoted a stale "cheapest model" and no fee.
 const mirror = JSON.parse(readFileSync(new URL('../contracts/ai-gateway.mirror.json', import.meta.url), 'utf8'));
 const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), 'utf8');
+
+// Readers recovering or updating an app must be able to reach the canonical
+// storage guidance, including its migration/durability limits, from both the
+// human pages and the retrieval corpus. Resolve real Astro headings and links;
+// the wording and heading names may change without changing this contract.
+const storageUrl = 'https://docs.varity.so/deploy/databases/';
+const updateWorkflows = ['env-variables', 'rollback', 'deploy-your-app']
+  .map((slug) => `https://docs.varity.so/deploy/${slug}/`);
+const markdown = await createMarkdownProcessor({ syntaxHighlight: false });
+const renderPages = async (pages) => new Map(await Promise.all([...pages].map(async ([url, body]) =>
+  [url, await markdown.render(body)])));
+const corpusPages = (text) => new Map(text.split('\n\n---\n\n').flatMap((section) => {
+  const page = /^## [^\n]+\n\nURL: (\S+)\nDescription:[^\n]*\n\n([\s\S]*)$/.exec(section);
+  return page && [storageUrl, ...updateWorkflows].includes(page[1]) ? [[page[1], page[2]]] : [];
+}));
+const sourcePages = new Map([storageUrl, ...updateWorkflows].map((url) => [url,
+  readFileSync(new URL(`../src/content/docs${new URL(url).pathname.slice(0, -1)}.mdx`, import.meta.url), 'utf8')
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ''),
+]));
+const sourceRendered = await renderPages(sourcePages);
+const retrievalPages = corpusPages(full);
+const retrievalRendered = await renderPages(retrievalPages);
+const guidanceLinks = (page, pageUrl) => [...(page?.code ?? '').matchAll(/href="([^"]+)"/g)]
+  .map((match) => new URL(match[1], pageUrl))
+  .filter((url) => `${url.origin}${url.pathname}` === storageUrl && url.hash);
+const navigationErrors = (sources, retrieval) => {
+  const failures = [];
+  for (const url of updateWorkflows) {
+    const sourceLinks = guidanceLinks(sources.get(url), url);
+    const retrievalLinks = guidanceLinks(retrieval.get(url), url);
+    if (!sourceLinks.length) failures.push(`${url} has no link to persistent-storage update guidance`);
+    for (const target of sourceLinks) {
+      const slug = decodeURIComponent(target.hash.slice(1));
+      for (const [label, pages] of [['source', sources], ['llms-full.txt', retrieval]]) {
+        if (!pages.get(storageUrl)?.metadata.headings.some((heading) => heading.slug === slug)) {
+          failures.push(`${label} cannot resolve ${target.href} from ${url}`);
+        }
+      }
+      if (!retrievalLinks.some((link) => link.href === target.href)) {
+        failures.push(`llms-full.txt omits the guidance link from ${url}`);
+      }
+    }
+  }
+  return failures;
+};
+const navigation = navigationErrors(sourceRendered, retrievalRendered);
+errors.push(...navigation);
+if (!navigation.length) {
+  const brokenHeading = new Map(sourcePages);
+  brokenHeading.set(storageUrl, sourcePages.get(storageUrl).replace(/^#{1,6}[ \t].*$/gm, ''));
+  const absentPage = new Map(retrievalPages);
+  absentPage.delete(storageUrl);
+  const absentProjection = new Map(retrievalPages);
+  absentProjection.set(updateWorkflows[0], retrievalPages.get(updateWorkflows[0])
+    .replace(/\[([^\]]+)\]\(\/deploy\/databases\/#[^)]+\)/g, '$1'));
+  // A fragment-only link stays on its containing workflow page. It must not
+  // be mistaken for a link to the database guidance in either publication.
+  const fragmentOnlySource = new Map(sourcePages);
+  const fragmentOnlyProjection = new Map(retrievalPages);
+  for (const pages of [fragmentOnlySource, fragmentOnlyProjection]) {
+    pages.set(updateWorkflows[1], pages.get(updateWorkflows[1])
+      .replace(/\]\(\/deploy\/databases\/(#[^)]+)\)/g, ']($1)'));
+  }
+  for (const [label, sources, retrieval] of [
+    ['missing source target heading', await renderPages(brokenHeading), retrievalRendered],
+    ['missing retrieval target page', sourceRendered, await renderPages(absentPage)],
+    ['missing retrieval guidance link', sourceRendered, await renderPages(absentProjection)],
+    ['fragment-only source guidance link', await renderPages(fragmentOnlySource), retrievalRendered],
+    ['fragment-only retrieval guidance link', sourceRendered, await renderPages(fragmentOnlyProjection)],
+  ]) {
+    if (!navigationErrors(sources, retrieval).length) errors.push(`storage guidance navigation must reject ${label}`);
+  }
+}
 if (mirror.openapi?.info?.title !== 'Varity AI Gateway API') {
   errors.push('contracts/ai-gateway.mirror.json does not hold the AI Gateway contract (R41: mirror only the document it names)');
 }
@@ -51,6 +134,9 @@ failsClosed((p) => { p.errorCodes.push('new_billing_code'); }, 'a billing code w
 failsClosed((p) => { p.errorCodes.pop(); }, 'a meaning whose code left the contract');
 failsClosed((p) => { delete p.free.dailyAiCredits; }, 'a missing field');
 failsClosed((p) => { p.free.promoCategories.push('new_category'); }, 'an unnamed spend category');
+failsClosed((p) => { delete p.static.freeSites; }, 'a missing free static-site allowance');
+if (!CREDIT_POLICY_FIELDS.includes('free-static-sites')) errors.push('credit policy must render the free static-site allowance (free-static-sites)');
+else if (creditPolicyField({ credit_policy: { ...creditPolicy.credit_policy, static: { freeSites: 3 } } }, 'free-static-sites') !== '3 static sites') errors.push('free-static-sites must render "3 static sites" for freeSites 3');
 // An absent or unreadable (null) live credit_policy must never be mirrored.
 for (const body of [{}, { credit_policy: null }]) {
   const fakeFetch = async () => new Response(JSON.stringify(body), { status: 200 });
@@ -106,6 +192,37 @@ const projected = projectModel({ id: 'm', privacy: 'private', context_window: 1,
 if (volatile.test(JSON.stringify(projected)) || projected.capabilities.tool_calls !== true
     || projected.customer_pricing.version !== 'v') {
   errors.push('projectModel must drop only the volatile fields');
+}
+// --check-live reports every drift, not only the first: a stale AI Gateway
+// mirror must not hide an MCP release-marker mismatch behind it. The public
+// entry point runs with a stubbed fetch: the platform OpenAPI and credit policy
+// match their mirrors, the AI Gateway is unreachable, and npm names another version.
+{
+  const stubFetch = `
+    import { readFileSync } from 'node:fs';
+    const stored = (path) => readFileSync(new URL(path, ${JSON.stringify(new URL('../', import.meta.url).href)}), 'utf8');
+    const json = (body) => new Response(body, { status: 200 });
+    globalThis.fetch = async (url) => {
+      url = String(url);
+      if (url === 'https://varity.app/api/openapi.json') return json(stored('contracts/openapi.platform.mirror.json'));
+      if (url.startsWith('https://ai.varity.app/')) throw new Error('unreachable in test');
+      if (url === 'https://varity.app/api/pricing') return json(JSON.stringify({ credit_policy: JSON.parse(stored('contracts/credit-policy.mirror.json')).credit_policy }));
+      if (url.startsWith('https://registry.npmjs.org/')) return json(JSON.stringify({ version: '0.0.0-live-check-test' }));
+      throw new Error('unexpected fetch ' + url);
+    };`;
+  const run = spawnSync(process.execPath, [
+    '--import', `data:text/javascript,${encodeURIComponent(stubFetch)}`,
+    fileURLToPath(new URL('../tools/generate-ai-gateway-artifacts.mjs', import.meta.url)), '--check-live',
+  ], { encoding: 'utf8' });
+  const liveErrors = run.stderr.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim());
+  if (run.status !== 1) errors.push(`--check-live must exit 1 on injected drift (got ${run.status}: ${run.stderr})`);
+  if (!liveErrors.some((e) => e.includes('ai.varity.app'))) {
+    errors.push(`checkLive must report the unreachable AI Gateway (got ${JSON.stringify(liveErrors)})`);
+  }
+  if (!liveErrors.some((e) => e.includes('public/mcp-schema.json release marker') && e.includes('0.0.0-live-check-test'))) {
+    errors.push(`checkLive must report the MCP release-marker mismatch even when the AI Gateway check fails (got ${JSON.stringify(liveErrors)})`);
+  }
+  if (liveErrors.length !== 2) errors.push(`checkLive must report exactly the two injected drifts (got ${JSON.stringify(liveErrors)})`);
 }
 
 if (!ok || errors.length) {
