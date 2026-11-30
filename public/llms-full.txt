@@ -2171,9 +2171,12 @@ npx -y @varity-labs/mcp --transport http --port 3100
 
 It serves MCP at `http://localhost:3100/mcp`.
 
-`mcp.varity.so` is retired. Varity does not currently operate a hosted MCP
-transport. Browser-only clients that require a remote MCP URL cannot use the
-local stdio package directly.
+`mcp.varity.so` is live. It serves the same tools as the npm package and
+requires an access token. Its protected-resource metadata is published at
+`https://mcp.varity.so/.well-known/oauth-protected-resource` and names the
+authorization server (`https://varity.app`, metadata at
+`https://varity.app/.well-known/oauth-authorization-server`). A request
+without a token is rejected.
 
 Local-browser and local-dev-server tools require local execution, so use stdio
 for those workflows.
@@ -6359,9 +6362,11 @@ Migrate my Vercel app at https://github.com/your-org/your-app to Varity
 
 The AI calls `varity_migrate`, which clones the repository, removes Vercel-specific configuration, and deploys to Varity infrastructure. See [Migrate from Vercel](/deploy/vercel-migration) for details.
 
-## Browser-based AI tools (Claude.ai, ChatGPT)
+## Hosted MCP endpoint
 
-The hosted endpoint `mcp.varity.so` is retired. Browser-based tools that only accept a remote MCP URL are not supported today; use the stdio package (`npx -y @varity-labs/mcp`) from Claude Code, Cursor, VS Code, or Windsurf, or the [llms.txt context files](#llmstxt-alternative) for LLMs without MCP support.
+The hosted endpoint `mcp.varity.so` is live. It serves the same tools as the npm package and requires an access token. Its protected-resource metadata is published at `https://mcp.varity.so/.well-known/oauth-protected-resource` and names the authorization server (`https://varity.app`, metadata at `https://varity.app/.well-known/oauth-authorization-server`). A request without a token is rejected.
+
+For local editor integrations, use the stdio package (`npx -y @varity-labs/mcp`) from Claude Code, Cursor, VS Code, or Windsurf, or the [llms.txt context files](#llmstxt-alternative) for LLMs without MCP support.
 
 ## Troubleshooting
 

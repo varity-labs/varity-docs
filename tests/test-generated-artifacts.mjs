@@ -22,6 +22,23 @@ const { ok, errors } = check(root);
 const mirror = JSON.parse(readFileSync(new URL('../contracts/ai-gateway.mirror.json', import.meta.url), 'utf8'));
 const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), 'utf8');
 
+// The hosted MCP endpoint is live: mcp.varity.so serves the same tools as the
+// package and requires a token. A page and its llms-full.txt projection must
+// not keep the retired claim (checked live 2026-11-30).
+const hostedMcpPages = ['ai-tools/mcp-server-spec', 'guides/deploy-from-ai-ide'];
+const corpusSection = (text, url) =>
+  text.split('\n\n---\n\n').find((section) => section.includes(`\nURL: ${url}\n`)) ?? '';
+for (const slug of hostedMcpPages) {
+  const pageUrl = `https://docs.varity.so/${slug}/`;
+  const page = readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
+  for (const [label, text] of [[`${slug}.mdx`, page], [`llms-full.txt ${pageUrl}`, corpusSection(full, pageUrl)]]) {
+    if (!text.includes('mcp.varity.so')) errors.push(`${label} does not name the hosted MCP endpoint mcp.varity.so`);
+    if (/mcp\.varity\.so[^\n]*(retired|no longer hosted)/i.test(text) || /MCP_HOSTED/.test(text)) {
+      errors.push(`${label} says the hosted MCP endpoint is retired`);
+    }
+  }
+}
+
 // Readers recovering or updating an app must be able to reach the canonical
 // storage guidance, including its migration/durability limits, from both the
 // human pages and the retrieval corpus. Resolve real Astro headings and links;
