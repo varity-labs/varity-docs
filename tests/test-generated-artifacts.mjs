@@ -26,8 +26,19 @@ const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), '
 // package and requires a token. A page and its llms-full.txt projection must
 // not keep the retired claim (checked live 2026-11-30).
 const hostedMcpPages = ['ai-tools/mcp-server-spec', 'guides/deploy-from-ai-ide'];
-const corpusSection = (text, url) =>
-  text.split('\n\n---\n\n').find((section) => section.includes(`\nURL: ${url}\n`)) ?? '';
+const corpusSection = (text, url) => {
+  const marker = `\nURL: ${url}\n`;
+  const at = text.indexOf(marker);
+  if (at === -1) return '';
+  const start = text.lastIndexOf('\n\n---\n\n', at) + '\n\n---\n\n'.length;
+  // A page's own horizontal rule uses the same delimiter, so end at the next
+  // delimiter that actually starts another page (a heading followed by URL).
+  let end = text.length;
+  for (let next = text.indexOf('\n\n---\n\n', at); next !== -1; next = text.indexOf('\n\n---\n\n', next + 1)) {
+    if (/^## [^\n]*\n\nURL: /.test(text.slice(next + '\n\n---\n\n'.length))) { end = next; break; }
+  }
+  return text.slice(start, end);
+};
 for (const slug of hostedMcpPages) {
   const pageUrl = `https://docs.varity.so/${slug}/`;
   const page = readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
@@ -37,6 +48,18 @@ for (const slug of hostedMcpPages) {
       errors.push(`${label} says the hosted MCP endpoint is retired`);
     }
   }
+}
+
+// Installation must not make a GitHub repository a deploy prerequisite. A local
+// folder (kept as a private copy), a public repository, and Chat and Build are
+// valid sources; varity_create_repo stays an option.
+const installSlug = 'getting-started/installation';
+const installUrl = `https://docs.varity.so/${installSlug}/`;
+const installPage = readFileSync(new URL(`../src/content/docs/${installSlug}.mdx`, import.meta.url), 'utf8');
+for (const [label, text] of [[`${installSlug}.mdx`, installPage], [`llms-full.txt ${installUrl}`, corpusSection(full, installUrl)]]) {
+  if (/push the project to GitHub first/i.test(text)) errors.push(`${label} makes GitHub a deploy prerequisite`);
+  if (!text.includes('GitHub is not required')) errors.push(`${label} does not state that GitHub is not required`);
+  if (!text.includes('varity_create_repo')) errors.push(`${label} drops varity_create_repo`);
 }
 
 // Readers recovering or updating an app must be able to reach the canonical
