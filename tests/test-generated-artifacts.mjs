@@ -32,21 +32,49 @@ const mirror = JSON.parse(readFileSync(new URL('../contracts/ai-gateway.mirror.j
 const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), 'utf8');
 
 // The prose and its retrieval copy must not deny operations the published
-// inference contract serves. Normalize parameter names, not endpoint meaning.
+// inference contract serves, and the two copies must stay identical. Every
+// endpoint key the page publishes appears exactly once per copy and each one
+// agrees with the API mirror, so neither table can drift by addition, omission
+// or a flipped status. Account routes the page collapses into prose, and
+// `GET /v1/inference/*` (which endpoints.mdx owns per route), are out of scope.
+// Normalize parameter names, not endpoint meaning.
+const COMPATIBILITY_URL = 'https://docs.varity.so/ai-gateway/compatibility/';
 const compatibility = readFileSync(new URL('../src/content/docs/ai-gateway/compatibility.mdx', import.meta.url), 'utf8');
-const compatibilityCorpus = full.split('\n\n---\n\n')
-  .find((section) => section.includes('\nURL: https://docs.varity.so/ai-gateway/compatibility/\n')) ?? '';
-const endpointStatuses = (body) => new Map([...body.matchAll(/^\|\s*`(GET|POST) ([^`]+)`\s*\|([^|]+)\|/gm)]
-  .map(([, method, path, status]) => [`${method} ${path.replace(/\{[^}]+\}/g, '{}')}`, status]));
-for (const [method, path] of [['GET', '/v1/models/{model}'], ['POST', '/v1/responses']]) {
-  if (!mirror.openapi?.paths?.[path]?.[method.toLowerCase()]) {
-    errors.push(`AI Gateway contract is missing the documented ${method} ${path}`);
-    continue;
-  }
-  const key = `${method} ${path.replace(/\{[^}]+\}/g, '{}')}`;
-  for (const [label, body] of [['compatibility page', compatibility], ['compatibility retrieval', compatibilityCorpus]]) {
-    if (!/^\s*\*\*Supported\.\*\*/.test(endpointStatuses(body).get(key) ?? '')) {
-      errors.push(`${label} must mark served ${method} ${path} as supported`);
+const normalizePath = (path) => path.replace(/\{[^}]+\}/g, '{}');
+// The final page of llms-full.txt ends without the separator.
+const compatibilityCorpus = full.split('\n\n---\n\n').map((section, index, sections) =>
+  index < sections.length - 1 ? `${section}\n\n---\n\n` : section)
+  .find((section) => section.includes(`\nURL: ${COMPATIBILITY_URL}\n`)) ?? '';
+const endpointRows = (body) => [...body.matchAll(/^\|\s*`(GET|POST) ([^`]+)`\s*\|([^|]+)\|/gm)]
+  .map(([, method, path, status]) => ({ key: `${method} ${normalizePath(path)}`, status }));
+const endpoints = [['compatibility page', compatibility], ['compatibility retrieval', compatibilityCorpus]];
+if (!compatibilityCorpus) errors.push('compatibility retrieval corpus resolves to an empty section');
+const pageKeys = [...new Set(endpointRows(compatibility).map((row) => row.key))];
+const corpusKeys = [...new Set(endpointRows(compatibilityCorpus).map((row) => row.key))];
+for (const key of pageKeys.filter((key) => !corpusKeys.includes(key))) {
+  errors.push(`compatibility retrieval is missing the status row for ${key}`);
+}
+for (const key of corpusKeys.filter((key) => !pageKeys.includes(key))) {
+  errors.push(`compatibility retrieval carries the status row for ${key} the page lacks`);
+}
+for (const [label, body] of endpoints) {
+  const rows = endpointRows(body);
+  for (const key of new Set(rows.map((row) => row.key))) {
+    const matches = rows.filter((row) => row.key === key);
+    if (matches.length !== 1) errors.push(`${label} must carry exactly one status row for ${key} (found ${matches.length})`);
+    const [method, path] = key.split(' ');
+    const contractPath = Object.keys(mirror.openapi?.paths ?? {})
+      .find((candidate) => normalizePath(candidate) === path);
+    if (!contractPath) {
+      // The mirror holds only served operations; a row it lacks may still be
+      // published, but only to say the route is not implemented.
+      if (!path.includes('*') && /^\s*\*\*Supported\.\*\*/.test(matches[0].status)) {
+        errors.push(`${label} publishes ${key} as supported, but the AI Gateway contract does not serve it`);
+      }
+    } else if (!(method.toLowerCase() in mirror.openapi.paths[contractPath])) {
+      errors.push(`${label} publishes ${key}, but the contract serves no ${method} there`);
+    } else if (!/^\s*\*\*Supported\.\*\*/.test(matches[0].status)) {
+      errors.push(`${label} must mark served ${key} as supported`);
     }
   }
 }
@@ -54,10 +82,14 @@ const modelsGuidance = readFileSync(new URL('../src/content/docs/ai-gateway/mode
 if (/There is no per-model retrieval route|GET \/v1\/models\/\{id\}` returns `404`/.test(modelsGuidance)) {
   errors.push('model selection guidance must not deny the served model-detail route');
 }
-for (const [label, body] of [['compatibility page', compatibility], ['compatibility retrieval', compatibilityCorpus]]) {
+for (const [label, body] of endpoints) {
   for (const field of ['store: true', 'previous_response_id', 'background: true']) {
     if (!body.includes(`\`${field}\``)) errors.push(`${label} must disclose the stateless Responses refusal for ${field}`);
   }
+}
+// A delimiting split keeps the `## Responses` heading before the first separator,
+// so both checks below can actually fail on a stale copy.
+for (const [label, body] of endpoints) {
   if (body.includes('the Assistants and Responses APIs')) {
     errors.push(`${label} still lists Responses among the unimplemented APIs`);
   }
