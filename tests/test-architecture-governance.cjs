@@ -5,9 +5,9 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const required = {
-  'CLAUDE.md': [
-    '# CLAUDE.md',
-    '## Verification',
+  'AGENTS.md': [
+    '# varity-docs — agent entrypoint',
+    '## Checks (CI runs these)',
     'ARCHITECTURE.md',
   ],
   'ARCHITECTURE.md': [
