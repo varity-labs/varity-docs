@@ -35,7 +35,7 @@ moves ahead of the reference's release marker.
   [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
 
 Deploys, status, logs, settings, domains, templates, and machines go through the
-Varity public API and need only that sign-in. The `varitykit` CLI (Python 3.11
+Varity public API and need only one of those. The `varitykit` CLI (Python 3.11
 or newer, `pipx install varitykit`) is optional: only `varity_migrate` uses it.
 
 ## Setup
@@ -106,6 +106,9 @@ claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@late
 Where browser sign-in is available, `varity_login` connects you in a browser
 tab instead, with no key to copy. It is not switched on yet: today
 `varity_login` answers `SIGN_IN_UNAVAILABLE` and points you to the deploy key.
+
+In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
+that starts the client, then restart the client.
 
 The server reads your key in this order:
 
