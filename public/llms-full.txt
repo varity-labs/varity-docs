@@ -5,10 +5,10 @@
 Use these docs as the public Varity documentation context. Current MCP install command:
 
 ```bash
-claude mcp add varity -- npx -y @varity-labs/mcp
+claude mcp add varity -- npx -y @varity-labs/mcp@latest
 ```
 
-MCP clients must discover executable tool definitions from the installed server's `tools/list` response. The Docs `/mcp-schema.json` artifact is a conservative safety reference, not the wire contract.
+MCP clients must discover executable tool definitions from the installed server's `tools/list` response. The Docs `/mcp-schema.json` artifact copies the named release's `tools/list`; it is not the wire contract.
 
 
 ## Varity Documentation Home
@@ -2043,6 +2043,67 @@ API-key management endpoints are Developer Portal session routes in v1. API keys
 
 ---
 
+## Use Varity with LM Studio
+
+URL: https://docs.varity.so/ai-tools/lm-studio/
+Description: Add the Varity MCP server to LM Studio with one link, then set your deploy key so the model can check costs and deploy.
+
+LM Studio can run the Varity MCP server (`@varity-labs/mcp`) as a local stdio
+server. You need LM Studio 0.3.17 or newer and Node.js 22.11 or newer.
+
+These steps follow LM Studio's own documentation. Varity has not yet tested
+them in LM Studio.
+
+## Add to LM Studio
+
+With LM Studio installed, open this link:
+
+[Add Varity to LM Studio](lmstudio://add_mcp?name=varity&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2YXJpdHktbGFicy9tY3BAbGF0ZXN0Il19)
+
+The link adds this server entry, named `varity`:
+
+```json
+{
+  "command": "npx",
+  "args": ["-y", "@varity-labs/mcp@latest"]
+}
+```
+
+## Sign in
+
+On the first deploy, the Varity server asks you to confirm in a browser tab to
+connect Varity. There is no key to copy.
+
+### For CI or scripts: a deploy key
+
+Create a deploy key in the Developer Portal under **Settings > Deploy keys**.
+In LM Studio, open the **Program** tab in the right-hand sidebar, choose
+**Install > Edit mcp.json**. LM Studio follows Cursor's `mcp.json` notation, so
+add an `env` field to the `varity` entry:
+
+```json
+{
+  "mcpServers": {
+    "varity": {
+      "command": "npx",
+      "args": ["-y", "@varity-labs/mcp@latest"],
+      "env": { "VARITY_DEPLOY_KEY": "<your deploy key>" }
+    }
+  }
+}
+```
+
+Never paste a key into the chat. Keep it in `mcp.json` on your own machine.
+
+## Check the install
+
+Ask the model to "check my Varity environment". It runs `varity_doctor`, which
+reports whether a deploy key is configured. Tool calling works best with a
+model that supports tools. The full tool list is on the
+[MCP Server Reference](/ai-tools/mcp-server-spec/).
+
+---
+
 ## Varity MCP Server Reference
 
 URL: https://docs.varity.so/ai-tools/mcp-server-spec/
@@ -2053,8 +2114,8 @@ MCP-compatible editor access to Varity's published tools. The install command
 uses npm's current `latest` release; an unreleased source branch is not evidence
 of what that command installs.
 
-The machine-readable [`/mcp-schema.json`](/mcp-schema.json) is a conservative
-documentation reference tied to the named npm release. It is not the MCP wire
+The machine-readable [`/mcp-schema.json`](/mcp-schema.json) is a copy of the
+`tools/list` response of the named npm release. It is not the MCP wire
 contract. Your installed server's `tools/list` response is authoritative for
 executable definitions. The scheduled check fails when npm's `latest` version
 moves ahead of the reference's release marker.
@@ -2062,20 +2123,29 @@ moves ahead of the reference's release marker.
 ## Prerequisites
 
 - **Node.js 22.11 or newer**, as required by the package currently published to npm
-- **Python 3.11 or newer** for the current `varitykit` CLI
-- **varitykit**, installed with `pipx install varitykit`
+- **A Varity account**, or a deploy key for CI. Where browser sign-in is available,
+  you confirm in a tab instead and copy no key; it is not switched on yet, so a
+  deploy key is what works today.
+- **A deploy key** from the Developer Portal under **Settings > Deploy keys**.
+  The Portal asks for a payment method before it creates a deploy key. Without
+  a card, you can still put a site online with
+  [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
+
+Deploys, status, logs, settings, domains, templates, and machines go through the
+Varity public API and need only one of those. The `varitykit` CLI (Python 3.11
+or newer, `pipx install varitykit`) is optional: only `varity_migrate` uses it.
 
 ## Setup
 
   
-    Add this to `.cursor/mcp.json` in your project:
+    With Cursor installed, open [Add Varity to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=varity&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2YXJpdHktbGFicy9tY3BAbGF0ZXN0Il19). Or add this to `.cursor/mcp.json` in your project:
 
     ```json
     {
       "mcpServers": {
         "varity": {
           "command": "npx",
-          "args": ["-y", "@varity-labs/mcp"]
+          "args": ["-y", "@varity-labs/mcp@latest"]
         }
       }
     }
@@ -2084,21 +2154,35 @@ moves ahead of the reference's release marker.
     Restart Cursor after saving the file.
   
   
-    Run once:
-
-    ```bash
-    claude mcp add varity -- npx -y @varity-labs/mcp
-    ```
-  
-  
-    Add this to `.vscode/mcp.json`:
+    With LM Studio installed, open [Add to LM Studio](lmstudio://add_mcp?name=varity&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2YXJpdHktbGFicy9tY3BAbGF0ZXN0Il19), or add the same server entry to `~/.lmstudio/mcp.json`:
 
     ```json
     {
-      "mcpServers": {
+      "command": "npx",
+      "args": ["-y", "@varity-labs/mcp@latest"]
+    }
+    ```
+
+    The LM Studio deeplink takes the server entry alone, with its name in the link.
+  
+  
+    Run once:
+
+    ```bash
+    claude mcp add varity -- npx -y @varity-labs/mcp@latest
+    ```
+  
+  
+    With VS Code installed, open [Add Varity to VS Code](vscode:mcp/install?%7B%22name%22%3A%22varity%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40varity-labs%2Fmcp%40latest%22%5D%7D)
+    ([VS Code Insiders](vscode-insiders:mcp/install?%7B%22name%22%3A%22varity%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40varity-labs%2Fmcp%40latest%22%5D%7D)). VS Code shows the
+    server entry for you to review before it installs. Or add this to `.vscode/mcp.json`:
+
+    ```json
+    {
+      "servers": {
         "varity": {
           "command": "npx",
-          "args": ["-y", "@varity-labs/mcp"]
+          "args": ["-y", "@varity-labs/mcp@latest"]
         }
       }
     }
@@ -2110,17 +2194,46 @@ moves ahead of the reference's release marker.
 
 ## Authentication
 
-Use `varity_login` for interactive setup. For a headless process, provide
-`VARITY_API_KEY` (or the package's compatibility name `VARITY_DEPLOY_KEY`) to
-the MCP process. Never put a real key in a checked-in editor configuration.
+Ask your agent to connect Varity. `varity_login` opens a browser tab where you
+confirm the connection: there is no key to type or copy, and nothing needs
+restarting. On a computer without a browser, it gives you a link and a short
+code to confirm on any device. The sign-in is saved on your computer in
+`~/.varitykit/config.json`; `varity_logout` revokes it on Varity and removes it.
 
-The server can also read the credential written by varitykit. API keys are
-account credentials; a project path is not an ownership boundary.
+For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys)
+and set it as `VARITY_DEPLOY_KEY` in the server's environment, then restart the
+client. In Claude Code,
+replacing `<key>` with your key (if you already added the server, run
+`claude mcp remove varity` first):
+
+```bash
+claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@latest
+```
+
+In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
+that starts the client, then restart the client.
+
+Once browser sign-in is switched on, `varity_login` connects you in a browser
+tab instead, with no key to copy. It is not switched on yet: today
+`varity_login` answers `SIGN_IN_UNAVAILABLE` and points you to the deploy key.
+
+The server reads your deploy key in this order:
+
+1. `VARITY_DEPLOY_KEY` in the MCP process environment;
+2. the sign-in saved in `~/.varitykit/config.json` (by `varity_login` or `varitykit login`);
+3. `VARITY_API_KEY`, accepted for deploys only as a legacy fallback.
+
+`VARITY_API_KEY` is the name of the [AI Gateway](/ai-gateway/)
+inference key, so name a deploy key `VARITY_DEPLOY_KEY`. `varity_login` checks
+whether a key is configured; it never accepts a key as tool input, so never
+paste a key into the chat. Never put a real key in a checked-in editor
+configuration. Deploy keys are account credentials; a project path is not an
+ownership boundary.
 
 ## Tool Reference
 
-Use [`/mcp-schema.json`](/mcp-schema.json) for conservative usage guidance and
-the release identity reviewed by Docs. Discover names, input schemas, and
+Use [`/mcp-schema.json`](/mcp-schema.json) for the tool definitions and
+release identity reviewed by Docs. Discover names, input schemas, and
 annotations from the installed server before calling a tool. Do not copy a tool
 table into automation from this page. The platform HTTP routes wrapped by
 deployment tools are separately published at [`/openapi.yaml`](/openapi.yaml).
@@ -2130,20 +2243,40 @@ Important lifecycle semantics:
 - A deploy, environment update, redeploy, or delete request can return before
   every runtime effect has converged. Track the returned state or operation.
 - Deletion acceptance is not proof that routing, allocation release, and
-  billing closure are all complete.
+  billing closure are all complete. `varity_delete_deployment` returns as soon
+  as the delete is accepted and does not wait: poll `varity_deploy_status` until
+  it shows status `deleted` and billing `stopped`. `varity_machines_delete`
+  waits up to 10 minutes for the machine's billing to read stopped.
 - A redeploy request reapplies saved configuration and can be a no-op. Do not
   describe it as a verified restart or image refresh without runtime evidence.
-- The deployment-log tool returns recent runtime logs of a live app. Use the
-  local build tool for compilation diagnostics.
-- The environment tool accepts no values. It directs private configuration to
-  a secret-safe interface, and no tool result echoes a secret.
-- The CPU machine tools list, create, and delete SSH-accessible machines. Create
-  takes your SSH public key, and a machine bills hourly until it is deleted.
+  It never builds newly pushed code: to ship pushed changes, call
+  `varity_deploy` again with the same `app_name`.
+- The deployment-log tool returns recent runtime logs of a live app. When a
+  build fails, `varity_deploy_status` for that deployment returns the last lines
+  of the build error in `build_error.lines`.
+- `varity_set_env` sets an app's settings and secrets from the project's own
+  `.env` file. You pass the setting names; the values are read on your computer
+  and never go through the chat or appear in a tool result. The project folder
+  must be one your editor has open, and you confirm the setting names and the
+  restart before anything is sent. Example files such as `.env.example` are
+  refused as a value source. The change restarts the app, and a restart sets
+  aside another monthly maximum until billing next settles, usually within 20
+  minutes.
+- `varity_domain_add`, `varity_domain_verify`, and `varity_domain_remove`
+  connect a custom domain to an app. Add returns the exact DNS records to create
+  at your domain provider; verify checks them.
+- The machine tools list, create, and delete SSH-accessible virtual machines.
+  Create takes your SSH public key, and a machine bills hourly until it is
+  deleted.
+- Templates are listed, inspected, and deployed through the Varity public API.
+  `varity_list_agents`, `varity_agent_info`, and `varity_deploy_agent` are older
+  names for the three template tools.
 
 ## Typical Workflow
 
-1. Run `varity_doctor` to check local prerequisites.
-2. Run `varity_login` if authentication is missing.
+1. Run `varity_doctor` to check authentication.
+2. Run `varity_login` if authentication is missing. Until browser sign-in is
+   switched on, it points you to the deploy key.
 3. Use `varity_cost_calculator` or a live quote before a billable action.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
@@ -2153,30 +2286,17 @@ Important lifecycle semantics:
 
 The package also exposes local-development and repository helpers. Discover
 their current schemas and annotations from the installed server's `tools/list`
-response before calling them. Use `/mcp-schema.json` only for conservative Docs
-guidance tied to its recorded release marker.
+response before calling them. Use `/mcp-schema.json` only as a Docs reference
+tied to its recorded release marker.
 
 ## Transports
 
-The package supports:
-
-- **stdio**, for local editor integrations; and
-- **self-hosted HTTP**, for a server you operate yourself.
-
-Start a local HTTP transport with:
-
-```bash
-npx -y @varity-labs/mcp --transport http --port 3100
-```
-
-It serves MCP at `http://localhost:3100/mcp`.
+The package runs over **stdio** only, for local editor integrations. It exits
+on any other transport argument.
 
 `mcp.varity.so` is retired. Varity does not currently operate a hosted MCP
 transport. Browser-only clients that require a remote MCP URL cannot use the
 local stdio package directly.
-
-Local-browser and local-dev-server tools require local execution, so use stdio
-for those workflows.
 
 ## LLM Context Without MCP
 
@@ -2191,9 +2311,11 @@ quotes, or operation receipts.
 ## Troubleshooting
 
 - If npm cannot resolve the package, confirm `node --version` meets the
-  published package requirement and retry `npx -y @varity-labs/mcp`.
-- If deploy tools cannot find varitykit, install it with pipx and run
-  `varitykit doctor`.
+  published package requirement and retry `npx -y @varity-labs/mcp@latest`.
+- If `varity_doctor` reports that Varity is not connected, ask your agent to
+  connect Varity (`varity_login`) and confirm in the browser tab.
+- If `varity_migrate` cannot find varitykit, install it with
+  `pipx install varitykit`.
 - If an editor does not show the server, validate its JSON configuration,
   restart the editor, and inspect the editor's MCP process log.
 - If a tool's behavior differs from this page, record the installed npm version
@@ -2205,6 +2327,104 @@ quotes, or operation receipts.
 - [Public API reference](/ai-tools/api-reference/)
 - [Discord](https://discord.gg/7vWsdwa2Bg)
 - [Varity on GitHub](https://github.com/varity-labs)
+
+---
+
+## Use Varity with OpenCode
+
+URL: https://docs.varity.so/ai-tools/opencode/
+Description: Add the Varity MCP server to OpenCode so your agent can check the cost of a deployment, deploy and follow its status from the terminal.
+
+OpenCode runs the Varity MCP server (`@varity-labs/mcp`) as a local stdio
+server. Once it is added, ask OpenCode to check the cost of a deployment,
+deploy a repository and report the live URL.
+
+These steps follow OpenCode's own documentation. Varity has not yet tested
+them in OpenCode.
+
+## Before you start
+
+- **Node.js 22.11 or newer**, so OpenCode can start the server with `npx`.
+- **A Varity account.** On the first deploy, the Varity server asks you to
+  confirm in a browser tab to connect Varity. There is no key to copy. Never
+  paste a key into the chat.
+- **For CI or scripts only:** a deploy key from the Developer Portal under
+  **Settings > Deploy keys**, exported as `VARITY_DEPLOY_KEY` in the shell that
+  starts OpenCode:
+
+  ```bash
+  export VARITY_DEPLOY_KEY="<your deploy key>"
+  ```
+
+## Add the server
+
+```bash
+opencode mcp add varity -- npx -y @varity-labs/mcp@latest
+opencode mcp list
+```
+
+OpenCode 1.x writes the server to your global config. OpenCode 2 writes it to
+the project config; add `--global` there to use it in every project. A local
+server inherits OpenCode's environment, so it reads a `VARITY_DEPLOY_KEY` you
+exported.
+
+## Or edit the config file
+
+To configure the server by hand, add it to `opencode.json` in your project, or
+to `~/.config/opencode/opencode.json` for every project. The
+`{env:VARITY_DEPLOY_KEY}` value reads the key from your environment, so the key
+itself never sits in the file. The `environment` entry is only for a deploy key
+in CI or scripts; without it, the server connects through the browser sign-in.
+
+  
+    ```json
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "varity": {
+          "type": "local",
+          "command": ["npx", "-y", "@varity-labs/mcp@latest"],
+          "enabled": true,
+          "environment": {
+            "VARITY_DEPLOY_KEY": "{env:VARITY_DEPLOY_KEY}"
+          }
+        }
+      }
+    }
+    ```
+  
+  
+    OpenCode 2 places servers under `mcp.servers` and has no `enabled` field:
+
+    ```json
+    {
+      "$schema": "https://opencode.ai/config.json",
+      "mcp": {
+        "servers": {
+          "varity": {
+            "type": "local",
+            "command": ["npx", "-y", "@varity-labs/mcp@latest"],
+            "environment": {
+              "VARITY_DEPLOY_KEY": "{env:VARITY_DEPLOY_KEY}"
+            }
+          }
+        }
+      }
+    }
+    ```
+  
+
+Never put a real key in a checked-in configuration file. Use
+`{env:VARITY_DEPLOY_KEY}` as shown.
+
+## Check the install
+
+Ask OpenCode to "check my Varity environment". It runs `varity_doctor`, which
+reports whether a deploy key is configured. Then ask it to "estimate the cost of
+deploying this project to Varity" before you deploy.
+
+The full tool list and client setup for other editors are on the
+[MCP Server Reference](/ai-tools/mcp-server-spec/).
 
 ---
 
@@ -2242,7 +2462,7 @@ The Varity MCP server lets your AI editor create, deploy, and manage Varity apps
   "mcpServers": {
     "varity": {
       "command": "npx",
-      "args": ["-y", "@varity-labs/mcp"]
+      "args": ["-y", "@varity-labs/mcp@latest"]
     }
   }
 }
@@ -2251,7 +2471,7 @@ The Varity MCP server lets your AI editor create, deploy, and manage Varity apps
 **For Claude Code:**
 
 ```bash
-claude mcp add varity -- npx -y @varity-labs/mcp
+claude mcp add varity -- npx -y @varity-labs/mcp@latest
 ```
 
 Then ask your AI to "deploy this project" or "migrate this app from Vercel." The MCP server provides a full set of tools for deploying, monitoring, and managing your apps. See the [MCP Server Spec](/ai-tools/mcp-server-spec) for the complete tool reference, or check out the [Build with AI (No Code)](/tutorials/build-with-ai/) tutorial to get started.
@@ -2310,7 +2530,7 @@ You connect the Varity MCP once.
 Claude Code:
 
 ```bash
-claude mcp add varity -- npx -y @varity-labs/mcp
+claude mcp add varity -- npx -y @varity-labs/mcp@latest
 ```
 
 Cursor (`.cursor/mcp.json`):
@@ -2320,7 +2540,7 @@ Cursor (`.cursor/mcp.json`):
   "mcpServers": {
     "varity": {
       "command": "npx",
-      "args": ["-y", "@varity-labs/mcp"]
+      "args": ["-y", "@varity-labs/mcp@latest"]
     }
   }
 }
@@ -2712,9 +2932,9 @@ Description: Use the Varity CLI for command line app deploys, setup checks, and 
 ## varitykit login and auth command
 
 URL: https://docs.varity.so/cli/commands/auth/
-Description: Log in to Varity from the CLI with varitykit login. Uses deploy keys from the developer portal for app deployment and domain management.
+Description: Log in to Varity from the CLI with varitykit login. Signs in through your browser; deploy keys from the developer portal are for CI and agents.
 
-Log in to Varity from the CLI using a deploy key from the developer portal. Authentication is required for deploying apps and managing domains.
+Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Authentication is required for deploying apps and managing domains.
 
 ## Usage
 
@@ -2726,29 +2946,17 @@ varitykit login
 varitykit auth login
 ```
 
-Both commands do the same thing: prompt you for a deploy key and save it locally.
+Both commands do the same thing.
 
-## Prerequisites
-
-You need a deploy key from the Varity developer portal:
-
-1. **Go to the developer portal**
-
-   Open [developer.store.varity.so/dashboard/settings](https://developer.store.varity.so/dashboard/settings?utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=cli-auth-api-keys) in your browser.
-
-2. **Copy your deploy key**
-
-   Open the **Deploy keys** tab and click **Create deploy key**, then copy the key. Either `varitykit login` or the `VARITY_DEPLOY_KEY` environment variable supplies it.
-
-3. **Run the login command**
+1. **Run the login command**
 
    ```bash
    varitykit login
    ```
 
-   In an interactive terminal the CLI opens the settings page in your browser and asks you to paste the key (input is hidden for security). In CI or any non-interactive shell, pass the key instead: `varitykit login --key <key>`.
+   The CLI opens a browser tab. Sign in to the developer portal if asked, then confirm to connect the CLI. The CLI saves the deploy key Varity creates for this machine.
 
-4. **Verify you are logged in**
+2. **Verify you are logged in**
 
    ```bash
    varitykit auth status
@@ -2758,32 +2966,15 @@ You need a deploy key from the Varity developer portal:
 
 ### login
 
-Log in with your deploy key. The CLI opens the developer portal in your browser, then prompts you to paste the key.
-
 ```bash
-varitykit login
-# or
-varitykit auth login
+varitykit login            # sign in through the browser
+varitykit login --device   # sign in with a code on another device
+varitykit login --key <key>
 ```
 
-Example output:
-
-```
-  ╭─────────────────────────────────────────────────────╮
-  │  Get your deploy key from the developer portal:     │
-  │  https://developer.store.varity.so/dashboard/settings│
-  ╰─────────────────────────────────────────────────────╯
-
-  Opening https://developer.store.varity.so/dashboard/settings in your browser...
-  (input will be hidden for security)
-
-  Paste your deploy key: ********
-
-  Deploy key saved securely.
-  Logged in successfully!
-  Configured: deploy key
-  Run 'varitykit app deploy' to deploy.
-```
+- **Browser (default):** opens a browser tab to confirm.
+- **`--device`:** for SSH sessions and machines without a browser. The CLI shows a link and a code: open the link in a browser on any device and confirm the code. A headless machine uses this automatically.
+- **`--key <key>`:** for CI and agents. Create a deploy key in the developer portal under [Settings > Deploy keys](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=cli-auth-api-keys) and pass it here, or set it as `VARITY_DEPLOY_KEY`.
 
 If you are already logged in, the CLI will show your current key (masked) and ask if you want to replace it.
 
@@ -2795,7 +2986,7 @@ Remove your saved credentials from this machine.
 varitykit auth logout
 ```
 
-This removes the deploy key from your local config file. You will need to run `varitykit login` again to deploy.
+This revokes the deploy key on Varity, so it stops working everywhere you use it, then removes it from this computer. A key you saved with `--key` is revoked too. You will need to run `varitykit login` again to deploy.
 
 ### status
 
@@ -2846,11 +3037,11 @@ The config file holds one credential:
 
 ### "Not logged in" when deploying
 
-Run `varitykit login` and paste your deploy key from the developer portal.
+Run `varitykit login` and confirm in the browser tab. In CI, pass a deploy key with `varitykit login --key <key>` or set `VARITY_DEPLOY_KEY`.
 
 ### "Invalid deploy key"
 
-Make sure you copied the full key from the developer portal Settings page. The key must be at least 10 characters long.
+If you passed a key with `--key` or `VARITY_DEPLOY_KEY`, make sure you copied the full key from the developer portal Settings page. The key must be at least 10 characters long.
 
 ### Credentials not persisting
 
@@ -3894,7 +4085,7 @@ Public and private Docker/OCI images are supported when the image starts a runna
   
   
 
-  If you have the [Varity MCP server](/ai-tools/mcp-server-spec) installed in Claude Code, Cursor, or another AI coding tool, the `varity_deploy` tool accepts an `image` parameter (plus optional `port` and `image_credentials` for private registries). Ask:
+  If you have the [Varity MCP server](/ai-tools/mcp-server-spec) installed in Claude Code, Cursor, or another AI coding tool, the `varity_deploy` tool accepts an `image` parameter (plus an optional `port`). The image must be pullable without credentials, so give it a public or anonymously pullable image. Ask:
 
   > "Deploy the Docker image ghcr.io/acme/my-api:1.4.2 on Varity"
 
@@ -3908,11 +4099,12 @@ Public images from Docker Hub, GHCR, and similar registries are supported from t
 
 ### Private registries
 
-Private images are supported in all three deploy paths:
+Private images are supported from the CLI and the Developer Portal:
 
 - **CLI:** pass `--image-registry`, `--image-username`, and `--image-password`
-- **MCP:** set `image_credentials`
 - **Developer Portal:** fill in the registry credential fields
+
+The MCP `varity_deploy` tool sends no registry credentials, so use an image the host will pull anonymously, or deploy a private image from the CLI or the Developer Portal.
 
 ## What Happens After Deploy
 
@@ -4465,7 +4657,7 @@ If you can't diagnose the issue quickly, restore service by redeploying a versio
 
 ```bash
 # Return to the last working version of your code
-git checkout <known-good-commit>
+git checkout <last-good-commit>
 
 # Rebuild and redeploy under the same name
 npm run build
@@ -4580,6 +4772,30 @@ application `VARITY_API_KEY`. If your application itself calls a Varity API,
 create and scope that credential explicitly, store it as a server-side secret,
 and never expose it through a browser-public prefix.
 
+## AI Gateway Add-on
+
+An application can get its own AI Gateway key without you creating or pasting
+one. When the add-on is on, the deployment receives three environment
+variables from a key scoped to that deployment:
+
+- `VARITY_AI_API_KEY`: the key, sent as `Authorization: Bearer $VARITY_AI_API_KEY`.
+- `VARITY_AI_BASE_URL`: the AI Gateway address for the OpenAI-format API.
+- `VARITY_AI_MODEL`: the model the add-on was set up with.
+
+Turn it on in any of these ways:
+
+1. On the Deploy page, choose **Attach Varity AI Gateway** before you deploy.
+   The key is added once the deployment is live.
+2. On a live deployment's page, choose **Add AI Gateway**.
+3. Build can include it in the plan it deploys.
+4. Through the API, send `ai_gateway: { "model": "<model id>" }` in the
+   deployment create request. See the [API reference](/ai-tools/api-reference/).
+
+The add-on is for applications deployed from a repository or a Docker image.
+Static sites and templates do not support it. Do not set these
+three names yourself. Requests made with
+the key are paid from your Varity balance, like any AI Gateway key.
+
 ## Public Versus Server-only Values
 
 Framework prefixes such as `NEXT_PUBLIC_`, `VITE_`, and `REACT_APP_` usually
@@ -4670,9 +4886,9 @@ For supported source projects, Varity handles the build and runtime setup. For D
 | Hosting mode | `--hosting auto`, `static`, or `dynamic` | Leave as `auto` unless you need to force the mode |
 | Environment variables | `.env.varity`, `.env.local`, `.env`, CLI, dashboard, or MCP | Varity filters known platform leftovers from other hosts |
 | Port | CLI, dashboard, or MCP image deploy input | Required for some Docker images |
-| Docker credentials | Dashboard or MCP deploy input | Used for private registry images |
+| Docker credentials | CLI or dashboard | Used for private registry images; the MCP image deploy sends none |
 | Image reference | `--image <ref>` or dashboard image field | Must be a runnable HTTP service image |
-| Redeploy behavior | `varitykit app deploy`, `varity_redeploy`, or dashboard action | Keeps the same app name when you deploy under the same name |
+| Redeploy behavior | `varitykit app deploy`, redeploying the last successful release, or dashboard action | A redeploy restarts the last successful release; a new deploy with the same app name builds pushed code |
 
 ## Source Project Defaults
 
@@ -4810,7 +5026,7 @@ The reliable recovery path is to rebuild and redeploy a version you know works, 
    In your project, return to the commit (or tag/branch) you know was healthy:
 
    ```bash
-   git checkout <known-good-commit>
+   git checkout <last-good-commit>
    ```
 
 2. **Build it**
@@ -5531,7 +5747,7 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
 
   
     ```bash
-    claude mcp add varity -- npx -y @varity-labs/mcp
+    claude mcp add varity -- npx -y @varity-labs/mcp@latest
     ```
 
     Restart Claude Code after running this command. You will see Varity tools available in your session.
@@ -5544,7 +5760,7 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
       "mcpServers": {
         "varity": {
           "command": "npx",
-          "args": ["-y", "@varity-labs/mcp"]
+          "args": ["-y", "@varity-labs/mcp@latest"]
         }
       }
     }
@@ -5558,7 +5774,7 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
     ```json
     {
       "command": "npx",
-      "args": ["-y", "@varity-labs/mcp"]
+      "args": ["-y", "@varity-labs/mcp@latest"]
     }
     ```
 
@@ -5691,7 +5907,7 @@ shipped developer interfaces and current limits.
     Add the MCP server to Claude Code, Cursor, Windsurf, or VS Code.
 
     ```bash
-    claude mcp add varity -- npx -y @varity-labs/mcp
+    claude mcp add varity -- npx -y @varity-labs/mcp@latest
     ```
 
     [Set up MCP](/ai-tools/mcp-server-spec/)
@@ -5965,23 +6181,33 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    
      
        ```bash
-       claude mcp add varity -- npx -y @varity-labs/mcp
+       claude mcp add varity -- npx -y @varity-labs/mcp@latest
        ```
      
      
-       Add this to your Cursor MCP config (`~/.cursor/mcp.json`):
+       With Cursor installed, open [Add Varity to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=varity&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2YXJpdHktbGFicy9tY3BAbGF0ZXN0Il19), or add this to your Cursor MCP config (`~/.cursor/mcp.json`):
 
        ```json
        {
          "mcpServers": {
            "varity": {
              "command": "npx",
-             "args": ["-y", "@varity-labs/mcp"]
+             "args": ["-y", "@varity-labs/mcp@latest"]
            }
          }
        }
        ```
      
+   
+
+   
+   The first deploy needs a deploy key. Create one on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), then give it to the MCP server. The Portal asks for a payment method before it creates a deploy key. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). In Claude Code, add the server with the key in one command, replacing `<key>` with your key. If you already added the server without a key, run `claude mcp remove varity` first.
+
+   ```bash
+   claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@latest
+   ```
+
+   In other editors, set `VARITY_DEPLOY_KEY` in the MCP server's environment. Never paste a key into the chat: the MCP server does not accept credentials as tool input. Where browser sign-in is available, you confirm in a browser tab instead, with no key to copy; it is not switched on yet. See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
    
 
 2. **Open your project and ask your AI tool to deploy**
@@ -5992,17 +6218,11 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    Deploy my app to Varity
    ```
 
-   The MCP server detects your framework, builds your project, and deploys it automatically.
+   Varity builds from your GitHub repository in the cloud, so the project needs a GitHub remote first. If it has none, your AI tool can create one with `varity_create_repo`, which pushes your code to a new repository. A prebuilt container image deploys without a repository. Varity then detects your framework, builds the app, and deploys it.
 
 3. **Your app is live**
 
-   Once the deploy finishes, your app is available at:
-
-   ```
-   https://varity.app/your-app-name/
-   ```
-
-The first deploy needs a deploy key. Create one in the developer portal under **Settings > Deploy keys**, then ask your AI tool to "Log in to Varity with key `<your key>`", or set `VARITY_API_KEY` in the MCP server's environment.
+   Once the deploy finishes, your app is available at its URL. Static sites live at `https://varity.app/<app-name>/`; dynamic apps live at `https://<app-name>.varity.app/`.
 
 ---
 
@@ -6130,7 +6350,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     Run this once from any directory:
 
     ```bash
-    claude mcp add varity -- npx -y @varity-labs/mcp
+    claude mcp add varity -- npx -y @varity-labs/mcp@latest
     ```
 
     Claude Code picks up the server automatically on the next conversation. Confirm it is registered:
@@ -6149,7 +6369,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
       "mcpServers": {
         "varity": {
           "command": "npx",
-          "args": ["-y", "@varity-labs/mcp"]
+          "args": ["-y", "@varity-labs/mcp@latest"]
         }
       }
     }
@@ -6165,7 +6385,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
       "mcpServers": {
         "varity": {
           "command": "npx",
-          "args": ["-y", "@varity-labs/mcp"]
+          "args": ["-y", "@varity-labs/mcp@latest"]
         }
       }
     }
@@ -6181,7 +6401,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
       "mcpServers": {
         "varity": {
           "command": "npx",
-          "args": ["-y", "@varity-labs/mcp"]
+          "args": ["-y", "@varity-labs/mcp@latest"]
         }
       }
     }
@@ -6361,7 +6581,7 @@ The AI calls `varity_migrate`, which clones the repository, removes Vercel-speci
 
 ## Browser-based AI tools (Claude.ai, ChatGPT)
 
-The hosted endpoint `mcp.varity.so` is retired. Browser-based tools that only accept a remote MCP URL are not supported today; use the stdio package (`npx -y @varity-labs/mcp`) from Claude Code, Cursor, VS Code, or Windsurf, or the [llms.txt context files](#llmstxt-alternative) for LLMs without MCP support.
+The hosted endpoint `mcp.varity.so` is retired. Browser-based tools that only accept a remote MCP URL are not supported today; use the stdio package (`npx -y @varity-labs/mcp@latest`) from Claude Code, Cursor, VS Code, or Windsurf, or the [llms.txt](/llms.txt) and [llms-full.txt](/llms-full.txt) context files for LLMs without MCP support.
 
 ## Troubleshooting
 
@@ -6371,7 +6591,7 @@ Re-add the server and restart:
 
 ```bash
 # Claude Code
-claude mcp add varity -- npx -y @varity-labs/mcp
+claude mcp add varity -- npx -y @varity-labs/mcp@latest
 ```
 
 Verify with `claude mcp list`.
@@ -6433,7 +6653,7 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
     
       
         ```bash
-        claude mcp add varity -- npx -y @varity-labs/mcp
+        claude mcp add varity -- npx -y @varity-labs/mcp@latest
         ```
       
       
@@ -6444,7 +6664,7 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
           "mcpServers": {
             "varity": {
               "command": "npx",
-              "args": ["-y", "@varity-labs/mcp"]
+              "args": ["-y", "@varity-labs/mcp@latest"]
             }
           }
         }
@@ -6460,7 +6680,7 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
           "mcpServers": {
             "varity": {
               "command": "npx",
-              "args": ["-y", "@varity-labs/mcp"]
+              "args": ["-y", "@varity-labs/mcp@latest"]
             }
           }
         }
@@ -6636,10 +6856,10 @@ varitykit app deploy
 Or from your AI editor:
 
 ```
-Build and redeploy my Varity app
+Deploy this app to Varity
 ```
 
-Each redeploy publishes a fresh build at the same URL.
+A new deploy with the same app name builds your pushed code and serves it at the same URL. Redeploying the app without a new deploy restarts the last successful release.
 
 ## Cost
 
@@ -7021,10 +7241,19 @@ page of the Developer Portal.
   Everything else, including AI Gateway API key requests, needs a paid balance
   from a subscription or top-up.
 
+### Free Static Sites
+
+Every account, on every plan, runs its first
+3 static sites at no charge. No card is needed
+when your account's email address is not a disposable mailbox. The sites live on a
+given UTC day take the free slots in the order they were created, and each
+further static site is billed monthly at the price shown before you deploy.
+Deleting a site frees its slot from the next UTC day.
+
 ### One Free Starter App
 
-Free accounts can run one **Starter** app at no charge after saving a card
-that passes verification. Each card can back only one free app.
+Free accounts can run one **Starter** app at no charge. No card is needed.
+Accounts that sign up with a disposable email address do not get the free app.
 
 - The free app does not spend your Free plan usage. Paid plans keep it too.
 - It keeps running while you sign in at least once every 30 days. If you do
@@ -7328,7 +7557,7 @@ The compiled output of your application (for example, the `dist/` or `.next/` fo
 
 ### Redeploy a Previous Version
 
-Varity reads your live deployments from the server, so the same list appears from any machine. To return to an earlier version, redeploy that version of your code. This is a fresh deploy from your local history, not a managed rollback.
+Varity reads your live deployments from the server, so the same list appears from any machine. To return to an earlier version, check that version out and deploy it again under the same app name; the build reads your pushed code, not a local working copy. This is a new deploy, not a managed rollback.
 
 ## Hosting Terms
 
@@ -7701,7 +7930,7 @@ Install the following (one-time setup):
 4. **Varity MCP**: install with:
 
    ```bash
-   claude mcp add varity -- npx -y @varity-labs/mcp
+   claude mcp add varity -- npx -y @varity-labs/mcp@latest
    ```
 
    Or for Cursor, add to `.cursor/mcp.json`:
@@ -7711,13 +7940,15 @@ Install the following (one-time setup):
      "mcpServers": {
        "varity": {
          "command": "npx",
-        "args": ["-y", "@varity-labs/mcp"]
+        "args": ["-y", "@varity-labs/mcp@latest"]
        }
      }
    }
    ```
 
 That's it. No complex infrastructure setup.
+
+On the first deploy, the Varity server asks you to confirm in a browser tab to connect Varity. There is no key to copy; never paste one into the chat. For CI or scripts, set `VARITY_DEPLOY_KEY` from a deploy key in the [Developer Portal settings](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=build-with-ai-api-keys) instead.
 
 ## Step-by-Step
 
@@ -8258,6 +8489,10 @@ $0.50
 ### free-promo-categories
 
 Chat, Build, and static apps
+
+### free-static-sites
+
+3 static sites
 
 ### rollover-cycles
 
