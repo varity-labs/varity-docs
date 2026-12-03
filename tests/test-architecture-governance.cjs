@@ -6,7 +6,7 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const required = {
   'CLAUDE.md': [
-    '# CLAUDE.md - Varity Documentation',
+    '# CLAUDE.md',
     '## Verification',
     'ARCHITECTURE.md',
   ],

@@ -93,6 +93,12 @@ if (mcp) {
   }
   if (!Array.isArray(mcp.tools) || mcp.tools.length === 0) errors.push('MCP schema must declare tools');
   if (mcp.toolCount !== mcp.tools?.length) errors.push('MCP schema toolCount must equal tools.length');
+  // The published server is stdio only; any other transport argument exits.
+  if (!Array.isArray(mcp.server?.transports) || mcp.server.transports.length === 0) {
+    errors.push('MCP schema must declare its transports');
+  } else if (mcp.server.transports.some((transport) => transport !== 'stdio')) {
+    errors.push(`MCP schema transports must be stdio only, got ${JSON.stringify(mcp.server.transports)}`);
+  }
 
   const toolNames = (mcp.tools || []).map((tool) => tool.name);
   if (toolNames.some((name) => typeof name !== 'string' || !name.startsWith('varity_'))) {
@@ -102,6 +108,91 @@ if (mcp) {
   if ((mcp.tools || []).some((tool) => !tool.description || !tool.inputSchema)) {
     errors.push('every MCP tool must declare description and inputSchema');
   }
+}
+
+// The "Add to LM Studio" link must decode to exactly the documented stdio
+// command (lmstudio.ai/docs/app/mcp/deeplink: name + URL-encoded base64 JSON).
+{
+  const lmStudio = read('src/content/docs/ai-tools/lm-studio.mdx');
+  const links = [...lmStudio.matchAll(/lmstudio:\/\/add_mcp\?[^)\s]+/g)].map((m) => new URL(m[0]));
+  const expected = { command: 'npx', args: ['-y', '@varity-labs/mcp@latest'] };
+  // The entry the page shows under the link must be the same command.
+  const shown = /## Add to LM Studio[\s\S]*?```json\n([\s\S]*?)```/.exec(lmStudio);
+  let shownEntry = null;
+  try {
+    shownEntry = shown && JSON.parse(shown[1]);
+  } catch {
+    shownEntry = null;
+  }
+  if (JSON.stringify(shownEntry) !== JSON.stringify(expected)) {
+    errors.push(`ai-tools/lm-studio.mdx must show the deeplink entry ${JSON.stringify(expected)} under "Add to LM Studio"`);
+  }
+  if (links.length !== 1) errors.push(`ai-tools/lm-studio.mdx must carry exactly one LM Studio deeplink, found ${links.length}`);
+  for (const link of links) {
+    let config;
+    try {
+      config = JSON.parse(Buffer.from(link.searchParams.get('config') || '', 'base64').toString('utf8'));
+    } catch {
+      config = null;
+    }
+    if (link.searchParams.get('name') !== 'varity') errors.push('LM Studio deeplink must name the server varity');
+    if (JSON.stringify(config) !== JSON.stringify(expected)) {
+      errors.push(`LM Studio deeplink must decode to ${JSON.stringify(expected)}, got ${JSON.stringify(config)}`);
+    }
+  }
+}
+
+// One-click install links decode to the same stdio command at @latest, with no
+// env and no key placeholder. Formats: cursor.com/docs/context/mcp/install-links
+// (name + base64 JSON of the server object) and
+// code.visualstudio.com/api/extension-guides/ai/mcp (URL-encoded JSON with name).
+{
+  const expected = { command: 'npx', args: ['-y', '@varity-labs/mcp@latest'] };
+  const pages = ['src/content/docs/ai-tools/mcp-server-spec.mdx', 'src/content/docs/getting-started/quickstart.mdx'];
+  const decoders = {
+    cursor: (url) => {
+      if (url.host !== 'anysphere.cursor-deeplink' || url.pathname !== '/mcp/install') return null;
+      if (url.searchParams.get('name') !== 'varity') return null;
+      return JSON.parse(Buffer.from(url.searchParams.get('config') || '', 'base64').toString('utf8'));
+    },
+    vscode: (url) => (url.pathname === 'mcp/install' ? JSON.parse(decodeURIComponent(url.search.slice(1))) : null),
+  };
+  decoders['vscode-insiders'] = decoders.vscode;
+  const found = { cursor: 0, vscode: 0, 'vscode-insiders': 0 };
+  for (const page of pages) {
+    for (const [raw] of read(page).matchAll(/\b(?:cursor|vscode|vscode-insiders):[^)\s]+/g)) {
+      const url = new URL(raw);
+      const scheme = url.protocol.slice(0, -1);
+      if (!(scheme in decoders)) continue;
+      found[scheme] += 1;
+      let config;
+      try {
+        config = decoders[scheme](url);
+      } catch {
+        config = null;
+      }
+      if (scheme !== 'cursor' && config) {
+        if (config.name !== 'varity') errors.push(`${page}: ${scheme} install link must name the server varity`);
+        delete config.name;
+      }
+      if (JSON.stringify(config) !== JSON.stringify(expected)) {
+        errors.push(`${page}: ${scheme} install link must decode to ${JSON.stringify(expected)} (no env, no key), got ${JSON.stringify(config)}`);
+      }
+    }
+  }
+  if (found.cursor < 2 || found.vscode < 1 || found['vscode-insiders'] < 1) {
+    errors.push(`MCP install links missing: ${JSON.stringify(found)}`);
+  }
+}
+
+// Every install command and config entry in the docs runs @varity-labs/mcp@latest.
+for (const file of require('child_process').execFileSync('git', ['ls-files', 'src', 'public/llms.txt', 'public/llms-full.txt', 'public/mcp-schema.json'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean)) {
+  if (!/\.(?:mdx?|astro|txt|json)$/.test(file)) continue;
+  for (const [hit] of read(file).matchAll(/(?:npx (?:-y )?|(?<!"package": )["'])@varity-labs\/mcp(?:@[^\s"`']*)?/g)) {
+    if (!hit.endsWith('@varity-labs/mcp@latest')) errors.push(`${file}: install command must use @varity-labs/mcp@latest, found ${hit}`);
+  }
+  // `claude mcp add` reads -e as a list, so a name after -e is taken as one more variable and the add fails.
+  if (/claude mcp add (?:[^\n]* )?-e [^\n]*? varity --/.test(read(file))) errors.push(`${file}: put the server name before -e in claude mcp add`);
 }
 
 const apiReference = read('src/content/docs/ai-tools/api-reference.mdx');
@@ -165,7 +256,59 @@ for (const page of docsPages('src/content/docs')) {
 if (!/compute host that runs your deployment can read its environment values/.test(read('src/content/docs/deploy/env-variables.mdx'))) {
   errors.push('deploy/env-variables.mdx must disclose that the compute host can read environment values');
 }
+// The free Starter app and free static sites need no card (gateway
+// routes/deployments.ts free-app and free-static admission read no card).
+const billingDoc = read('src/content/docs/resources/billing.mdx');
+if (/after saving a card|Each card can back only one free app/.test(billingDoc) || !/No card is needed/.test(billingDoc)) {
+  errors.push('resources/billing.mdx must say the free Starter app and free static sites need no card');
+}
+// The AI Gateway add-on injects these names (gateway ai-cloud-attachments.ts).
+for (const name of ['VARITY_AI_API_KEY', 'VARITY_AI_BASE_URL', 'VARITY_AI_MODEL']) {
+  if (!read('src/content/docs/deploy/env-variables.mdx').includes(name)) {
+    errors.push(`deploy/env-variables.mdx must name ${name}, injected by the AI Gateway add-on`);
+  }
+}
+// Browser sign-in leads; a deploy key is for CI (MCP varity_login, varitykit
+// browser/device login in platform cli/varitykit/services/oauth_login.py).
+if (/Paste your deploy key|prompt you for a deploy key/.test(read('src/content/docs/cli/commands/auth.mdx'))) {
+  errors.push('cli/commands/auth.mdx must lead with browser sign-in, not pasting a deploy key');
+}
+for (const page of ['ai-tools/opencode.mdx', 'ai-tools/lm-studio.mdx', 'tutorials/build-with-ai.mdx']) {
+  if (!/browser tab/.test(read(`src/content/docs/${page}`))) errors.push(`${page} must say the first deploy signs in through a browser tab`);
+}
 if (/capability_disabled/.test(llmsFull)) errors.push('public/llms-full.txt documents capability_disabled, which no producer emits');
+// The Portal asks for a payment method before it creates a deploy key, and
+// Chat and Build puts a site online without one (@varity-labs/mcp 2.3.29
+// README "Prerequisites"). Browser sign-in is not switched on: varity_login
+// says so and points to the deploy key, so sign-in copy stays conditional.
+for (const page of ['src/content/docs/ai-tools/mcp-server-spec.mdx', 'src/content/docs/getting-started/quickstart.mdx']) {
+  const content = read(page);
+  if (!/payment method/.test(content)) errors.push(`${page} must say the Portal asks for a payment method before it creates a deploy key`);
+  if (!content.includes('dashboard/ai-gateway?tab=chat&mode=build')) errors.push(`${page} must link Chat and Build for a site without a card`);
+  if (!/where browser sign-in is available/i.test(content)) errors.push(`${page} must make browser sign-in conditional ("where browser sign-in is available")`);
+}
+
+// MCP facts the published package contradicts: a key pasted into chat, the
+// retired HTTP transport, an image-credentials input no tool accepts, and an
+// anchor no page defines.
+// A redeploy restarts the last successful release; only a new deploy with the
+// same app name builds pushed code, and the build reads the repository, not a
+// local checkout. These phrases taught the opposite.
+const RETIRED_MCP_TEXT = /with key|--transport http|image_credentials|llmstxt-alternative|Build and redeploy my Varity app|Each redeploy publishes a fresh build|`varity_redeploy`, or dashboard action|git checkout <known-good-commit>|fresh deploy from your local history|opens the portal settings page|with no key to copy, is coming/;
+function scanTree(relativeDir, skip) {
+  for (const entry of fs.readdirSync(path.join(root, relativeDir), { withFileTypes: true })) {
+    const relativePath = `${relativeDir}/${entry.name}`;
+    if (skip.includes(relativePath)) continue;
+    if (entry.isDirectory()) {
+      scanTree(relativePath, skip);
+    } else if (/\.(mdx?|txt|json|ya?ml)$/.test(entry.name)) {
+      const match = RETIRED_MCP_TEXT.exec(fs.readFileSync(path.join(root, relativePath), 'utf8'));
+      if (match) errors.push(`${relativePath} documents retired MCP text "${match[0]}"`);
+    }
+  }
+}
+scanTree('src', []);
+scanTree('public', []);
 
 if (process.env.VERIFY_DIST === '1') {
   for (const artifact of ['openapi.yaml', 'mcp-schema.json', 'llms.txt', 'llms-full.txt']) {
