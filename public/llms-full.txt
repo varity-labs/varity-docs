@@ -375,11 +375,21 @@ place AI Gateway keys are issued is `POST /v1/keys` on this host.
 | `GET /v1/billing/balance` | The balance: `availableBalanceUsd`, `reservedUsd`, `spendThisMonthUsd`, `monthlySpendingLimitUsd`, `autoReload`, and more. |
 | `GET /v1/billing/transactions` | Balance transactions. Accepts `limit` from 1 to 100 (default 50) and `offset` from 0 to 10,000. |
 | `PATCH /v1/billing/settings` | Sets `monthlySpendingLimitCents` (`null`, or 100 to 10,000,000) and `autoReload` `{ enabled, thresholdCents, amountCents }`. |
-| `POST /v1/billing/top-up` | Starts a card checkout. Body: `email` (must belong to your account) and `balanceCents` (within the top-up bounds; see [Top-Ups](/resources/billing/#top-ups)). Returns the checkout `url` plus `balanceCents`, `serviceFeeCents`, and `totalCents`. |
+| `POST /v1/billing/top-up` | Starts a card checkout. Body: `email` (must belong to your account), `balanceCents` (within the top-up bounds; see [Top-Ups](/resources/billing/#top-ups)), and optional `successUrl` and `cancelUrl`. Requires the [retry identity](#top-up-retry-identity) below. Returns the checkout `url` plus `balanceCents`, `serviceFeeCents`, and `totalCents`. |
 | `PUT /v1/inference/policy` | Sets the account privacy floor. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing). |
 
 The request budgets for these routes are on
 [Rate Limits](/ai-gateway/limits/#account-routes).
+
+### Top-up retry identity
+
+Every `POST /v1/billing/top-up` request requires an `Idempotency-Key` header.
+Use an opaque value matching `[A-Za-z0-9._~-]{16,200}`. Keep the same value for
+every retry of the same checkout, and use a new value only for a new checkout.
+
+A missing or malformed key returns `400 invalid_top_up_idempotency_key`.
+Reusing a key with different checkout details returns
+`409 top_up_idempotency_conflict` without creating another checkout.
 
 ## Usage And Request History
 
@@ -426,7 +436,7 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `POST /v1/images/edits` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with base64 image data (`image/png`, `image/jpeg`, `image/webp`); a source image or mask at or above 25 MB is rejected. |
 | `POST /v1/audio/transcriptions` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with the audio as a base64 typed part; the model must advertise `capabilities.transcription`. Returns JSON, or plain text when `response_format` is `text`. No streaming mode. |
 | `POST /v1/audio/speech` | **Supported.** Requires a bearer API key. The model must advertise `capabilities.speech` and the format must be one of its `capabilities.speech_formats`. Returns audio bytes with a matching `audio/*` content type; `stream: true` gives a chunked binary response, not SSE. |
-| `GET /v1/models/{id}` | **Supported.** No credential needed. Returns that model's entry from `GET /v1/models`; an id the catalog does not list returns `404 model_not_found`. |
+| `GET /v1/models/{model}` | **Supported.** No credential needed. Returns that model's entry from `GET /v1/models`; a model the catalog does not list returns `404 model_not_found`. |
 | `POST /v1/completions` (legacy text completions) | **Not implemented.** Returns `404`. |
 | `POST /v1/responses` | **Supported.** Requires a bearer API key. The OpenAI Responses request for every model that chat serves, with the same routing, limits and billing. Function tools only. Varity stores no responses, so `previous_response_id`, `store: true` and `background: true` are refused. `stream: true` returns Responses events. |
 | `/v1/assistants` | **Not implemented.** Returns `404`. |
@@ -458,10 +468,22 @@ Unauthenticated `GET /healthz` and `GET /readyz` probes are available outside
 `/v1` on the canonical host; see [Endpoints](/ai-gateway/endpoints/#health).
 
 Any OpenAI SDK helper that touches an unimplemented route will fail, including
-the Assistants and Responses APIs, file upload helpers, and batch. The
-`chat.completions`, `models`, `embeddings`, `images.generate`, `images.edit`,
-`audio.speech`, and `audio.transcriptions` namespaces work unchanged, on the
-models whose `capabilities` advertise them.
+the Assistants API, file upload helpers, and batch. The `chat.completions`,
+`models`, `embeddings`, `images.generate`, `images.edit`, `audio.speech`,
+`audio.transcriptions` and `responses` namespaces work on the models whose
+`capabilities` advertise them. Responses support is limited to stateless
+creation, not stored-response retrieval or background jobs.
+
+## Responses
+
+`POST /v1/responses` takes the same models, routing, limits and billing as chat
+completions. Send `model` and `input`; `input` can be text or a list of message,
+function-call, function-result and reasoning items. Function tools work on
+eligible models; hosted tool execution is not offered.
+
+Responses are stateless. Send the full conversation in `input` on each request:
+`store: true`, chaining through `previous_response_id`, and `background: true`
+are refused, so omit them or send `false`. See the endpoint table above.
 
 ## Per-Model Capabilities
 
@@ -761,7 +783,12 @@ Two optional headers:
 | Header | Effect |
 |--------|--------|
 | `Idempotency-Key` | Send the same key when retrying. Reuse returns `409 duplicate_request` instead of charging twice. |
-| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`, whether or not the client is still connected. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+
+Disconnecting does not cancel a streamed chat request that has already been
+sent to the provider. Varity reads the answer to its end and charges the tokens
+the provider generated, whether or not they were delivered. To bound that, send
+`X-Varity-Deadline-Ms`.
 
 Streaming is covered on the [overview](/ai-gateway/#streaming).
 
@@ -1408,7 +1435,7 @@ large answer, so read both fields per model.
 - **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
 - **Cost sensitive?** Sort the live catalog by `customer_pricing.input` within one `unit`; rates change with the catalog, so do not rely on a named model.
 
-`GET /v1/models/{id}` returns one entry of this list.
+`GET /v1/models/{model}` returns one entry of this list.
 
 ## Next Steps
 
@@ -2213,7 +2240,7 @@ tab instead, with no key to copy. It is not switched on yet: today
 
 The server reads your deploy key in this order:
 1. `VARITY_DEPLOY_KEY` in the MCP process environment;
-2. the key stored by `varitykit login` in `~/.varitykit/config.json`;
+2. the sign-in saved in `~/.varitykit/config.json` (by `varity_login` or `varitykit login`);
 3. `VARITY_API_KEY`, accepted for deploys only as a legacy fallback.
 
 `VARITY_API_KEY` is the name of the [AI Gateway](/ai-gateway/)
@@ -2244,10 +2271,19 @@ Important lifecycle semantics:
   describe it as a verified restart or image refresh without runtime evidence.
   It never builds newly pushed code: to ship pushed changes, call
   `varity_deploy` again with the same `app_name`.
-- The deployment-log tool returns recent runtime logs of a live app. Use the
-  local build tool for compilation diagnostics.
-- The environment tool accepts no values. It directs private configuration to
-  a secret-safe interface, and no tool result echoes a secret.
+- The deployment-log tool returns recent runtime logs of a live app. When a
+  build fails, `varity_deploy_status` for that deployment returns the last lines
+  of the build error in `build_error.lines`.
+- `varity_set_env` sets an app's settings and secrets from the project's own
+  `.env` file. You pass the setting names; the values are read on your computer
+  and never go through the chat or appear in a tool result. The project folder
+  must be one your editor has open, and you confirm the setting names and the
+  restart before anything is sent. Example files such as `.env.example` are
+  refused as a value source. The change restarts the app, and a restart may
+  temporarily hold additional balance until billing settles.
+- `varity_domain_add`, `varity_domain_verify`, and `varity_domain_remove`
+  connect a custom domain to an app. Add returns the exact DNS records to create
+  at your domain provider; verify checks them.
 - The machine tools list, create, and delete SSH-accessible virtual machines.
   Create takes your SSH public key, and a machine bills hourly until it is
   deleted.
@@ -3928,6 +3964,10 @@ A deployment must serve a public web endpoint to take a custom domain, and each 
 2. Enter the hostname you want to use and attach it. Varity responds with the exact DNS records to create.
 
 3. Create those records at your DNS provider, then return to the card and run the verification check.
+
+### From your AI editor
+
+With the [Varity MCP server](/ai-tools/mcp-server-spec/), ask your agent to use your domain for the app. `varity_domain_add` returns the DNS records to create, `varity_domain_verify` checks them, and `varity_domain_remove` detaches the domain.
 
 ### From the API
 
@@ -6556,9 +6596,9 @@ The Varity MCP server gives your AI editor 30 tools. Your installed server's `to
 | `varity_build` | "Build this project for production" |
 | `varity_create_repo` | "Create a GitHub repo and push this project" |
 | `varity_deploy` | "Deploy this to Varity" |
-| `varity_deploy_status` | "Show me my deployment status" |
+| `varity_deploy_status` | "Show me my deployment status" (includes the build error if a build failed) |
 | `varity_deploy_logs` | "Show me the runtime logs" (dynamic apps only; static sites have no runtime logs) |
-| `varity_set_env` | Does not accept values; it points you to a secret-safe way to set them |
+| `varity_set_env` | "Set OPENAI_API_KEY on my app from my .env file" (names only, from a project folder your editor has open; you confirm before it sends, values stay on your computer, and the app restarts) |
 | `varity_redeploy` | "Restart this app's last release" (does not ship new code; to ship pushed changes, ask to deploy again with the same app name) |
 | `varity_delete_deployment` | "Tear down this deployment" (returns once accepted; check `varity_deploy_status` until billing reads stopped) |
 | `varity_migrate` | "Preview migrating my Vercel app to Varity" |
@@ -8664,7 +8704,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `refreshed_at`: no description in the contract
 - `evidence`: see #/components/schemas/CapabilityEvidenceMap
 
-### Models (218)
+### Models (217)
 
 - `abliterated-large-flash`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.3125 output 2.625 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.1496abe25f3c5dde)
 - `abliterated-large-v2`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 3.15 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.01822ec28ea991ab)
@@ -8672,6 +8712,8 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `aion-3-0-mini`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 0.91875 output 1.8375 cached_input 0.23625 (price set 2026-10-18.ai-api.v5.e92e904345a76802)
 - `aion-3-5`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 32768; usd per_million_tokens input 3.9375 output 7.875 cached_input 0.984375 (price set 2026-10-18.ai-api.v5.35914f9bc861f0aa)
 - `aion-3-5-mini`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 32768; usd per_million_tokens input 0.91875 output 1.8375 cached_input 0.23625 (price set 2026-10-18.ai-api.v5.e92e904345a76802)
+- `amazon-ergo`: privacy anonymized; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 1.05 output 3.15 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.c0c04652445221ae)
+- `amazon-ergo-1-0`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048568; max completion 131072; usd per_million_tokens input 1.05 output 3.15 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.c0c04652445221ae)
 - `anime-wai`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0105 (price set 2026-10-18.ai-api.v5.6e6ca6d2f98e1d62)
 - `bge-en-icl`: privacy private; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 8192; max completion 0; usd per_million_tokens input 0.013125 output 0.013125 cached_input 0.013125 (price set 2026-10-18.ai-api.v5.2a1fb046663a92ff)
 - `bge-m3`: privacy private; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 8192; max completion 0; usd per_million_tokens input 0.1575 output 0.63 cached_input 0.1575 (price set 2026-10-18.ai-api.v5.327a8d35ac94da9f)
@@ -8692,10 +8734,11 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `claude-sonnet-4-6`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 64000; usd per_million_tokens input 3.15 output 15.75 cached_input 0.315 (price set 2026-10-18.ai-api.v5.9aaac01007a2df01)
 - `claude-sonnet-5`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 64000; usd per_million_tokens input 2.1 output 10.5 cached_input 0.21 (price set 2026-10-18.ai-api.v5.19daeab245314f4f)
 - `claude-sonnet-5-5`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 2.1 output 10.5 cached_input 0.105 (price set 2026-10-18.ai-api.v5.fd2c41d792e4da57)
-- `deepseek-v3-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 160000; max completion 32768; usd per_million_tokens input 0.3465 output 0.504 cached_input 0.168 (price set 2026-10-18.ai-api.v5.844b9e207d604eaf)
+- `deepseek-v3-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 160000; max completion 32768; usd per_million_tokens input 0.273 output 0.399 cached_input 0.1365 (price set 2026-10-18.ai-api.v5.378ace4acda59493)
 - `deepseek-v4-1-flash`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
 - `deepseek-v4-1-flash-1017`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
-- `deepseek-v4-1-flash-1017-ultrafast`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 3.15 output 12.6 cached_input 0.063 (price set 2026-10-18.ai-api.v5.eb7690e2c07f62a4)
+- `deepseek-v4-1-flash-1017-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 8192; usd per_million_tokens input 0.315 output 1.26 cached_input 0.0063 (price set 2026-10-18.ai-api.v5.3d080a56c96a3546)
+- `deepseek-v4-1-flash-1017-ultrafast`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.575 output 6.3 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.d6b0ebc5bae5772c)
 - `deepseek-v4-1-flash-1017-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
 - `deepseek-v4-1-flash-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
 - `deepseek-v4-flash`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.1449 output 0.28875 cached_input 0.0294 (price set 2026-10-18.ai-api.v5.e6be115b6531e668)
@@ -8717,16 +8760,14 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `gemini-3-7-flash`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.984375 output 4.921875 cached_input 0.0984375 (price set 2026-10-18.ai-api.v5.5e4b79ead8753b67)
 - `gemini-3-8-flash`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.984375 output 4.921875 cached_input 0.0984375 (price set 2026-10-18.ai-api.v5.5e4b79ead8753b67)
 - `gemini-3-flash-preview`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.735 output 3.9375 cached_input 0.0735 (price set 2026-10-18.ai-api.v5.6e117fab71fc6973)
-- `gemini-4-argon`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 2.625 output 13.125 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.dc92acc7b7ec7350)
-- `gemini-4-carbon`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 2.625 output 13.125 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.dc92acc7b7ec7350)
+- `gemini-4-argon`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 5.25 output 26.25 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.346f63cd80888403)
+- `gemini-4-carbon`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 5.25 output 26.25 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.346f63cd80888403)
 - `gemini-4-hydrogen`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 1.96875 output 9.84375 cached_input 0.0984375 (price set 2026-10-18.ai-api.v5.f8188b863e1e4927)
+- `gemini-4-neon`: privacy anonymized; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 3.9375 output 19.6875 cached_input 0.196875 (price set 2026-10-18.ai-api.v5.773e0b398e2022d4)
 - `gemini-embedding-2-preview`: privacy anonymized; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 2048; max completion 0; usd per_million_tokens input 0.2625 output 0.2625 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.a1bdf831fb0d3abf)
-- `gemma-4-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools 20; context 256000; max completion 8192; usd per_million_tokens input 0.170625 output 0.525 cached_input 0.170625 (price set 2026-10-18.ai-api.v5.736c40f5faad41ee)
 - `glm-4-6`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 16384; usd per_million_tokens input 0.4515 output 1.8375 cached_input 0.084 (price set 2026-10-18.ai-api.v5.c085e92bdab9d7ca)
-- `glm-4-7`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 16384; usd per_million_tokens input 0.5775 output 2.7825 cached_input 0.1155 (price set 2026-10-18.ai-api.v5.3a7b32648540c57f)
+- `glm-4-7`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 16384; usd per_million_tokens input 0.42 output 1.8375 cached_input 0.084 (price set 2026-10-18.ai-api.v5.aa0672509419d129)
 - `glm-4-7-flash-heretic`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 24000; usd per_million_tokens input 0.0735 output 0.42 cached_input 0.03675 (price set 2026-10-18.ai-api.v5.7164c11b5aee0796)
-- `glm-5`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 32000; usd per_million_tokens input 1.05 output 3.36 cached_input 0.21 (price set 2026-10-18.ai-api.v5.314f76c561108f29)
-- `glm-5-1`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 80000; usd per_million_tokens input 1.617 output 5.082 cached_input 0.3003 (price set 2026-10-18.ai-api.v5.7327900995f0811e)
 - `glm-5-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.47 output 4.62 cached_input 0.273 (price set 2026-10-18.ai-api.v5.eafce4b346016198)
 - `glm-5-3`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.8375 output 5.775 cached_input 0.34125 (price set 2026-10-18.ai-api.v5.9788b9ed03083e97)
 - `glm-5-3-flash`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 0.1575 output 0.525 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.63329c6aee89fa37)
@@ -8736,7 +8777,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `glm-5v-turbo`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.575 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.839003934ef3e88c)
 - `google-gemma-3-27b-instruct`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 16384; usd per_million_tokens input 0.126 output 0.21 cached_input 0.126 (price set 2026-10-18.ai-api.v5.6b989734988462ba)
 - `google-gemma-4-26b-a4b-instruct`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.1365 output 0.42 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.b6070510c5a710fc)
-- `google-gemma-4-31b-instruct`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.126 output 0.378 cached_input 0.0945 (price set 2026-10-18.ai-api.v5.cffcaae511d5b1b3)
+- `google-gemma-4-31b-instruct`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.126 output 0.378 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.eb896cea20011fe9)
 - `gpt-4o`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 2.625 output 10.5 cached_input 1.3125 (price set 2026-10-18.ai-api.v5.5d37c55f9746e67d)
 - `gpt-4o-mini`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.1575 output 0.63 cached_input 0.07875 (price set 2026-10-18.ai-api.v5.784c5b6d704759b5)
 - `gpt-5-2`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 1.8375 output 14.7 cached_input 0.18375 (price set 2026-10-18.ai-api.v5.0598e3bbec5b5539)
@@ -8748,8 +8789,8 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `gpt-5-5-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 31.5 output 189 cached_input 31.5 (price set 2026-10-18.ai-api.v5.1a51be037fc98309)
 - `gpt-5-6-luna`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 0.21 output 1.26 cached_input 0.021 (price set 2026-10-18.ai-api.v5.eb48fd77e81f21ef)
 - `gpt-5-6-luna-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 0.21 output 1.26 cached_input 0.021 (price set 2026-10-18.ai-api.v5.eb48fd77e81f21ef)
-- `gpt-5-6-sol`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 4.2 output 21 cached_input 0.42 (price set 2026-10-18.ai-api.v5.3f4290b0cbb8a9a9)
-- `gpt-5-6-sol-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 4.2 output 21 cached_input 0.42 (price set 2026-10-18.ai-api.v5.3f4290b0cbb8a9a9)
+- `gpt-5-6-sol`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 5.25 output 31.5 cached_input 0.525 (price set 2026-10-18.ai-api.v5.3cc0d57ac2d2b47d)
+- `gpt-5-6-sol-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 5.25 output 31.5 cached_input 0.525 (price set 2026-10-18.ai-api.v5.3cc0d57ac2d2b47d)
 - `gpt-5-6-terra`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 2.1 output 12.6 cached_input 0.21 (price set 2026-10-18.ai-api.v5.343e4a3630746932)
 - `gpt-5-6-terra-pro`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 128000; usd per_million_tokens input 2.1 output 12.6 cached_input 0.21 (price set 2026-10-18.ai-api.v5.343e4a3630746932)
 - `gpt-6-1-sol`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1050000; max completion 128000; usd per_million_tokens input 2.1 output 10.5 cached_input 0.105 (price set 2026-10-18.ai-api.v5.fd2c41d792e4da57)
@@ -8780,16 +8821,16 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `grok-4-5`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 500000; max completion 32000; usd per_million_tokens input 2.3835 output 7.14 cached_input 0.357 (price set 2026-10-18.ai-api.v5.7b59ba22aa10d356)
 - `grok-4-6`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 500000; max completion 200000; usd per_million_tokens input 2.3835 output 7.14 cached_input 0.5985 (price set 2026-10-18.ai-api.v5.5f04e21113418792)
 - `grok-4-7`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 500000; max completion 200000; usd per_million_tokens input 2.3835 output 7.14 cached_input 0.5985 (price set 2026-10-18.ai-api.v5.5f04e21113418792)
-- `grok-build-0-1`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 1.05 output 2.1 cached_input 0.21 (price set 2026-10-18.ai-api.v5.90ce0b42121fd2d1)
 - `grok-imagine`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0315 (price set 2026-10-18.ai-api.v5.35cc4c3cb8d4a1df)
 - `grok-imagine-2-0`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0735 (price set 2026-10-18.ai-api.v5.548cacbc51378b99)
 - `hunyuan-image-3-0`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0945 (price set 2026-10-18.ai-api.v5.771c1f5d419ed0f9)
-- `hy4-preview`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 64000; usd per_million_tokens input 1.094625 output 3.2825625 cached_input 0.055125 (price set 2026-10-18.ai-api.v5.22791dec60cc15cf)
+- `hy4`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 64000; usd per_million_tokens input 1.094625 output 3.2825625 cached_input 0.055125 (price set 2026-10-18.ai-api.v5.22791dec60cc15cf)
 - `ideogram-v4`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
 - `ideogram-v4-5`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.273 (price set 2026-10-18.ai-api.v5.f476409646596531)
+- `ideogram-v4-6`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.1365 (price set 2026-10-18.ai-api.v5.b0dba9c8fa7f3bc7)
+- `inkling-2-mini`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 524288; max completion 131072; usd per_million_tokens input 0.126 output 0.525 cached_input 0.0252 (price set 2026-10-18.ai-api.v5.7d315c1bf7f33eae)
 - `inworld-tts-1-5-max`: privacy anonymized; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 13.125 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.28eef1505a3d6b57)
 - `kimi-k2-6`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.7875 output 3.675 cached_input 0.168 (price set 2026-10-18.ai-api.v5.d9f5619923d0fe0e)
-- `kimi-k2-7-code`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.7875 output 3.675 cached_input 0.168 (price set 2026-10-18.ai-api.v5.d9f5619923d0fe0e)
 - `kimi-k3`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 3.9375 output 19.6875 cached_input 0.39375 (price set 2026-10-18.ai-api.v5.baf7b6084985ad01)
 - `kimi-k3-1-pro`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 2.1 output 10.5 cached_input 0.21 (price set 2026-10-18.ai-api.v5.19daeab245314f4f)
 - `kimi-k3-1-pro-highspeed`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 5.25 output 26.25 cached_input 0.39375 (price set 2026-10-18.ai-api.v5.7d4339e3039b0975)
@@ -8809,15 +8850,13 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `lustify-v8`: privacy private; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0105 (price set 2026-10-18.ai-api.v5.6e6ca6d2f98e1d62)
 - `mai-image-2-7`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0525 (price set 2026-10-18.ai-api.v5.70c6fa31040b79ad)
 - `mai-image-2-7-flash`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.021 (price set 2026-10-18.ai-api.v5.838e61c5e205152a)
-- `mimo-v2-5`: privacy private; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.42 output 2.1 cached_input 0.084 (price set 2026-10-18.ai-api.v5.cb73aad7507ce980)
-- `mimo-v2-6-flash`: privacy private; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.18375 output 0.3675 cached_input 0.0039375 (price set 2026-10-18.ai-api.v5.782c022678885647)
+- `mimo-v2-6-flash`: privacy private; in text,document,audio,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.147 output 0.294 cached_input 0.00294 (price set 2026-10-18.ai-api.v5.8b06e282f6f06b44)
 - `minimax-h3-image`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.042 (price set 2026-10-18.ai-api.v5.7a010657a70fec6a)
-- `minimax-m2-5`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 32768; usd per_million_tokens input 0.2835 output 0.9975 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.50103701ad48fd82)
-- `minimax-m2-7`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 198000; max completion 32768; usd per_million_tokens input 0.39375 output 1.575 cached_input 0.0721875 (price set 2026-10-18.ai-api.v5.ca31c6d683071563)
 - `minimax-m3-1-flash`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.196875 output 0.7875 cached_input 0.0196875 (price set 2026-10-18.ai-api.v5.3eda0cc39da79a0c)
 - `minimax-m3-preview`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 524288; max completion 131072; usd per_million_tokens input 0.315 output 1.26 cached_input 0.063 (price set 2026-10-18.ai-api.v5.5fea7c3a2afb0a94)
+- `minimax-m4`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.05 output 4.06875 cached_input 0.065625 (price set 2026-10-18.ai-api.v5.7078bffd246af44d)
 - `minimax-speech-02-hd`: privacy anonymized; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 131.25 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.9b3c9d160c69139f)
-- `mistral-small-3-2-24b-instruct`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.0984375 output 0.2625 cached_input 0.0984375 (price set 2026-10-18.ai-api.v5.c4d26ead0dc4cfad)
+- `mistral-small-3-2-24b-instruct`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.07875 output 0.21 cached_input 0.07875 (price set 2026-10-18.ai-api.v5.04a58ed919e986ba)
 - `multilingual-e5-large-instruct`: privacy private; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 512; max completion 0; usd per_million_tokens input 0.013125 output 0.013125 cached_input 0.013125 (price set 2026-10-18.ai-api.v5.2a1fb046663a92ff)
 - `muse-image`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.021 (price set 2026-10-18.ai-api.v5.838e61c5e205152a)
 - `muse-spark-open`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 1.640625 output 5.578125 cached_input 0.196875 (price set 2026-10-18.ai-api.v5.2cb1648f1c86bf27)
@@ -8827,23 +8866,22 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `nano-banana-2-lite`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.063 (price set 2026-10-18.ai-api.v5.406a22765091bada)
 - `nano-banana-pro`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.189 (price set 2026-10-18.ai-api.v5.4922562df4208f71)
 - `nemotron-embed-vl-1b-v2`: privacy private; in text -> out embedding; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 32768; max completion 0; usd per_million_tokens input 0.013125 output 0.013125 cached_input 0.013125 (price set 2026-10-18.ai-api.v5.2a1fb046663a92ff)
+- `nvidia-nemotron-3-5-lightning-30b`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 32768; usd per_million_tokens input 0.07875 output 0.315 cached_input 0.07875 (price set 2026-10-18.ai-api.v5.da24a92efe00325c)
 - `nvidia-nemotron-3-5-super-vl-120b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 102400; usd per_million_tokens input 0.21 output 0.525 cached_input 0.042 (price set 2026-10-18.ai-api.v5.c9ab2c1b551e6619)
-- `nvidia-nemotron-3-nano-30b`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.07875 output 0.315 cached_input 0.07875 (price set 2026-10-18.ai-api.v5.da24a92efe00325c)
-- `nvidia-nemotron-3-ultra`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 32768; usd per_million_tokens input 0.65625 output 3.28125 cached_input 0.196875 (price set 2026-10-18.ai-api.v5.489052587e9bd839)
+- `nvidia-nemotron-3-ultra`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 32768; usd per_million_tokens input 0.525 output 2.31 cached_input 0.105 (price set 2026-10-18.ai-api.v5.526896484df36ebf)
 - `openai-gpt-oss-120b`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.0735 output 0.315 cached_input 0.0735 (price set 2026-10-18.ai-api.v5.7885698b259659b3)
 - `orpheus-tts`: privacy private; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 65.625 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.64f11c98cc6b274c)
 - `parakeet-asr`: privacy private; in audio -> out text; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_audio_second input 0.000105 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.53192566d0a865f7)
 - `qwen-3-235b-a22b-instruct-2507`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.1575 output 0.7875 cached_input 0.1575 (price set 2026-10-18.ai-api.v5.9068c894b4f90a77)
-- `qwen-3-235b-a22b-thinking-2507`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 16384; usd per_million_tokens input 0.4725 output 3.675 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.40c4449fbd72f59e)
 - `qwen-3-5-35b-a3b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.1575 output 1.05 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.ce023ad1e4473484)
 - `qwen-3-5-397b`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 0.7875 output 4.725 cached_input 0.7875 (price set 2026-10-18.ai-api.v5.27a86dd76385c386)
-- `qwen-3-6-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.34125 output 3.4125 cached_input 0.34125 (price set 2026-10-18.ai-api.v5.6749fa5dcbcb9239)
+- `qwen-3-6-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.336 output 3.36 cached_input 0.336 (price set 2026-10-18.ai-api.v5.d5efa3335b40f8a4)
 - `qwen-3-6-35b-a3b`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.105 output 1.05 cached_input 0.105 (price set 2026-10-18.ai-api.v5.98d1248a23671fe7)
 - `qwen-3-6-35b-a3b-fp8-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 32000; max completion 4096; usd per_million_tokens input 0.1911 output 1.239 cached_input 0.063 (price set 2026-10-18.ai-api.v5.9fb96fdd5029dce5)
 - `qwen-3-6-plus-uncensored`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.65625 output 3.9375 cached_input 0.065625 (price set 2026-10-18.ai-api.v5.0081792701012eaa)
 - `qwen-3-7-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 2.835 output 8.4525 cached_input 0.2835 (price set 2026-10-18.ai-api.v5.681a89377bacf6d3)
 - `qwen-3-7-plus`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.525 output 2.1 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.0f146ebad7c06781)
-- `qwen-3-8-2-4t`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 2.625 output 7.875 cached_input 0.328125 (price set 2026-10-18.ai-api.v5.9398d313be4e88f9)
+- `qwen-3-8-2-4t`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 2.1 output 6.3 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.0f0331c361f93136)
 - `qwen-3-8-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 0.4725 output 3.36 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.2c75e2ed88d93a46)
 - `qwen-3-8-27b-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 8192; usd per_million_tokens input 0.4935 output 3.7065 cached_input 0.04935 (price set 2026-10-18.ai-api.v5.af82b37f4f69d43d)
 - `qwen-3-8-flash`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.147 output 0.5145 cached_input 0.0147 (price set 2026-10-18.ai-api.v5.1fb5143c91831827)
@@ -8852,7 +8890,8 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `qwen-3-next-80b`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 16384; usd per_million_tokens input 0.3675 output 1.995 cached_input 0.3675 (price set 2026-10-18.ai-api.v5.72e5cfc21ce27764)
 - `qwen-3-tts-0-6b`: privacy private; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 91.875 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.148bf10eaf32d6a6)
 - `qwen-3-tts-1-7b`: privacy private; in text -> out audio; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_million_characters input 118.125 output 0 cached_input 0 (price set 2026-10-18.ai-api.v5.audio.d426ec703356f976)
-- `qwen-4-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 393216; usd per_million_tokens input 1.575 output 4.725 cached_input 0.07875 (price set 2026-10-18.ai-api.v5.f9e2737544f0a2a6)
+- `qwen-4-35b-a3b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 500000; max completion 65536; usd per_million_tokens input 0.042 output 0.315 cached_input 0.042 (price set 2026-10-18.ai-api.v5.1b7b3dfcad608773)
+- `qwen-4-max`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 1.96875 output 5.90625 cached_input 0.0984375 (price set 2026-10-18.ai-api.v5.fab4d2463c333e71)
 - `qwen-edit-uncensored`: privacy private; in text,image -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.042 (price set 2026-10-18.ai-api.v5.7a010657a70fec6a)
 - `qwen-image`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0315 (price set 2026-10-18.ai-api.v5.35cc4c3cb8d4a1df)
 - `qwen-image-2`: privacy anonymized; in text -> out image; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; usd per_image input 0 output 0 cached_input 0 request 0.0525 (price set 2026-10-18.ai-api.v5.70c6fa31040b79ad)
