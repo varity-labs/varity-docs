@@ -375,11 +375,21 @@ place AI Gateway keys are issued is `POST /v1/keys` on this host.
 | `GET /v1/billing/balance` | The balance: `availableBalanceUsd`, `reservedUsd`, `spendThisMonthUsd`, `monthlySpendingLimitUsd`, `autoReload`, and more. |
 | `GET /v1/billing/transactions` | Balance transactions. Accepts `limit` from 1 to 100 (default 50) and `offset` from 0 to 10,000. |
 | `PATCH /v1/billing/settings` | Sets `monthlySpendingLimitCents` (`null`, or 100 to 10,000,000) and `autoReload` `{ enabled, thresholdCents, amountCents }`. |
-| `POST /v1/billing/top-up` | Starts a card checkout. Body: `email` (must belong to your account) and `balanceCents` (within the top-up bounds; see [Top-Ups](/resources/billing/#top-ups)). Returns the checkout `url` plus `balanceCents`, `serviceFeeCents`, and `totalCents`. |
+| `POST /v1/billing/top-up` | Starts a card checkout. Body: `email` (must belong to your account), `balanceCents` (within the top-up bounds; see [Top-Ups](/resources/billing/#top-ups)), and optional `successUrl` and `cancelUrl`. Requires the [retry identity](#top-up-retry-identity) below. Returns the checkout `url` plus `balanceCents`, `serviceFeeCents`, and `totalCents`. |
 | `PUT /v1/inference/policy` | Sets the account privacy floor. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing). |
 
 The request budgets for these routes are on
 [Rate Limits](/ai-gateway/limits/#account-routes).
+
+### Top-up retry identity
+
+Every `POST /v1/billing/top-up` request requires an `Idempotency-Key` header.
+Use an opaque value matching `[A-Za-z0-9._~-]{16,200}`. Keep the same value for
+every retry of the same checkout, and use a new value only for a new checkout.
+
+A missing or malformed key returns `400 invalid_top_up_idempotency_key`.
+Reusing a key with different checkout details returns
+`409 top_up_idempotency_conflict` without creating another checkout.
 
 ## Usage And Request History
 
@@ -426,7 +436,7 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `POST /v1/images/edits` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with base64 image data (`image/png`, `image/jpeg`, `image/webp`); a source image or mask at or above 25 MB is rejected. |
 | `POST /v1/audio/transcriptions` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with the audio as a base64 typed part; the model must advertise `capabilities.transcription`. Returns JSON, or plain text when `response_format` is `text`. No streaming mode. |
 | `POST /v1/audio/speech` | **Supported.** Requires a bearer API key. The model must advertise `capabilities.speech` and the format must be one of its `capabilities.speech_formats`. Returns audio bytes with a matching `audio/*` content type; `stream: true` gives a chunked binary response, not SSE. |
-| `GET /v1/models/{id}` | **Supported.** No credential needed. Returns that model's entry from `GET /v1/models`; an id the catalog does not list returns `404 model_not_found`. |
+| `GET /v1/models/{model}` | **Supported.** No credential needed. Returns that model's entry from `GET /v1/models`; a model the catalog does not list returns `404 model_not_found`. |
 | `POST /v1/completions` (legacy text completions) | **Not implemented.** Returns `404`. |
 | `POST /v1/responses` | **Supported.** Requires a bearer API key. The OpenAI Responses request for every model that chat serves, with the same routing, limits and billing. Function tools only. Varity stores no responses, so `previous_response_id`, `store: true` and `background: true` are refused. `stream: true` returns Responses events. |
 | `/v1/assistants` | **Not implemented.** Returns `404`. |
@@ -458,10 +468,22 @@ Unauthenticated `GET /healthz` and `GET /readyz` probes are available outside
 `/v1` on the canonical host; see [Endpoints](/ai-gateway/endpoints/#health).
 
 Any OpenAI SDK helper that touches an unimplemented route will fail, including
-the Assistants and Responses APIs, file upload helpers, and batch. The
-`chat.completions`, `models`, `embeddings`, `images.generate`, `images.edit`,
-`audio.speech`, and `audio.transcriptions` namespaces work unchanged, on the
-models whose `capabilities` advertise them.
+the Assistants API, file upload helpers, and batch. The `chat.completions`,
+`models`, `embeddings`, `images.generate`, `images.edit`, `audio.speech`,
+`audio.transcriptions` and `responses` namespaces work on the models whose
+`capabilities` advertise them. Responses support is limited to stateless
+creation, not stored-response retrieval or background jobs.
+
+## Responses
+
+`POST /v1/responses` takes the same models, routing, limits and billing as chat
+completions. Send `model` and `input`; `input` can be text or a list of message,
+function-call, function-result and reasoning items. Function tools work on
+eligible models; hosted tool execution is not offered.
+
+Responses are stateless. Send the full conversation in `input` on each request:
+`store: true`, chaining through `previous_response_id`, and `background: true`
+are refused, so omit them or send `false`. See the endpoint table above.
 
 ## Per-Model Capabilities
 
@@ -761,7 +783,12 @@ Two optional headers:
 | Header | Effect |
 |--------|--------|
 | `Idempotency-Key` | Send the same key when retrying. Reuse returns `409 duplicate_request` instead of charging twice. |
-| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`, whether or not the client is still connected. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+
+Disconnecting does not cancel a streamed chat request that has already been
+sent to the provider. Varity reads the answer to its end and charges the tokens
+the provider generated, whether or not they were delivered. To bound that, send
+`X-Varity-Deadline-Ms`.
 
 Streaming is covered on the [overview](/ai-gateway/#streaming).
 
@@ -1408,7 +1435,7 @@ large answer, so read both fields per model.
 - **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
 - **Cost sensitive?** Sort the live catalog by `customer_pricing.input` within one `unit`; rates change with the catalog, so do not rely on a named model.
 
-`GET /v1/models/{id}` returns one entry of this list.
+`GET /v1/models/{model}` returns one entry of this list.
 
 ## Next Steps
 
@@ -3925,6 +3952,10 @@ A deployment must serve a public web endpoint to take a custom domain, and each 
 2. Enter the hostname you want to use and attach it. Varity responds with the exact DNS records to create.
 
 3. Create those records at your DNS provider, then return to the card and run the verification check.
+
+### From your AI editor
+
+With the [Varity MCP server](/ai-tools/mcp-server-spec/), ask your agent to use your domain for the app. `varity_domain_add` returns the DNS records to create, `varity_domain_verify` checks them, and `varity_domain_remove` detaches the domain.
 
 ### From the API
 
@@ -6553,9 +6584,9 @@ The Varity MCP server gives your AI editor 30 tools. Your installed server's `to
 | `varity_build` | "Build this project for production" |
 | `varity_create_repo` | "Create a GitHub repo and push this project" |
 | `varity_deploy` | "Deploy this to Varity" |
-| `varity_deploy_status` | "Show me my deployment status" |
+| `varity_deploy_status` | "Show me my deployment status" (includes the build error if a build failed) |
 | `varity_deploy_logs` | "Show me the runtime logs" (dynamic apps only; static sites have no runtime logs) |
-| `varity_set_env` | Does not accept values; it points you to a secret-safe way to set them |
+| `varity_set_env` | "Set OPENAI_API_KEY on my app from my .env file" (names only, from a project folder your editor has open; you confirm before it sends, values stay on your computer, and the app restarts) |
 | `varity_redeploy` | "Restart this app's last release" (does not ship new code; to ship pushed changes, ask to deploy again with the same app name) |
 | `varity_delete_deployment` | "Tear down this deployment" (returns once accepted; check `varity_deploy_status` until billing reads stopped) |
 | `varity_migrate` | "Preview migrating my Vercel app to Varity" |
