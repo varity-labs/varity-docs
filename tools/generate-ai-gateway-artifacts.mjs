@@ -259,6 +259,7 @@ function modelLine(model) {
 function renderAiGatewayCatalog(mirror) {
   const fields = mirror.openapi.components?.schemas?.Model?.properties?.capabilities?.properties ?? {};
   const matrix = mirror.openapi['x-varity-capability-matrix'] ?? {};
+  const models = mirror.models.filter((model) => model.privacy !== 'tee');
   const operations = Object.entries(mirror.openapi.paths ?? {}).flatMap(([route, ops]) => Object.entries(ops)
     .filter(([method]) => method !== 'parameters')
     .map(([method, op]) => `- ${method.toUpperCase()} ${route}${op.summary ? `: ${op.summary}` : ''}`));
@@ -280,9 +281,11 @@ function renderAiGatewayCatalog(mirror) {
     ...Object.entries(fields).map(([name, spec]) => `- \`${name}\`: ${spec.description
       ?? (spec.$ref ? `see ${spec.$ref}` : 'no description in the contract')}`),
     '',
-    `### Models (${mirror.models.length})`,
+    `### Models (${models.length})`,
     '',
-    ...mirror.models.map(modelLine),
+    `For confidential model IDs and current attestation details, consult the [live model catalog](${AI_GATEWAY_MODELS_URL}).`,
+    '',
+    ...models.map(modelLine),
   ].join('\n');
 }
 

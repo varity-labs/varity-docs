@@ -1360,7 +1360,7 @@ Each entry in `data` carries these Varity fields:
 | `privacy` | string | Routing privacy class: `"anonymized"`, `"private"` or `"tee"` |
 | `privacy_routes` | array | Route set matching `privacy` |
 | `confidential` | object | Present on confidential models. See the fields below. |
-| `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
+| `availability.status` | string | The public catalog lists models marked `"available"` or `"last_known_available"`. The `availability.observed_at` timestamp records the observation. |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
 
@@ -1383,27 +1383,14 @@ the catalog. Recheck the live catalog for eligibility. See
 
 ### Availability Is Withheld, Not Assumed
 
-A standard model stays listed in `/v1/models` when its routes are unhealthy,
-but it stops claiming to be callable. The gateway publishes a route
-as available only once that route has **succeeded** since its last failure. A
-route whose provider refused Varity's credential, or that failed for any other
-reason, is excluded from the published projection until a real success clears
-it; a routing layer's periodic retry of a failing route is a trial request, not
-evidence of health, and is deliberately not borrowed by the catalog.
+`/v1/models` omits a model when it has no eligible, callable route at the
+catalog's privacy floor or lacks configured customer pricing. This applies to
+standard models too. For example, if the only route is refused, the model
+disappears until a successful request through that route establishes recovery.
+A retry window opening does not by itself restore the entry.
 
-When a standard model has no publishable route left, its entry can report:
-
-| `availability.status` | `reason` | Meaning |
-|-----------------------|----------|---------|
-| `available` | — | A route succeeded recently. Callable. |
-| `last_known_available` | — | The entry is being served from the last good observation; `observed_at` is when that was. |
-| `temporarily_unavailable` | `route_temporarily_unavailable` | Routes exist but none is currently publishable. Expect `503 model_unavailable` if you call it. |
-| `verification_stale` | `route_verification_stale` | The route's capability certification is too old to stand behind. |
-| `unverified` | `route_unverified` | The route was never certified for this capability. |
-
-The affected `capabilities` flags go `false` alongside the status, so a model
-that cannot currently serve chat reports `chat_completions: false` rather than
-advertising a capability the next request would be refused for.
+A listed entry marked `last_known_available` uses the last good observation.
+Use `availability.observed_at` to see when that observation was recorded.
 
 This health state is held per gateway replica, in process, and is not shared
 between them. A replica that has observed a route failing will withhold it
@@ -2246,9 +2233,11 @@ to use `varity_migrate`.
 ## Authentication
 
 Ask your editor to sign in to Varity. The `varity_login` tool opens a browser tab
-where you can confirm the connection. On a machine without a browser, the
-tool returns `pending` with a link and a short code. Confirm on another device,
-then have your editor call `varity_login` again to finish the same sign-in.
+where you can confirm the connection. If the browser fails to open, use the
+returned link. On a machine without a browser, use the link and short code
+to confirm on another device. Whenever the tool returns `pending`, including
+when confirmation takes longer than its wait, have your editor call
+`varity_login` again after you confirm to finish the same sign-in.
 The server saves the sign-in in `~/.varitykit/config.json`. A successful
 `varity_logout` revokes the saved sign-in and removes it from your computer.
 
@@ -5895,7 +5884,7 @@ If archive upload is unavailable, it can try saving a private copy when that
 option is enabled for your deploy credential.
 
 If the tool returns `UPLOAD_UNAVAILABLE`, use
-[Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build)
+[Chat and Build from the Quick Start](/getting-started/quickstart/#path-3-build-from-scratch-with-ai-tools)
 to describe and publish a site. You can also deploy a certified template or a
 prebuilt container image. Publish project source to GitHub only if you choose
 to make it public.
@@ -6318,8 +6307,7 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    `source: "upload"`. The local MCP server tries archive upload first. If
    archive upload is unavailable, it tries a private copy when that option is
    enabled for your deploy credential.
-   If the tool returns `UPLOAD_UNAVAILABLE`, use
-   [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build)
+   If the tool returns `UPLOAD_UNAVAILABLE`, use the Chat and Build link in step 1
    to describe and publish a site, or deploy a certified template or
    [prebuilt container image](/deploy/deploy-docker-image/). Publish project
    source to GitHub only if you choose to make it public.
@@ -6703,6 +6691,8 @@ Preview migrating my Vercel app at https://github.com/your-org/your-app to Varit
 ```
 
 The AI calls `varity_migrate`, which clones the repository into a temporary directory and shows the changes the migration would make. It does not change your repository or deploy. To apply the migration, use the `varitykit migrate` CLI command described in [Migrate from Vercel](/deploy/vercel-migration).
+
+<span id="browser-based-ai-tools-claudeai-chatgpt"></span>
 
 ## Remote MCP connectors
 
@@ -8707,7 +8697,9 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `refreshed_at`: no description in the contract
 - `evidence`: see #/components/schemas/CapabilityEvidenceMap
 
-### Models (217)
+### Models (213)
+
+For confidential model IDs and current attestation details, consult the [live model catalog](https://ai.varity.app/v1/models).
 
 - `abliterated-large-flash`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.3125 output 2.625 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.1496abe25f3c5dde)
 - `abliterated-large-v2`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 3.15 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.01822ec28ea991ab)
@@ -8740,7 +8732,6 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `deepseek-v3-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 160000; max completion 32768; usd per_million_tokens input 0.273 output 0.399 cached_input 0.1365 (price set 2026-10-18.ai-api.v5.378ace4acda59493)
 - `deepseek-v4-1-flash`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
 - `deepseek-v4-1-flash-1017`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
-- `deepseek-v4-1-flash-1017-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 8192; usd per_million_tokens input 0.315 output 1.26 cached_input 0.0063 (price set 2026-10-18.ai-api.v5.3d080a56c96a3546)
 - `deepseek-v4-1-flash-1017-ultrafast`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.575 output 6.3 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.d6b0ebc5bae5772c)
 - `deepseek-v4-1-flash-1017-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
 - `deepseek-v4-1-flash-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
@@ -8774,7 +8765,6 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `glm-5-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.47 output 4.62 cached_input 0.273 (price set 2026-10-18.ai-api.v5.eafce4b346016198)
 - `glm-5-3`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.8375 output 5.775 cached_input 0.34125 (price set 2026-10-18.ai-api.v5.9788b9ed03083e97)
 - `glm-5-3-flash`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 0.1575 output 0.525 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.63329c6aee89fa37)
-- `glm-5-3-flash-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 0.168 output 0.567 cached_input 0.0399 (price set 2026-10-18.ai-api.v5.a8ab2db65e1b4172)
 - `glm-5-3-flash-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 0.17325 output 0.5775 cached_input 0.03465 (price set 2026-10-18.ai-api.v5.611cba9741295b3e)
 - `glm-5-turbo`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.26 output 4.2 cached_input 0.252 (price set 2026-10-18.ai-api.v5.84a73d5bffe1c002)
 - `glm-5v-turbo`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.575 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.839003934ef3e88c)
@@ -8880,13 +8870,11 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `qwen-3-5-397b`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 0.7875 output 4.725 cached_input 0.7875 (price set 2026-10-18.ai-api.v5.27a86dd76385c386)
 - `qwen-3-6-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.336 output 3.36 cached_input 0.336 (price set 2026-10-18.ai-api.v5.d5efa3335b40f8a4)
 - `qwen-3-6-35b-a3b`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.105 output 1.05 cached_input 0.105 (price set 2026-10-18.ai-api.v5.98d1248a23671fe7)
-- `qwen-3-6-35b-a3b-fp8-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 32000; max completion 4096; usd per_million_tokens input 0.1911 output 1.239 cached_input 0.063 (price set 2026-10-18.ai-api.v5.9fb96fdd5029dce5)
 - `qwen-3-6-plus-uncensored`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.65625 output 3.9375 cached_input 0.065625 (price set 2026-10-18.ai-api.v5.0081792701012eaa)
 - `qwen-3-7-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 2.835 output 8.4525 cached_input 0.2835 (price set 2026-10-18.ai-api.v5.681a89377bacf6d3)
 - `qwen-3-7-plus`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.525 output 2.1 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.0f146ebad7c06781)
 - `qwen-3-8-2-4t`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 2.1 output 6.3 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.0f0331c361f93136)
 - `qwen-3-8-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 0.4725 output 3.36 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.2c75e2ed88d93a46)
-- `qwen-3-8-27b-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 8192; usd per_million_tokens input 0.4935 output 3.7065 cached_input 0.04935 (price set 2026-10-18.ai-api.v5.af82b37f4f69d43d)
 - `qwen-3-8-flash`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.147 output 0.5145 cached_input 0.0147 (price set 2026-10-18.ai-api.v5.1fb5143c91831827)
 - `qwen-3-8-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 2.625 output 7.875 cached_input 0.328125 (price set 2026-10-18.ai-api.v5.9398d313be4e88f9)
 - `qwen-3-coder-480b-turbo`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.3675 output 1.575 cached_input 0.042 (price set 2026-10-18.ai-api.v5.c7e0fbe913038124)

@@ -40,9 +40,9 @@ if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
 
 // A page may contain horizontal rules of its own.
 const retrievalSections = full.split(/\n\n---\n\n(?=## [^\n]+\n\nURL: )/);
-for (const [slug, heading] of [
-  ['ai-tools/mcp-server-spec', 'Hosted MCP'],
-  ['guides/deploy-from-ai-ide', 'Remote MCP connectors'],
+for (const [slug, heading, nextStep] of [
+  ['ai-tools/mcp-server-spec', 'Hosted MCP', '`tools/list`'],
+  ['guides/deploy-from-ai-ide', 'Remote MCP connectors', '](/ai-tools/mcp-server-spec/#hosted-mcp)'],
 ]) {
   const source = readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
   const retrieval = retrievalSections
@@ -53,7 +53,7 @@ for (const [slug, heading] of [
       errors.push(`${slug} ${label} hosted setup is missing the connector URL`);
     }
     for (const required of ['https://mcp.varity.so/.well-known/oauth-protected-resource',
-      '`401`', 'https://varity.app', '`deploy`']) {
+      '`401`', 'https://varity.app', '`deploy`', nextStep]) {
       if (!hosted.includes(required)) errors.push(`${slug} ${label} hosted setup is missing ${required}`);
     }
     if (/No hosted MCP endpoint|mcp\.varity\.so[^.\n]*\bis retired\b/i.test(body)) {
@@ -62,13 +62,21 @@ for (const [slug, heading] of [
   }
 }
 
-const installation = readFileSync(new URL('../src/content/docs/getting-started/installation.mdx', import.meta.url), 'utf8');
-const installationCorpus = retrievalSections
-  .find((section) => section.includes('\nURL: https://docs.varity.so/getting-started/installation/\n')) ?? '';
-for (const [label, body] of [['installation page', installation], ['installation retrieval', installationCorpus]]) {
-  if (!/absolute path[\s\S]*archive upload[\s\S]*private copy[\s\S]*`UPLOAD_UNAVAILABLE`[\s\S]*Chat and Build/.test(body) ||
-      /push the project to GitHub first/i.test(body)) {
-    errors.push(`${label} must describe the local private-copy path and its upload fallback`);
+for (const [slug, heading] of [['installation', 'Option 1: MCP Server'], ['quickstart', 'Path 3: Build from scratch with AI tools']]) {
+  const route = `getting-started/${slug}`;
+  const source = readFileSync(new URL(`../src/content/docs/${route}.mdx`, import.meta.url), 'utf8');
+  const retrieval = retrievalSections
+    .find((section) => section.includes(`\nURL: https://docs.varity.so/${route}/\n`)) ?? '';
+  for (const [label, body] of [['page', source], ['retrieval', retrieval]]) {
+    const local = (body.split(/^## /m).find((section) => section.startsWith(heading)) ?? '').replace(/\s+/g, ' ');
+    if (!/absolute (?:project )?path.*archive upload.*private copy.*`UPLOAD_UNAVAILABLE`.*Chat and Build/.test(local)) {
+      errors.push(`${slug} ${label} must describe the local private-copy path and its upload fallback`);
+    }
+    if (!local.includes('`source: "upload"`')) errors.push(`${slug} ${label} must select upload mode`);
+    if (!local.includes('Publish project source to GitHub only if you choose to make it public.') ||
+        /push the project to GitHub first|GitHub is required|must (?:push|publish).*? to GitHub/i.test(local)) {
+      errors.push(`${slug} ${label} must keep GitHub publication optional for folder deploys`);
+    }
   }
 }
 
@@ -235,8 +243,14 @@ if (mirror.openapi?.info?.title !== 'Varity AI Gateway API') {
 if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
   errors.push('contracts/ai-gateway.mirror.json holds no models');
 }
+const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
+if (!catalogSnapshot.includes('[live model catalog](https://ai.varity.app/v1/models)')) {
+  errors.push('the catalog snapshot must link to the live model catalog for confidential models');
+}
 for (const model of mirror.models ?? []) {
-  if (!full.includes(`\n- \`${model.id}\`: `)) errors.push(`llms-full.txt is missing model ${model.id}`);
+  const published = catalogSnapshot.includes(`\n- \`${model.id}\`: `);
+  if (model.privacy === 'tee' && published) errors.push(`catalog snapshot publishes TEE model ${model.id} without fresh attestation`);
+  if (model.privacy !== 'tee' && !published) errors.push(`catalog snapshot is missing model ${model.id}`);
 }
 // Funding terms come from credit_policy, rendered from its mirror into both the
 // pages (<CreditPolicy field=... />) and llms-full.txt; the AI Gateway's old

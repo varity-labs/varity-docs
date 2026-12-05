@@ -87,9 +87,11 @@ to use `varity_migrate`.
 ## Authentication
 
 Ask your editor to sign in to Varity. The `varity_login` tool opens a browser tab
-where you can confirm the connection. On a machine without a browser, the
-tool returns `pending` with a link and a short code. Confirm on another device,
-then have your editor call `varity_login` again to finish the same sign-in.
+where you can confirm the connection. If the browser fails to open, use the
+returned link. On a machine without a browser, use the link and short code
+to confirm on another device. Whenever the tool returns `pending`, including
+when confirmation takes longer than its wait, have your editor call
+`varity_login` again after you confirm to finish the same sign-in.
 The server saves the sign-in in `~/.varitykit/config.json`. A successful
 `varity_logout` revokes the saved sign-in and removes it from your computer.
 
