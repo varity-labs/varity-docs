@@ -152,6 +152,7 @@ const PORTAL_CONTENT_BY_PAGE = Object.freeze({
   'resources-glossary': new Set(['glossary-api-keys']),
   'resources-pricing': new Set(['pricing-portal']),
   'tutorial-deploy-ai-agent': new Set(['ai-agent-templates']),
+  'tutorial-build-with-ai': new Set(['build-with-ai-api-keys']),
 });
 
 const PORTAL_PATHS = Object.freeze({
