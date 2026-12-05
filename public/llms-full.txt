@@ -2167,6 +2167,8 @@ Deploys, status, logs, settings, domains, templates, and machines go through the
 Varity public API and need only that key, or the browser sign-in where it is
 available. The `varitykit` CLI (Python 3.11 or newer, `pipx install varitykit`)
 is optional: only `varity_migrate` uses it.
+Varity public API and need only one of those. The `varitykit` CLI (Python 3.11
+or newer, `pipx install varitykit`) is optional: only `varity_migrate` uses it.
 
 ## Setup
 
@@ -2230,6 +2232,13 @@ is optional: only `varity_migrate` uses it.
 Ask your agent to connect Varity where browser sign-in is available: `varity_login` opens a browser tab where you confirm the connection, with no key to type or copy and nothing to restart. On a computer without a browser, it gives you a link and a short code to confirm on any device. The sign-in is saved on your computer in `~/.varitykit/config.json`; `varity_logout` revokes it on Varity and removes it.
 
 For CI, scripts, or the current default without browser sign-in, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys)
+Ask your agent to connect Varity. `varity_login` opens a browser tab where you
+confirm the connection: there is no key to type or copy, and nothing needs
+restarting. On a computer without a browser, it gives you a link and a short
+code to confirm on any device. The sign-in is saved on your computer in
+`~/.varitykit/config.json`; `varity_logout` revokes it on Varity and removes it.
+
+For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys)
 and set it as `VARITY_DEPLOY_KEY` in the server's environment, then restart the
 client. In Claude Code,
 replacing `<key>` with your key (if you already added the server, run
@@ -2239,9 +2248,6 @@ replacing `<key>` with your key (if you already added the server, run
 claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@latest
 ```
 
-In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
-that starts the client, then restart the client.
-
 Where browser sign-in is available, `varity_login` connects you in a browser
 tab instead, with no key to copy. It is not switched on yet: today
 `varity_login` answers `SIGN_IN_UNAVAILABLE` and points you to the deploy key.
@@ -2250,7 +2256,10 @@ where you confirm, and on a computer without a browser it gives you a link and a
 short code to confirm on any device. `varity_logout` revokes the sign-in on
 Varity and removes it locally.
 
-The server reads your deploy key in this order:
+In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
+that starts the client, then restart the client.
+
+The server reads your key in this order:
 
 1. `VARITY_DEPLOY_KEY` in the MCP process environment;
 2. the sign-in saved in `~/.varitykit/config.json` (by `varity_login` or `varitykit login`);
@@ -2259,11 +2268,10 @@ The server reads your deploy key in this order:
 3. `VARITY_API_KEY`, accepted for deploys only as a legacy fallback.
 
 `VARITY_API_KEY` is the name of the [AI Gateway](/ai-gateway/)
-inference key, so name a deploy key `VARITY_DEPLOY_KEY`. `varity_login` checks
-whether a key is configured; it never accepts a key as tool input, so never
-paste a key into the chat. Never put a real key in
-a checked-in editor configuration. Deploy keys are account credentials; a
-project path is not an ownership boundary.
+inference key, so name a deploy key `VARITY_DEPLOY_KEY`. No tool accepts a key
+as input, so never paste a key into the chat. Never put a real key in a
+checked-in editor configuration. Deploy keys are account credentials; a project
+path is not an ownership boundary.
 
 ## Tool Reference
 
@@ -2318,6 +2326,8 @@ Important lifecycle semantics:
 1. Run `varity_doctor` to check authentication.
 2. Run `varity_login` if Varity is not connected, and confirm in the browser
    tab. Until browser sign-in is switched on, it points you to the deploy key.
+2. Run `varity_login` if Varity is not connected, and confirm in the browser.
+   Until browser sign-in is switched on, it points you to the deploy key.
 3. Use `varity_cost_calculator` or a live quote before a billable action.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
@@ -2361,6 +2371,7 @@ quotes, or operation receipts.
   in the MCP process environment or run `varitykit login`, then restart the
   editor. Where browser sign-in is switched on, ask your agent to connect Varity
   (`varity_login`) and confirm in the browser tab.
+  connect Varity (`varity_login`) and confirm in the browser tab.
 - If `varity_migrate` cannot find varitykit, install it with
   `pipx install varitykit`.
 - If an editor does not show the server, validate its JSON configuration,
@@ -6363,6 +6374,7 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    ```
 
    In other editors, set `VARITY_DEPLOY_KEY` in the MCP server's environment. Never paste a key into the chat: the MCP server does not accept credentials as tool input. Where browser sign-in is available, you confirm in a browser tab instead, with no key to copy; it is not switched on yet. See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
+   In other editors, set `VARITY_DEPLOY_KEY` in the MCP server's environment. Never paste a key into the chat: the MCP server does not accept credentials as tool input. Where browser sign-in is available, you confirm in a browser tab instead, with no key to copy; it is not switched on yet, so use a deploy key for now. See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
    
 
 2. **Open your project and ask your AI tool to deploy**
@@ -6564,6 +6576,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
   
 
 Node.js 22.11 or later is required, plus a deploy key from the Developer Portal under **Settings > Deploy keys**. Set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, or run `varitykit login` in a terminal; never paste it into the chat. `varity_login` with a browser tab is available where browser sign-in is switched on. The `varitykit` CLI (`pipx install varitykit`, Python 3.11 or later) is needed only for `varity_migrate`.
+Node.js 22.11 or later is required. On the first deploy, your AI tool connects Varity through a browser tab (`varity_login`). For CI or scripts, use a deploy key from the Developer Portal under **Settings > Deploy keys**, set as `VARITY_DEPLOY_KEY` in the MCP server's environment; never paste it into the chat. The `varitykit` CLI (`pipx install varitykit`, Python 3.11 or later) is needed only for `varity_migrate`.
 
 ## Deploy with one prompt
 
@@ -6631,6 +6644,7 @@ The Varity MCP server gives your AI editor 30 tools. Your installed server's `to
 | `varity_doctor` | "Check if my environment is set up for Varity" |
 | `varity_login` | "Connect Varity" (opens a browser tab where you confirm) |
 | `varity_logout` | "Sign this computer out of Varity" |
+| `varity_login` | "Connect Varity" (opens a browser tab where you confirm; not switched on yet, so it points you to the deploy key) |
 | `varity_logout` | "Sign this computer out of Varity" |
 | `varity_search_docs` | "Search the Varity docs for Docker image deploys" |
 | `varity_install_deps` | "Install dependencies for this project" |
