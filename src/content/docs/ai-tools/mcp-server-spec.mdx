@@ -87,10 +87,11 @@ to use `varity_migrate`.
 ## Authentication
 
 Ask your editor to sign in to Varity. The `varity_login` tool opens a browser tab
-where you can confirm the connection. On a machine without a browser, it shows
-a link and a short code to confirm on another device. The server saves the
-sign-in in `~/.varitykit/config.json`. A successful `varity_logout` revokes the
-saved sign-in and removes it from your computer.
+where you can confirm the connection. On a machine without a browser, the
+tool returns `pending` with a link and a short code. Confirm on another device,
+then have your editor call `varity_login` again to finish the same sign-in.
+The server saves the sign-in in `~/.varitykit/config.json`. A successful
+`varity_logout` revokes the saved sign-in and removes it from your computer.
 
 For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
 In Claude Code, add the server with the key in one command, replacing `<key>`
@@ -179,19 +180,24 @@ tied to its recorded release marker.
 The package runs over **stdio** only, for local editor integrations. It exits
 on any other transport argument.
 
+## Hosted MCP
+
 For clients that support remote MCP with OAuth, use **https://mcp.varity.so/**.
 The endpoint returns `401` for an unauthenticated request. Its
 [protected-resource metadata](https://mcp.varity.so/.well-known/oauth-protected-resource)
 identifies `https://varity.app` as the authorization server and `deploy` as the
 scope.
 
-The hosted server exposes a subset of the local tools. It can deploy from a
-public GitHub repository, container image, or certified template, and can show
-deployment status and runtime logs, redeploy or delete apps, look up templates,
-check balance and cost, search the docs, and show a deployment card. Use the
-local stdio package for project builds, dev servers, browser automation,
-repository creation, and environment-file changes. Call `tools/list` on the
-hosted connection to discover its executable tool definitions.
+The hosted connection has 12 tools. They cover deployments from public GitHub
+repositories and container images, deployment status and logs, redeploy and
+delete, template listing, details and deployment, balance, cost estimates,
+docs search, and the hosted-only `varity_show_deployment` deployment card.
+Use `varity_template_info` to check that a template is public and certified
+and declares no required environment variables before deploying it.
+
+Use the local stdio package for project builds, dev servers, browser
+automation, repository creation, and environment-file changes. Call
+`tools/list` on the hosted connection to discover its executable definitions.
 
 ## LLM Context Without MCP
 

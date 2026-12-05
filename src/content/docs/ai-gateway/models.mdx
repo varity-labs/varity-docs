@@ -89,30 +89,32 @@ Each entry in `data` carries these Varity fields:
 
 ### Confidential Models
 
-The `confidential` object describes the verification behind a TEE model:
+Read `confidential` from the [live catalog](https://ai.varity.app/v1/models).
+The [API contract](https://ai.varity.app/v1/openapi.json) defines these fields:
 
-| Field | Meaning |
-|---|---|
-| `modes` | Supported confidential modes, currently `["tee"]`. |
-| `attestation_scope` | `"gpu"` means the serving hardware has verified GPU evidence. |
-| `attested_at` | When the serving replica last passed attestation. |
-| `verification` | What Varity checked. `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. `request_binding` is the provider's per-response confirmation header. |
+| Field | Type | Meaning |
+|---|---|---|
+| `modes` | array of strings | Supported confidential modes. The contract defines `["tee"]`. |
+| `attestation_scope` | string | `"gpu"` means the attestation covers GPU hardware. |
+| `attested_at` | date-time string | The oldest successful attestation check across the routes included in this entry. |
+| `verification` | object | `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. |
+| `verification.request_binding` | string | The enum value `"provider_header"` means the provider must confirm TEE execution on each response. |
 
-See [TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of
-these checks.
+If no route has current attestation, a confidential model can disappear from
+the catalog. Recheck the live catalog for eligibility. See
+[TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of these checks.
 
 ### Availability Is Withheld, Not Assumed
 
-A model stays listed in `/v1/models` when its routes are unhealthy — it is not
-removed — but it stops claiming to be callable. The gateway publishes a route
+A standard model stays listed in `/v1/models` when its routes are unhealthy,
+but it stops claiming to be callable. The gateway publishes a route
 as available only once that route has **succeeded** since its last failure. A
 route whose provider refused Varity's credential, or that failed for any other
 reason, is excluded from the published projection until a real success clears
 it; a routing layer's periodic retry of a failing route is a trial request, not
 evidence of health, and is deliberately not borrowed by the catalog.
 
-When a model has no publishable route left, its entry changes rather than
-disappearing:
+When a standard model has no publishable route left, its entry can report:
 
 | `availability.status` | `reason` | Meaning |
 |-----------------------|----------|---------|

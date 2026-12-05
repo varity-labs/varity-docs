@@ -284,17 +284,18 @@ all three classes.
 |---|---|
 | `anonymized` | Varity withholds your account identity and raw key from the provider. The provider processes the prompt and may retain it under its own terms. |
 | `private` | The route meets the private retention and training requirements. This class describes data handling. |
-| `tee` | Model serving runs inside a hardware-attested trusted execution environment (TEE). See [TEE Models](#tee-models) for what Varity verifies. |
+| `tee` | Requires model serving inside a hardware-attested trusted execution environment (TEE). See [TEE Models](#tee-models). |
 
 Your account has a privacy floor. A new account starts at `anonymized`, with
 nothing to acknowledge, which lets requests use models of every class. Set it
 to `private` with `PUT /v1/inference/policy` (or on the portal's
 **Gateway settings** tab) and only `private` and `tee` models are callable; set
 it to `tee` and only `tee` models are. A `PUT` that
-sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. A single chat request can
-tighten the floor, never loosen it, with
-`"varity_extensions": { "privacy_floor": "tee" }`; asking for a weaker floor
-than the account's returns `403 privacy_policy_violation`.
+sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. For
+inference-key requests, the stricter of the account and key floors applies.
+A chat request can tighten that floor with
+`"varity_extensions": { "privacy_floor": "tee" }`. Asking for a floor weaker
+than the effective account or key requirement returns `403 privacy_policy_violation`.
 
 If a route refuses a request or sends nothing, Varity retries the request on
 another route for the same model that meets your privacy floor, when one
@@ -304,12 +305,13 @@ the request record counts how many times the request moved to another route.
 
 ### TEE Models
 
-Choose a confidential model ID from [the catalog](/ai-gateway/models/). Varity
-verifies a current hardware quote and GPU attestation before routing to the
-confidential model. The provider must confirm TEE execution on the response.
-Varity also samples response signatures against the attested signer. The
-per-response confirmation comes from the provider, and the sampled check does
-not independently verify the prompt or answer bytes.
+Use the [live model catalog](https://ai.varity.app/v1/models) to find eligible
+confidential model IDs and inspect their `confidential` fields. Eligibility can
+change as attestation expires. The [API contract](https://ai.varity.app/v1/openapi.json)
+requires a verified hardware quote and current GPU attestation for TEE routing.
+It requires the provider to confirm TEE execution on each answer and describes
+the sampled response-signature check against the attested signer. That check
+does not independently verify the prompt or answer bytes.
 
 The attestation covers model serving. Varity's gateway and the provider's API
 still see the prompt in plaintext before it reaches the enclave, so the request

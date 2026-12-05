@@ -66,11 +66,16 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
 </Tabs>
 
 <Aside type="tip" icon="approve-check">
-With the local MCP server, you can try deploying a project folder before
-pushing it to your own GitHub repository. When folder upload is available,
-Varity saves a private copy of the folder and builds from it. If the tool
-returns `UPLOAD_UNAVAILABLE`, deploy from a GitHub repository Varity can read,
-a prebuilt container image, or a certified template.
+For a folder deploy, give the local MCP server the absolute path to your project
+and use `varity_deploy` with `source: "upload"`. It tries archive upload first.
+If archive upload is unavailable, it can try saving a private copy when that
+option is enabled for your deploy credential.
+
+If the tool returns `UPLOAD_UNAVAILABLE`, use
+[Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build)
+to describe and publish a site. You can also deploy a certified template or a
+prebuilt container image. Publish project source to GitHub only if you choose
+to make it public.
 </Aside>
 
 The MCP server needs Node.js 22.11 or later.

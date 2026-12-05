@@ -38,21 +38,35 @@ if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
   errors.push('homepage must not mark supported custom domains as not shipped');
 }
 
-for (const file of ['src/content/docs/ai-tools/mcp-server-spec.mdx',
-  'src/content/docs/guides/deploy-from-ai-ide.mdx', 'public/llms-full.txt']) {
-  const body = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  if (/No hosted MCP endpoint|mcp\.varity\.so[^.\n]*\bis retired\b/i.test(body)) {
-    errors.push(`${file} describes the live hosted MCP endpoint as retired`);
+// A page may contain horizontal rules of its own.
+const retrievalSections = full.split(/\n\n---\n\n(?=## [^\n]+\n\nURL: )/);
+for (const [slug, heading] of [
+  ['ai-tools/mcp-server-spec', 'Hosted MCP'],
+  ['guides/deploy-from-ai-ide', 'Remote MCP connectors'],
+]) {
+  const source = readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
+  const retrieval = retrievalSections
+    .find((section) => section.includes(`\nURL: https://docs.varity.so/${slug}/\n`)) ?? '';
+  for (const [label, body] of [['page', source], ['retrieval', retrieval]]) {
+    const hosted = body.split(/^## /m).find((section) => section.startsWith(`${heading}\n`)) ?? '';
+    if (!/https:\/\/mcp\.varity\.so\/(?=[\s)*`]|$)/.test(hosted)) {
+      errors.push(`${slug} ${label} hosted setup is missing the connector URL`);
+    }
+    for (const required of ['https://mcp.varity.so/.well-known/oauth-protected-resource',
+      '`401`', 'https://varity.app', '`deploy`']) {
+      if (!hosted.includes(required)) errors.push(`${slug} ${label} hosted setup is missing ${required}`);
+    }
+    if (/No hosted MCP endpoint|mcp\.varity\.so[^.\n]*\bis retired\b/i.test(body)) {
+      errors.push(`${slug} ${label} describes the live hosted MCP endpoint as retired`);
+    }
   }
 }
 
 const installation = readFileSync(new URL('../src/content/docs/getting-started/installation.mdx', import.meta.url), 'utf8');
-// A page may contain horizontal rules of its own.
-const retrievalSections = full.split(/\n\n---\n\n(?=## [^\n]+\n\nURL: )/);
 const installationCorpus = retrievalSections
   .find((section) => section.includes('\nURL: https://docs.varity.so/getting-started/installation/\n')) ?? '';
 for (const [label, body] of [['installation page', installation], ['installation retrieval', installationCorpus]]) {
-  if (!body.includes('private copy') || !body.includes('`UPLOAD_UNAVAILABLE`') ||
+  if (!/absolute path[\s\S]*archive upload[\s\S]*private copy[\s\S]*`UPLOAD_UNAVAILABLE`[\s\S]*Chat and Build/.test(body) ||
       /push the project to GitHub first/i.test(body)) {
     errors.push(`${label} must describe the local private-copy path and its upload fallback`);
   }

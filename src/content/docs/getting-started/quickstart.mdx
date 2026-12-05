@@ -123,10 +123,15 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    Deploy my app to Varity
    ```
 
-   If folder upload is available, the local MCP server can send a private copy
-   for Varity to build without first pushing to your own GitHub repository.
-   If it returns `UPLOAD_UNAVAILABLE`, use a GitHub repository Varity can read
-   or [deploy a prebuilt container image](/deploy/deploy-docker-image/).
+   For a folder deploy, give your editor the absolute project path and ask for
+   `source: "upload"`. The local MCP server tries archive upload first. If
+   archive upload is unavailable, it tries a private copy when that option is
+   enabled for your deploy credential.
+   If the tool returns `UPLOAD_UNAVAILABLE`, use
+   [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build)
+   to describe and publish a site, or deploy a certified template or
+   [prebuilt container image](/deploy/deploy-docker-image/). Publish project
+   source to GitHub only if you choose to make it public.
 
 3. **Your app is live**
 

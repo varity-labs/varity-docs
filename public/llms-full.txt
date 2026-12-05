@@ -673,17 +673,18 @@ all three classes.
 |---|---|
 | `anonymized` | Varity withholds your account identity and raw key from the provider. The provider processes the prompt and may retain it under its own terms. |
 | `private` | The route meets the private retention and training requirements. This class describes data handling. |
-| `tee` | Model serving runs inside a hardware-attested trusted execution environment (TEE). See [TEE Models](#tee-models) for what Varity verifies. |
+| `tee` | Requires model serving inside a hardware-attested trusted execution environment (TEE). See [TEE Models](#tee-models). |
 
 Your account has a privacy floor. A new account starts at `anonymized`, with
 nothing to acknowledge, which lets requests use models of every class. Set it
 to `private` with `PUT /v1/inference/policy` (or on the portal's
 **Gateway settings** tab) and only `private` and `tee` models are callable; set
 it to `tee` and only `tee` models are. A `PUT` that
-sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. A single chat request can
-tighten the floor, never loosen it, with
-`"varity_extensions": { "privacy_floor": "tee" }`; asking for a weaker floor
-than the account's returns `403 privacy_policy_violation`.
+sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. For
+inference-key requests, the stricter of the account and key floors applies.
+A chat request can tighten that floor with
+`"varity_extensions": { "privacy_floor": "tee" }`. Asking for a floor weaker
+than the effective account or key requirement returns `403 privacy_policy_violation`.
 
 If a route refuses a request or sends nothing, Varity retries the request on
 another route for the same model that meets your privacy floor, when one
@@ -693,12 +694,13 @@ the request record counts how many times the request moved to another route.
 
 ### TEE Models
 
-Choose a confidential model ID from [the catalog](/ai-gateway/models/). Varity
-verifies a current hardware quote and GPU attestation before routing to the
-confidential model. The provider must confirm TEE execution on the response.
-Varity also samples response signatures against the attested signer. The
-per-response confirmation comes from the provider, and the sampled check does
-not independently verify the prompt or answer bytes.
+Use the [live model catalog](https://ai.varity.app/v1/models) to find eligible
+confidential model IDs and inspect their `confidential` fields. Eligibility can
+change as attestation expires. The [API contract](https://ai.varity.app/v1/openapi.json)
+requires a verified hardware quote and current GPU attestation for TEE routing.
+It requires the provider to confirm TEE execution on each answer and describes
+the sampled response-signature check against the attested signer. That check
+does not independently verify the prompt or answer bytes.
 
 The attestation covers model serving. Varity's gateway and the provider's API
 still see the prompt in plaintext before it reaches the enclave, so the request
@@ -1364,30 +1366,32 @@ Each entry in `data` carries these Varity fields:
 
 ### Confidential Models
 
-The `confidential` object describes the verification behind a TEE model:
+Read `confidential` from the [live catalog](https://ai.varity.app/v1/models).
+The [API contract](https://ai.varity.app/v1/openapi.json) defines these fields:
 
-| Field | Meaning |
-|---|---|
-| `modes` | Supported confidential modes, currently `["tee"]`. |
-| `attestation_scope` | `"gpu"` means the serving hardware has verified GPU evidence. |
-| `attested_at` | When the serving replica last passed attestation. |
-| `verification` | What Varity checked. `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. `request_binding` is the provider's per-response confirmation header. |
+| Field | Type | Meaning |
+|---|---|---|
+| `modes` | array of strings | Supported confidential modes. The contract defines `["tee"]`. |
+| `attestation_scope` | string | `"gpu"` means the attestation covers GPU hardware. |
+| `attested_at` | date-time string | The oldest successful attestation check across the routes included in this entry. |
+| `verification` | object | `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. |
+| `verification.request_binding` | string | The enum value `"provider_header"` means the provider must confirm TEE execution on each response. |
 
-See [TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of
-these checks.
+If no route has current attestation, a confidential model can disappear from
+the catalog. Recheck the live catalog for eligibility. See
+[TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of these checks.
 
 ### Availability Is Withheld, Not Assumed
 
-A model stays listed in `/v1/models` when its routes are unhealthy — it is not
-removed — but it stops claiming to be callable. The gateway publishes a route
+A standard model stays listed in `/v1/models` when its routes are unhealthy,
+but it stops claiming to be callable. The gateway publishes a route
 as available only once that route has **succeeded** since its last failure. A
 route whose provider refused Varity's credential, or that failed for any other
 reason, is excluded from the published projection until a real success clears
 it; a routing layer's periodic retry of a failing route is a trial request, not
 evidence of health, and is deliberately not borrowed by the catalog.
 
-When a model has no publishable route left, its entry changes rather than
-disappearing:
+When a standard model has no publishable route left, its entry can report:
 
 | `availability.status` | `reason` | Meaning |
 |-----------------------|----------|---------|
@@ -2242,10 +2246,11 @@ to use `varity_migrate`.
 ## Authentication
 
 Ask your editor to sign in to Varity. The `varity_login` tool opens a browser tab
-where you can confirm the connection. On a machine without a browser, it shows
-a link and a short code to confirm on another device. The server saves the
-sign-in in `~/.varitykit/config.json`. A successful `varity_logout` revokes the
-saved sign-in and removes it from your computer.
+where you can confirm the connection. On a machine without a browser, the
+tool returns `pending` with a link and a short code. Confirm on another device,
+then have your editor call `varity_login` again to finish the same sign-in.
+The server saves the sign-in in `~/.varitykit/config.json`. A successful
+`varity_logout` revokes the saved sign-in and removes it from your computer.
 
 For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
 In Claude Code, add the server with the key in one command, replacing `<key>`
@@ -2334,19 +2339,24 @@ tied to its recorded release marker.
 The package runs over **stdio** only, for local editor integrations. It exits
 on any other transport argument.
 
+## Hosted MCP
+
 For clients that support remote MCP with OAuth, use **https://mcp.varity.so/**.
 The endpoint returns `401` for an unauthenticated request. Its
 [protected-resource metadata](https://mcp.varity.so/.well-known/oauth-protected-resource)
 identifies `https://varity.app` as the authorization server and `deploy` as the
 scope.
 
-The hosted server exposes a subset of the local tools. It can deploy from a
-public GitHub repository, container image, or certified template, and can show
-deployment status and runtime logs, redeploy or delete apps, look up templates,
-check balance and cost, search the docs, and show a deployment card. Use the
-local stdio package for project builds, dev servers, browser automation,
-repository creation, and environment-file changes. Call `tools/list` on the
-hosted connection to discover its executable tool definitions.
+The hosted connection has 12 tools. They cover deployments from public GitHub
+repositories and container images, deployment status and logs, redeploy and
+delete, template listing, details and deployment, balance, cost estimates,
+docs search, and the hosted-only `varity_show_deployment` deployment card.
+Use `varity_template_info` to check that a template is public and certified
+and declares no required environment variables before deploying it.
+
+Use the local stdio package for project builds, dev servers, browser
+automation, repository creation, and environment-file changes. Call
+`tools/list` on the hosted connection to discover its executable definitions.
 
 ## LLM Context Without MCP
 
@@ -2594,7 +2604,7 @@ claude plugin install varity@varity-plugin
 |---|---|
 | `/varity:deploy` | Deploy an app |
 | `/varity:status` | Check a deployment |
-| `/varity:env <project folder> <SETTING_NAME ...>` | Set named values from the project's `.env` file |
+| `/varity:env <project folder> <SETTING_NAME ...>` | Set named values from the project's `.env` file after you confirm the restart and a possible additional balance hold |
 | `/varity:logs <app>` | Read an app's runtime logs |
 
 ## Gemini CLI
@@ -5879,11 +5889,16 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
 
     Refer to your AI tool's documentation for how to add MCP servers.
 
-With the local MCP server, you can try deploying a project folder before
-pushing it to your own GitHub repository. When folder upload is available,
-Varity saves a private copy of the folder and builds from it. If the tool
-returns `UPLOAD_UNAVAILABLE`, deploy from a GitHub repository Varity can read,
-a prebuilt container image, or a certified template.
+For a folder deploy, give the local MCP server the absolute path to your project
+and use `varity_deploy` with `source: "upload"`. It tries archive upload first.
+If archive upload is unavailable, it can try saving a private copy when that
+option is enabled for your deploy credential.
+
+If the tool returns `UPLOAD_UNAVAILABLE`, use
+[Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build)
+to describe and publish a site. You can also deploy a certified template or a
+prebuilt container image. Publish project source to GitHub only if you choose
+to make it public.
 
 The MCP server needs Node.js 22.11 or later.
 
@@ -6299,10 +6314,15 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    Deploy my app to Varity
    ```
 
-   If folder upload is available, the local MCP server can send a private copy
-   for Varity to build without first pushing to your own GitHub repository.
-   If it returns `UPLOAD_UNAVAILABLE`, use a GitHub repository Varity can read
-   or [deploy a prebuilt container image](/deploy/deploy-docker-image/).
+   For a folder deploy, give your editor the absolute project path and ask for
+   `source: "upload"`. The local MCP server tries archive upload first. If
+   archive upload is unavailable, it tries a private copy when that option is
+   enabled for your deploy credential.
+   If the tool returns `UPLOAD_UNAVAILABLE`, use
+   [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build)
+   to describe and publish a site, or deploy a certified template or
+   [prebuilt container image](/deploy/deploy-docker-image/). Publish project
+   source to GitHub only if you choose to make it public.
 
 3. **Your app is live**
 
@@ -6500,7 +6520,12 @@ Once the MCP server is installed, type this in your AI editor:
 Deploy this project to Varity
 ```
 
-Your AI editor calls `varity_build` and `varity_deploy` in sequence and returns the live URL. For a repository deploy, use a GitHub repository Varity can read. If the server returns `UPLOAD_UNAVAILABLE` for a local folder, you can deploy a prebuilt container image or a certified template.
+Your AI editor calls `varity_build`, then `varity_deploy`. It checks
+`varity_deploy_status` for the returned deployment and reports the URL once
+the deployment and the latest run are live. If the run failed, the editor
+reports the failure even if an earlier release is still serving. For a folder
+deploy, give the editor the absolute project path and follow the
+[local folder guidance](/getting-started/installation/#option-1-mcp-server-recommended-for-claude-code-and-cursor).
 
 For a brand new project, ask your AI editor to build the app first, then deploy it:
 
@@ -6508,7 +6533,9 @@ For a brand new project, ask your AI editor to build the app first, then deploy 
 Build a Next.js app called my-app with a dashboard, install dependencies, then deploy it to production
 ```
 
-Your AI editor writes the app code, then the Varity tools handle dependency installation, the production build, and the deploy. You get a live URL when it is done.
+Your AI editor writes the app code, then the Varity tools handle dependency
+installation, the production build, and the deploy. The editor checks
+`varity_deploy_status` before sharing the live URL.
 
 ## Copy-paste prompts
 
@@ -6645,7 +6672,9 @@ Here is a complete session from idea to live app, using only your AI editor:
 
 5. **Prepare the deploy source**
 
-   For this repository workflow, push the project to a GitHub repository Varity can read. If you prefer to keep the source on your computer, [deploy a prebuilt container image](/deploy/deploy-docker-image/).
+   For this repository workflow, use a GitHub repository Varity can read. Publish
+   the source to GitHub only if you choose to make it public. You can also
+   [deploy a prebuilt container image](/deploy/deploy-docker-image/).
 
 6. **Deploy to production**
 
@@ -6653,7 +6682,9 @@ Here is a complete session from idea to live app, using only your AI editor:
    Build and deploy this to Varity
    ```
 
-   The AI calls `varity_build` to check the production build locally, then `varity_deploy` with the repository, and reports the live URL.
+   The AI calls `varity_build` to check the production build locally and
+   `varity_deploy` with the repository. It checks `varity_deploy_status` and
+   reports the URL once the deployment and the latest run are live.
 
 7. **Share the link**
 
@@ -6673,11 +6704,19 @@ Preview migrating my Vercel app at https://github.com/your-org/your-app to Varit
 
 The AI calls `varity_migrate`, which clones the repository into a temporary directory and shows the changes the migration would make. It does not change your repository or deploy. To apply the migration, use the `varitykit migrate` CLI command described in [Migrate from Vercel](/deploy/vercel-migration).
 
-## Browser-based AI tools (Claude.ai, ChatGPT)
+## Remote MCP connectors
 
-If your client supports remote MCP connectors with OAuth, add **https://mcp.varity.so/** and follow its sign-in prompt. The endpoint returns `401` until the client authorizes the connection with Varity. See [Transports](/ai-tools/mcp-server-spec/#transports) for OAuth discovery and the hosted tool subset.
+If your client supports remote MCP connectors with OAuth, add
+**https://mcp.varity.so/** and follow its sign-in prompt. An unauthenticated
+request returns `401`. The
+[protected-resource metadata](https://mcp.varity.so/.well-known/oauth-protected-resource)
+identifies `https://varity.app` as the authorization server and `deploy` as the
+scope.
 
-From a hosted connection, deploy a public GitHub repository, container image, or certified template. For tasks that need files or tools on your computer, use the local editor setup above.
+From a hosted connection, deploy a public GitHub repository, a container image,
+or a public certified template with no required environment variables. See the
+[12 hosted tools](/ai-tools/mcp-server-spec/#hosted-mcp). For tasks that need
+files or tools on your computer, use the local editor setup above.
 
 ## Troubleshooting
 
@@ -7757,11 +7796,12 @@ Security is a partnership between Varity and you. This page explains what Varity
   are scoped to the owning account.
 - **Validated deploy inputs:** the public deploy interfaces validate supported
   source, image, network, and resource shapes before execution.
-- **TEE inference:** for the AI Gateway's confidential models, Varity verifies
-  hardware attestation before routing to the enclave. Varity's gateway and the
-  provider's API still see plaintext before it reaches the enclave. This
-  protects model serving and does not provide end-to-end encryption. See
-  [TEE Models](/ai-gateway/compatibility/#tee-models).
+- **TEE inference:** the AI Gateway's routing contract requires current
+  hardware attestation for confidential model serving. Check the
+  [live model catalog](https://ai.varity.app/v1/models) for eligible models and
+  their attestation details. Varity's gateway and the provider's API still see
+  plaintext before it reaches the enclave, so this protects model serving
+  without end-to-end encryption. See [TEE Models](/ai-gateway/compatibility/#tee-models).
 
 These are scoped platform controls, not a certification statement or a claim
 that Varity and the selected infrastructure never process customer data.

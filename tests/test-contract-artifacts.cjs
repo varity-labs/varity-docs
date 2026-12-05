@@ -110,7 +110,9 @@ if (mcp) {
   }
   for (const page of ['ai-tools/mcp-server-spec.mdx', 'ai-tools/plugin.mdx',
     'getting-started/quickstart.mdx', 'guides/deploy-from-ai-ide.mdx']) {
-    const named = new Set([...read(`src/content/docs/${page}`).matchAll(/`(varity_[a-z_]+)`/g)]
+    const local = read(`src/content/docs/${page}`).split(/^## /m)
+      .filter((section) => !/^(?:Hosted MCP|Remote MCP connectors)\n/.test(section)).join('\n');
+    const named = new Set([...local.matchAll(/`(varity_[a-z_]+)`/g)]
       .map(([, name]) => name));
     for (const name of named) {
       if (!toolNames.includes(name)) errors.push(`${page} names an unpublished MCP tool: ${name}`);
