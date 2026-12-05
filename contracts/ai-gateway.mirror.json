@@ -3015,7 +3015,7 @@
                 },
                 "dependency": {
                   "type": "string",
-                  "description": "Present on a 503 when a named verifier or dependency was unavailable."
+                  "description": "Present on a 503 when a named verifier or dependency was unavailable, except on `authentication_unavailable` 503s, where it is absent; that name is available only in readiness and server-side telemetry."
                 },
                 "diagnostic_code": {
                   "type": "string",
@@ -3031,7 +3031,7 @@
                     "supplier_observed",
                     "dependency_observed"
                   ],
-                  "description": "Who decided the failure: Varity, an inference supplier, or an unavailable Varity-operated dependency (named in `dependency`)."
+                  "description": "Who decided the failure: Varity, an inference supplier, or an unavailable Varity-operated dependency. On `authentication_unavailable` 503s `dependency` is absent; the name is available only in readiness and server-side telemetry."
                 },
                 "lifecycle_stage": {
                   "type": "string",
@@ -4168,7 +4168,8 @@
           "properties": {
             "model": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "A model id from /v1/models, or `auto`: Varity tries its Auto models in order (each within your privacy floor, certified and healthy) and moves to the next only when one failed before any output. The response `model` names the model that served, and the charge is that model's."
             },
             "messages": {
               "type": "array",
@@ -6161,6 +6162,112 @@
       }
     },
     {
+      "id": "amazon-ergo",
+      "privacy": "anonymized",
+      "context_window": 1048576,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "json_schema": false,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": false,
+        "x_search": false,
+        "optimized_for_code": false,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 1048576,
+        "max_completion_tokens": 131072,
+        "privacy": "anonymized",
+        "privacy_routes": [
+          "anonymized"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.c0c04652445221ae",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 1.05,
+        "output": 3.15,
+        "cached_input": 0.0315
+      }
+    },
+    {
+      "id": "amazon-ergo-1-0",
+      "privacy": "private",
+      "context_window": 1048568,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "json_schema": true,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": true,
+        "x_search": false,
+        "optimized_for_code": true,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 1048568,
+        "max_completion_tokens": 131072,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.c0c04652445221ae",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 1.05,
+        "output": 3.15,
+        "cached_input": 0.0315
+      }
+    },
+    {
       "id": "anime-wai",
       "privacy": "private",
       "context_window": 0,
@@ -7295,12 +7402,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.844b9e207d604eaf",
+        "version": "2026-10-18.ai-api.v5.378ace4acda59493",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 0.3465,
-        "output": 0.504,
-        "cached_input": 0.168
+        "input": 0.273,
+        "output": 0.399,
+        "cached_input": 0.1365
       }
     },
     {
@@ -7414,6 +7521,60 @@
       }
     },
     {
+      "id": "deepseek-v4-1-flash-1017-confidential",
+      "privacy": "tee",
+      "context_window": 1000000,
+      "max_completion_tokens": 8192,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": false,
+        "json_schema": false,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": false,
+        "web_search": false,
+        "x_search": false,
+        "optimized_for_code": true,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 1000000,
+        "max_completion_tokens": 8192,
+        "privacy": "tee",
+        "privacy_routes": [
+          "tee"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.3d080a56c96a3546",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 0.315,
+        "output": 1.26,
+        "cached_input": 0.0063
+      }
+    },
+    {
       "id": "deepseek-v4-1-flash-1017-ultrafast",
       "privacy": "private",
       "context_window": 1000000,
@@ -7460,12 +7621,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.eb7690e2c07f62a4",
+        "version": "2026-10-18.ai-api.v5.d6b0ebc5bae5772c",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 3.15,
-        "output": 12.6,
-        "cached_input": 0.063
+        "input": 1.575,
+        "output": 6.3,
+        "cached_input": 0.0315
       }
     },
     {
@@ -8367,7 +8528,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8424,7 +8585,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8481,7 +8642,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8538,7 +8699,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8652,7 +8813,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8671,12 +8832,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.dc92acc7b7ec7350",
+        "version": "2026-10-18.ai-api.v5.346f63cd80888403",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 2.625,
-        "output": 13.125,
-        "cached_input": 0.13125
+        "input": 5.25,
+        "output": 26.25,
+        "cached_input": 0.2625
       }
     },
     {
@@ -8709,7 +8870,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8728,12 +8889,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.dc92acc7b7ec7350",
+        "version": "2026-10-18.ai-api.v5.346f63cd80888403",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 2.625,
-        "output": 13.125,
-        "cached_input": 0.13125
+        "input": 5.25,
+        "output": 26.25,
+        "cached_input": 0.2625
       }
     },
     {
@@ -8766,7 +8927,7 @@
         "parallel_tool_calls": true,
         "max_documents_per_message": 5,
         "reasoning_controls": true,
-        "reasoning_effort": false,
+        "reasoning_effort": true,
         "web_search": true,
         "x_search": false,
         "optimized_for_code": false,
@@ -8791,6 +8952,63 @@
         "input": 1.96875,
         "output": 9.84375,
         "cached_input": 0.0984375
+      }
+    },
+    {
+      "id": "gemini-4-neon",
+      "privacy": "anonymized",
+      "context_window": 1000000,
+      "max_completion_tokens": 65536,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document",
+          "audio",
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "json_schema": true,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": true,
+        "x_search": false,
+        "optimized_for_code": false,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 1000000,
+        "max_completion_tokens": 65536,
+        "privacy": "anonymized",
+        "privacy_routes": [
+          "anonymized"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.773e0b398e2022d4",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 3.9375,
+        "output": 19.6875,
+        "cached_input": 0.196875
       }
     },
     {
@@ -8843,62 +9061,6 @@
         "input": 0.2625,
         "output": 0.2625,
         "cached_input": 0.2625
-      }
-    },
-    {
-      "id": "gemma-4-uncensored",
-      "privacy": "private",
-      "context_window": 256000,
-      "max_completion_tokens": 8192,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document",
-          "image"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_tools": 20,
-        "max_documents_per_message": 5,
-        "reasoning_controls": false,
-        "reasoning_effort": false,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": false,
-        "uncensored": true,
-        "log_probs": true,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 256000,
-        "max_completion_tokens": 8192,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.736c40f5faad41ee",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.170625,
-        "output": 0.525,
-        "cached_input": 0.170625
       }
     },
     {
@@ -9001,12 +9163,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.3a7b32648540c57f",
+        "version": "2026-10-18.ai-api.v5.aa0672509419d129",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 0.5775,
-        "output": 2.7825,
-        "cached_input": 0.1155
+        "input": 0.42,
+        "output": 1.8375,
+        "cached_input": 0.084
       }
     },
     {
@@ -9061,114 +9223,6 @@
         "input": 0.0735,
         "output": 0.42,
         "cached_input": 0.03675
-      }
-    },
-    {
-      "id": "glm-5",
-      "privacy": "private",
-      "context_window": 198000,
-      "max_completion_tokens": 32000,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": true,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 198000,
-        "max_completion_tokens": 32000,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.314f76c561108f29",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 1.05,
-        "output": 3.36,
-        "cached_input": 0.21
-      }
-    },
-    {
-      "id": "glm-5-1",
-      "privacy": "private",
-      "context_window": 200000,
-      "max_completion_tokens": 80000,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": false,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 200000,
-        "max_completion_tokens": 80000,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.7327900995f0811e",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 1.617,
-        "output": 5.082,
-        "cached_input": 0.3003
       }
     },
     {
@@ -9712,12 +9766,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.cffcaae511d5b1b3",
+        "version": "2026-10-18.ai-api.v5.eb896cea20011fe9",
         "currency": "usd",
         "unit": "per_million_tokens",
         "input": 0.126,
         "output": 0.378,
-        "cached_input": 0.0945
+        "cached_input": 0.0525
       }
     },
     {
@@ -10371,12 +10425,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.3f4290b0cbb8a9a9",
+        "version": "2026-10-18.ai-api.v5.3cc0d57ac2d2b47d",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 4.2,
-        "output": 21,
-        "cached_input": 0.42
+        "input": 5.25,
+        "output": 31.5,
+        "cached_input": 0.525
       }
     },
     {
@@ -10426,12 +10480,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.3f4290b0cbb8a9a9",
+        "version": "2026-10-18.ai-api.v5.3cc0d57ac2d2b47d",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 4.2,
-        "output": 21,
-        "cached_input": 0.42
+        "input": 5.25,
+        "output": 31.5,
+        "cached_input": 0.525
       }
     },
     {
@@ -12066,61 +12120,6 @@
       }
     },
     {
-      "id": "grok-build-0-1",
-      "privacy": "private",
-      "context_window": 256000,
-      "max_completion_tokens": 65536,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document",
-          "image"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": false,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": true,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 256000,
-        "max_completion_tokens": 65536,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.90ce0b42121fd2d1",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 1.05,
-        "output": 2.1,
-        "cached_input": 0.21
-      }
-    },
-    {
       "id": "grok-imagine",
       "privacy": "private",
       "context_window": 0,
@@ -12280,7 +12279,7 @@
       }
     },
     {
-      "id": "hy4-preview",
+      "id": "hy4",
       "privacy": "private",
       "context_window": 1048576,
       "max_completion_tokens": 64000,
@@ -12440,6 +12439,114 @@
       }
     },
     {
+      "id": "ideogram-v4-6",
+      "privacy": "anonymized",
+      "context_window": 0,
+      "max_completion_tokens": 0,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text"
+        ],
+        "output_modalities": [
+          "image"
+        ],
+        "chat_completions": false,
+        "streaming_text": false,
+        "tool_calls": false,
+        "streaming_tool_calls": false,
+        "structured_outputs": false,
+        "json_schema": false,
+        "streaming": false,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": false,
+        "reasoning_controls": false,
+        "reasoning_effort": false,
+        "web_search": false,
+        "x_search": false,
+        "optimized_for_code": false,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": false,
+        "top_p": false,
+        "seed": false,
+        "stop": false,
+        "context_window": 0,
+        "max_completion_tokens": 0,
+        "privacy": "anonymized",
+        "privacy_routes": [
+          "anonymized"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.b0dba9c8fa7f3bc7",
+        "currency": "usd",
+        "unit": "per_image",
+        "input": 0,
+        "output": 0,
+        "cached_input": 0,
+        "request": 0.1365
+      }
+    },
+    {
+      "id": "inkling-2-mini",
+      "privacy": "private",
+      "context_window": 524288,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "json_schema": true,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": true,
+        "x_search": false,
+        "optimized_for_code": true,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 524288,
+        "max_completion_tokens": 131072,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.7d315c1bf7f33eae",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 0.126,
+        "output": 0.525,
+        "cached_input": 0.0252
+      }
+    },
+    {
       "id": "inworld-tts-1-5-max",
       "privacy": "anonymized",
       "context_window": 0,
@@ -12495,61 +12602,6 @@
     },
     {
       "id": "kimi-k2-6",
-      "privacy": "private",
-      "context_window": 256000,
-      "max_completion_tokens": 65536,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document",
-          "image"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": true,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 256000,
-        "max_completion_tokens": 65536,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.d9f5619923d0fe0e",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.7875,
-        "output": 3.675,
-        "cached_input": 0.168
-      }
-    },
-    {
-      "id": "kimi-k2-7-code",
       "privacy": "private",
       "context_window": 256000,
       "max_completion_tokens": 65536,
@@ -13624,63 +13676,6 @@
       }
     },
     {
-      "id": "mimo-v2-5",
-      "privacy": "private",
-      "context_window": 1000000,
-      "max_completion_tokens": 65536,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document",
-          "audio",
-          "image",
-          "video"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": true,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 1000000,
-        "max_completion_tokens": 65536,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.cb73aad7507ce980",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.42,
-        "output": 2.1,
-        "cached_input": 0.084
-      }
-    },
-    {
       "id": "mimo-v2-6-flash",
       "privacy": "private",
       "context_window": 1000000,
@@ -13729,12 +13724,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.782c022678885647",
+        "version": "2026-10-18.ai-api.v5.8b06e282f6f06b44",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 0.18375,
-        "output": 0.3675,
-        "cached_input": 0.0039375
+        "input": 0.147,
+        "output": 0.294,
+        "cached_input": 0.00294
       }
     },
     {
@@ -13788,114 +13783,6 @@
         "output": 0,
         "cached_input": 0,
         "request": 0.042
-      }
-    },
-    {
-      "id": "minimax-m2-5",
-      "privacy": "private",
-      "context_window": 198000,
-      "max_completion_tokens": 32768,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": false,
-        "json_schema": false,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": true,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 198000,
-        "max_completion_tokens": 32768,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.50103701ad48fd82",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.2835,
-        "output": 0.9975,
-        "cached_input": 0.0315
-      }
-    },
-    {
-      "id": "minimax-m2-7",
-      "privacy": "private",
-      "context_window": 198000,
-      "max_completion_tokens": 32768,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": false,
-        "json_schema": false,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": true,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 198000,
-        "max_completion_tokens": 32768,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.ca31c6d683071563",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.39375,
-        "output": 1.575,
-        "cached_input": 0.0721875
       }
     },
     {
@@ -14011,6 +13898,62 @@
       }
     },
     {
+      "id": "minimax-m4",
+      "privacy": "anonymized",
+      "context_window": 1000000,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document",
+          "image",
+          "video"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": false,
+        "json_schema": false,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": true,
+        "x_search": false,
+        "optimized_for_code": true,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 1000000,
+        "max_completion_tokens": 131072,
+        "privacy": "anonymized",
+        "privacy_routes": [
+          "anonymized"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.7078bffd246af44d",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 1.05,
+        "output": 4.06875,
+        "cached_input": 0.065625
+      }
+    },
+    {
       "id": "minimax-speech-02-hd",
       "privacy": "anonymized",
       "context_window": 0,
@@ -14113,12 +14056,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.c4d26ead0dc4cfad",
+        "version": "2026-10-18.ai-api.v5.04a58ed919e986ba",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 0.0984375,
-        "output": 0.2625,
-        "cached_input": 0.0984375
+        "input": 0.07875,
+        "output": 0.21,
+        "cached_input": 0.07875
       }
     },
     {
@@ -14603,6 +14546,60 @@
       }
     },
     {
+      "id": "nvidia-nemotron-3-5-lightning-30b",
+      "privacy": "private",
+      "context_window": 262144,
+      "max_completion_tokens": 32768,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "json_schema": true,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": true,
+        "x_search": false,
+        "optimized_for_code": false,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 262144,
+        "max_completion_tokens": 32768,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.da24a92efe00325c",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 0.07875,
+        "output": 0.315,
+        "cached_input": 0.07875
+      }
+    },
+    {
       "id": "nvidia-nemotron-3-5-super-vl-120b",
       "privacy": "private",
       "context_window": 262144,
@@ -14659,60 +14656,6 @@
       }
     },
     {
-      "id": "nvidia-nemotron-3-nano-30b",
-      "privacy": "private",
-      "context_window": 128000,
-      "max_completion_tokens": 16384,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": false,
-        "reasoning_effort": false,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": false,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 128000,
-        "max_completion_tokens": 16384,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.da24a92efe00325c",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.07875,
-        "output": 0.315,
-        "cached_input": 0.07875
-      }
-    },
-    {
       "id": "nvidia-nemotron-3-ultra",
       "privacy": "private",
       "context_window": 256000,
@@ -14758,12 +14701,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.489052587e9bd839",
+        "version": "2026-10-18.ai-api.v5.526896484df36ebf",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 0.65625,
-        "output": 3.28125,
-        "cached_input": 0.196875
+        "input": 0.525,
+        "output": 2.31,
+        "cached_input": 0.105
       }
     },
     {
@@ -14981,60 +14924,6 @@
       }
     },
     {
-      "id": "qwen-3-235b-a22b-thinking-2507",
-      "privacy": "private",
-      "context_window": 128000,
-      "max_completion_tokens": 16384,
-      "capabilities": {
-        "version": 1,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "output_modalities": [
-          "text"
-        ],
-        "chat_completions": true,
-        "streaming_text": true,
-        "tool_calls": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "json_schema": true,
-        "streaming": true,
-        "transcription": false,
-        "speech": false,
-        "speech_formats": [],
-        "parallel_tool_calls": true,
-        "max_documents_per_message": 5,
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "web_search": true,
-        "x_search": false,
-        "optimized_for_code": false,
-        "uncensored": false,
-        "log_probs": false,
-        "temperature": true,
-        "top_p": true,
-        "seed": true,
-        "stop": true,
-        "context_window": 128000,
-        "max_completion_tokens": 16384,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ]
-      },
-      "customer_pricing": {
-        "status": "configured",
-        "version": "2026-10-18.ai-api.v5.40c4449fbd72f59e",
-        "currency": "usd",
-        "unit": "per_million_tokens",
-        "input": 0.4725,
-        "output": 3.675,
-        "cached_input": 0.4725
-      }
-    },
-    {
       "id": "qwen-3-5-35b-a3b",
       "privacy": "private",
       "context_window": 256000,
@@ -15194,12 +15083,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.6749fa5dcbcb9239",
+        "version": "2026-10-18.ai-api.v5.d5efa3335b40f8a4",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 0.34125,
-        "output": 3.4125,
-        "cached_input": 0.34125
+        "input": 0.336,
+        "output": 3.36,
+        "cached_input": 0.336
       }
     },
     {
@@ -15523,12 +15412,12 @@
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.9398d313be4e88f9",
+        "version": "2026-10-18.ai-api.v5.0f0331c361f93136",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 2.625,
-        "output": 7.875,
-        "cached_input": 0.328125
+        "input": 2.1,
+        "output": 6.3,
+        "cached_input": 0.2625
       }
     },
     {
@@ -15971,10 +15860,10 @@
       }
     },
     {
-      "id": "qwen-4-max",
-      "privacy": "anonymized",
-      "context_window": 1000000,
-      "max_completion_tokens": 393216,
+      "id": "qwen-4-35b-a3b",
+      "privacy": "private",
+      "context_window": 500000,
+      "max_completion_tokens": 65536,
       "capabilities": {
         "version": 1,
         "input_modalities": [
@@ -15990,8 +15879,8 @@
         "streaming_text": true,
         "tool_calls": true,
         "streaming_tool_calls": true,
-        "structured_outputs": false,
-        "json_schema": false,
+        "structured_outputs": true,
+        "json_schema": true,
         "streaming": true,
         "transcription": false,
         "speech": false,
@@ -16009,21 +15898,76 @@
         "top_p": true,
         "seed": true,
         "stop": true,
-        "context_window": 1000000,
-        "max_completion_tokens": 393216,
-        "privacy": "anonymized",
+        "context_window": 500000,
+        "max_completion_tokens": 65536,
+        "privacy": "private",
         "privacy_routes": [
-          "anonymized"
+          "private"
         ]
       },
       "customer_pricing": {
         "status": "configured",
-        "version": "2026-10-18.ai-api.v5.f9e2737544f0a2a6",
+        "version": "2026-10-18.ai-api.v5.1b7b3dfcad608773",
         "currency": "usd",
         "unit": "per_million_tokens",
-        "input": 1.575,
-        "output": 4.725,
-        "cached_input": 0.07875
+        "input": 0.042,
+        "output": 0.315,
+        "cached_input": 0.042
+      }
+    },
+    {
+      "id": "qwen-4-max",
+      "privacy": "private",
+      "context_window": 262144,
+      "max_completion_tokens": 65536,
+      "capabilities": {
+        "version": 1,
+        "input_modalities": [
+          "text",
+          "document",
+          "image"
+        ],
+        "output_modalities": [
+          "text"
+        ],
+        "chat_completions": true,
+        "streaming_text": true,
+        "tool_calls": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": false,
+        "json_schema": false,
+        "streaming": true,
+        "transcription": false,
+        "speech": false,
+        "speech_formats": [],
+        "parallel_tool_calls": true,
+        "max_documents_per_message": 5,
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "web_search": true,
+        "x_search": false,
+        "optimized_for_code": true,
+        "uncensored": false,
+        "log_probs": false,
+        "temperature": true,
+        "top_p": true,
+        "seed": true,
+        "stop": true,
+        "context_window": 262144,
+        "max_completion_tokens": 65536,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ]
+      },
+      "customer_pricing": {
+        "status": "configured",
+        "version": "2026-10-18.ai-api.v5.fab4d2463c333e71",
+        "currency": "usd",
+        "unit": "per_million_tokens",
+        "input": 1.96875,
+        "output": 5.90625,
+        "cached_input": 0.0984375
       }
     },
     {

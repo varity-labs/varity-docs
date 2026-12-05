@@ -93,7 +93,12 @@ Two optional headers:
 | Header | Effect |
 |--------|--------|
 | `Idempotency-Key` | Send the same key when retrying. Reuse returns `409 duplicate_request` instead of charging twice. |
-| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`, whether or not the client is still connected. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+
+Disconnecting does not cancel a streamed chat request that has already been
+sent to the provider. Varity reads the answer to its end and charges the tokens
+the provider generated, whether or not they were delivered. To bound that, send
+`X-Varity-Deadline-Ms`.
 
 Streaming is covered on the [overview](/ai-gateway/#streaming).
 
