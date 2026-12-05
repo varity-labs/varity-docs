@@ -151,6 +151,16 @@ from this page.
 The gateway also exposes unauthenticated health and readiness probes on the
 canonical host; their response shapes are on
 [Endpoints](/ai-gateway/endpoints/#health).
+```bash
+curl https://varity.app/health
+```
+
+```json
+{ "status": "healthy", "service": "varity-gateway", "version": "1.14.45" }
+```
+
+The `version` field tracks the deployed gateway build; re-probe for the current
+one rather than pinning it in your own config.
 
 ## Authentication
 
@@ -203,6 +213,9 @@ model error.
 
 Set `stream: true` for server-sent events, exactly as with OpenAI. Read
 `capabilities.streaming` per model rather than assuming it is universal.
+Set `stream: true` for server-sent events, exactly as with OpenAI. Most, but not
+all, models in the catalog support streaming, so read `capabilities.streaming`
+per model rather than assuming it is universal.
 
 <Tabs>
   <TabItem label="curl">

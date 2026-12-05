@@ -38,6 +38,32 @@ If the live pricing response or workload-bound quote is unavailable, no current
 numeric price is available to publish or spend against. Do not fall back to a
 number copied from this page, a screenshot, or an earlier quote.
 </Aside>
+| Preset | vCPU | RAM | Ephemeral storage | Price |
+|--------|-----:|----:|------------------:|-------|
+| Starter | 0.5 | 1 GB | 2 GB | Up to $7/mo, prorated |
+| Growth | 1 | 2 GB | 5 GB | Up to $14/mo, prorated |
+| Scale | 2 | 4 GB | 25 GB | Up to $28/mo, prorated |
+| Pro | 4 | 8 GB | 50 GB | Up to $56/mo, prorated |
+
+- Attached services (Postgres, Redis, MongoDB, MySQL, object storage) run alongside your app on the same reservation and are priced on their **persistent storage alone, at $0.16/GB-month**. You choose the database type and its size; the price is size x $0.16. Their CPU and memory are not billed, so an attached service with no persistent storage (Redis, which is in-memory) adds **$0.00**.
+- Persistent storage is an add-on at **$0.16/GB-month**, prorated on the same period. It bills while allocated, until the volume is deleted.
+- Each replica reserves its own resources: 2 replicas of a preset bill up to 2x that preset's maximum.
+
+## CPU VMs
+
+CPU VMs bill **hourly against a hard monthly cap**: the hourly rate is derived from the VM's monthly maximum divided by 730 hours, and the month's compute charge never exceeds that cap. Every VM includes a **20 GB NVMe boot disk** and **one public IPv4**, with no separate ingress or egress charge. Additional NVMe storage is **$0.09/GB-month**, prorated hourly. Billing continues while the VM's resources remain reserved; stopping the guest OS does not by itself release them; delete the VM to stop billing. VM sizes and regions are published in the Developer Portal as they pass Varity's end-to-end release verification.
+
+## GPU
+
+GPU pricing is a **live quote**: the exact hourly rate is computed server-side from currently available capacity and shown before you commit. Any continuous-use monthly figure is an estimate for planning, never a cap. GPU workloads are paid-only and are excluded from the launch credit.
+
+## AI Gateway
+
+The AI Gateway bills the provider's actual cost for your requests **plus a 5% Varity fee**, drawn from a prepaid balance. The minimum refill is **$20**, charged at face value: funding carries no Varity fee, so a $20 refill is $20 before tax. AI Gateway balances are separate from other Varity products and cannot be spent on Cloud, VM, GPU, or static hosting.
+
+## Launch Credit
+
+New accounts with a valid payment method receive a **$5 Managed Cloud credit, valid for 14 days**. It applies to Managed Cloud CPU deployments only, not to VMs, GPU, the AI Gateway, or static sites (which are already free).
 
 ## How Billing Is Shaped
 

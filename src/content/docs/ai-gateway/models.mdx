@@ -53,6 +53,16 @@ observed.
 
 Prices are USD, taken from each model's `customer_pricing` object, and the
 `unit` differs by modality: see [Pricing](#pricing) below.
+The live catalog currently reports `availability.status: "available"` and
+`chat_completions: true` on every entry, but neither is a promise: read both per
+model from the endpoint rather than from this page.
+
+Pass an entry's `id` verbatim as the `model` field of a chat-completions request.
+Ids are readable human slugs, for example `glm-5-2`, `llama-3-3-70b`, and
+`claude-opus-5`. `display_name` is a separate human label, not an identifier.
+
+Prices are USD per million tokens, taken from each model's `customer_pricing`
+object.
 
 This page carries no model table on purpose. A snapshot of ids, context windows,
 capabilities, and prices is stale the moment the catalog changes, so query
@@ -83,6 +93,15 @@ Each entry in `data` carries these Varity fields:
 | `privacy` | string | Routing privacy class: `"anonymized"`, `"private"` or `"tee"` |
 | `privacy_routes` | array | Route set matching `privacy` |
 | `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
+| `capabilities.chat_completions` | boolean | `true` on every model in the current catalog; read it per model |
+| `capabilities.tool_calls` | boolean | Supported on a subset of the catalog; read it per model |
+| `capabilities.streaming` | boolean | Supported on most, not all, catalog models; read it per model |
+| `capabilities.streaming_tool_calls` | boolean | Narrower than `streaming`; read it per model |
+| `context_window` | integer | Total tokens, input plus output |
+| `max_completion_tokens` | integer | Ceiling on generated tokens |
+| `privacy` | string | Routing privacy class. The live catalog contains both `"private"` and `"anonymized"` entries |
+| `privacy_routes` | array | Route set matching `privacy` |
+| `availability.status` | string | `"available"` on every model, with an `observed_at` timestamp |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
 
@@ -165,6 +184,11 @@ cost plus 5%, with cached-input discounts passed through. Chat and Build in the
 Developer Portal are charged to the same balance, have no per-action price, and
 are not priced from this field.
 
+`cached_input` equals `input` on every model in the current catalog. Cached
+input tokens are not discounted today. Always read `unit` and `currency` rather
+than assuming; the `version` string identifies the price set the numbers came
+from.
+
 Input and output prices both vary widely across the catalog and change with it,
 so read `customer_pricing` per model instead of carrying a range from this page.
 
@@ -179,6 +203,9 @@ large answer, so read both fields per model.
 - **Need tool calling?** Read `capabilities.tool_calls` and `capabilities.streaming_tool_calls` per model, and see [Compatibility](/ai-gateway/compatibility/).
 - **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
 - **Cost sensitive?** Sort the live catalog by `customer_pricing.input` within one `unit`; rates change with the catalog, so do not rely on a named model.
+- **Need tool calling?** Only a subset of the catalog accepts `tools` / `tool_choice`, and fewer support them while streaming. Read `capabilities.tool_calls` and `capabilities.streaming_tool_calls` per model, and see [Compatibility](/ai-gateway/compatibility/).
+- **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
+- **Cost sensitive?** Compare `customer_pricing.input` across the live catalog. `glm-4-7-flash` has the lowest input rate in the current catalog.
 
 `GET /v1/models/{model}` returns one entry of this list.
 
