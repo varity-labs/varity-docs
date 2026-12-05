@@ -34,6 +34,14 @@ moves ahead of the reference's release marker.
 - **A deploy key** from the Developer Portal under **Settings > Deploy keys**.
   The Portal asks for a payment method before it creates a deploy key. Without
   a card, you can still put a site online with
+  _(where browser sign-in is available)_
+- **A Varity account**, connected in the browser with `varity_login` (see
+  [Authentication](#authentication)). On a package whose sign-in is not
+  switched on yet, the call says so and a deploy key works instead.
+- **A deploy key for CI**, from the [Deploy keys page of the developer
+  portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
+  The Portal asks for a payment method before it creates one; without a card,
+  put a site online with
   [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
   A browser sign-in instead of a key, through `varity_login`, is available where
   sign-in is switched on; see [Authentication](#authentication).
@@ -43,6 +51,7 @@ Varity public API and need only that key, or the browser sign-in where it is
 available. The `varitykit` CLI (Python 3.11 or newer, `pipx install varitykit`)
 is optional: only `varity_migrate` uses it.
 Varity public API and need only one of those. The `varitykit` CLI (Python 3.11
+Varity public API and need only the sign-in or key. The `varitykit` CLI (Python 3.11
 or newer, `pipx install varitykit`) is optional: only `varity_migrate` uses it.
 
 ## Setup
@@ -118,6 +127,7 @@ code to confirm on any device. The sign-in is saved on your computer in
 For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys)
 and set it as `VARITY_DEPLOY_KEY` in the server's environment, then restart the
 client. In Claude Code,
+and set it as `VARITY_DEPLOY_KEY` in the server's environment. In Claude Code,
 replacing `<key>` with your key (if you already added the server, run
 `claude mcp remove varity` first):
 
@@ -135,6 +145,8 @@ Varity and removes it locally.
 
 In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
 that starts the client, then restart the client.
+In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
+that starts the client.
 
 The server reads your key in this order:
 
@@ -188,6 +200,9 @@ Important lifecycle semantics:
   minutes.
   refused as a value source. The change restarts the app, and the restart holds
   another monthly maximum until billing next settles, usually within 20 minutes.
+  refused as a value source. The change restarts the app, and a restart may
+  temporarily hold additional balance until billing settles, usually within 20
+  minutes.
 - `varity_domain_add`, `varity_domain_verify`, and `varity_domain_remove`
   connect a custom domain to an app. Add returns the exact DNS records to create
   at your domain provider; verify checks them.
@@ -205,6 +220,7 @@ Important lifecycle semantics:
    tab. Until browser sign-in is switched on, it points you to the deploy key.
 2. Run `varity_login` if Varity is not connected, and confirm in the browser.
    Until browser sign-in is switched on, it points you to the deploy key.
+2. Run `varity_login` if Varity is not connected, and confirm in the browser.
 3. Use `varity_cost_calculator` or a live quote before a billable action.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
