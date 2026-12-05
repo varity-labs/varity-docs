@@ -196,6 +196,7 @@ that response; the column below is what the gateway publishes today.
 | `authentication_required` | `401` | no | No bearer credential, or one that is invalid, revoked, or expired. |
 | `invalid_request` | `400` | no | The body failed validation. Also `404` on an unimplemented route, and `413` when the body exceeds the route ceiling. |
 | `input_modality_unsupported` | `400` | no | Every route for this model rejected the supplied image or document part. Distinct from `invalid_request` so you can tell "this model cannot see" from "this body is malformed". |
+| `confidential_feature_unsupported` | `400` | no | A TEE request asked for web search, X search, link reading, or the provider's default system prompt. Remove the feature. |
 | `too_many_tools` | `400` | no | The request carries more tools than the model's `capabilities.max_tools` on `/v1/models`. Send fewer tools. |
 | `too_many_documents` | `400` | no | A message carries more `document` parts than the model's `capabilities.max_documents_per_message`; `param` names the message (`$.messages[i].content`). Send the rest in a later message. |
 | `model_not_found` | `404` | no | The id is not in the live catalog. |
@@ -219,6 +220,8 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 |------|------|-----------|-------|
 | `model_unavailable` | `503` | yes | No callable route for this model right now. Choose another model or retry. |
 | `privacy_route_unavailable` | `403` | no | The model has no callable route at the required privacy level. |
+| `confidential_attestation_unbound` | `502` | no | The provider did not confirm that the confidential route served the answer. Varity withholds the answer. |
+| `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
 | `upstream_balance_exhausted` | varies | no | Provider funding is exhausted. Varity's problem, not yours; pick another model. |
@@ -274,7 +277,14 @@ restrictive: `anonymized`, `private` and `tee`. Each model has one `privacy`
 value and a `privacy_routes` list; a few models list more than one route. This
 field has no OpenAI equivalent; it is
 Varity-specific catalog metadata describing how each model is routed. Read it per
-model.
+model. Varity's gateway and the provider's API process readable prompt data for
+all three classes.
+
+| Class | What it provides |
+|---|---|
+| `anonymized` | Varity withholds your account identity and raw key from the provider. The provider processes the prompt and may retain it under its own terms. |
+| `private` | The route meets the private retention and training requirements. This class describes data handling. |
+| `tee` | Model serving runs inside a hardware-attested trusted execution environment (TEE). See [TEE Models](#tee-models) for what Varity verifies. |
 
 Your account has a privacy floor. A new account starts at `anonymized`, with
 nothing to acknowledge, which lets requests use models of every class. Set it
@@ -283,7 +293,7 @@ to `private` with `PUT /v1/inference/policy` (or on the portal's
 it to `tee` and only `tee` models are. A `PUT` that
 sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. A single chat request can
 tighten the floor, never loosen it, with
-`"varity_extensions": { "privacy_floor": "private" }`; asking for a weaker floor
+`"varity_extensions": { "privacy_floor": "tee" }`; asking for a weaker floor
 than the account's returns `403 privacy_policy_violation`.
 
 If a route refuses a request or sends nothing, Varity retries the request on
@@ -291,6 +301,21 @@ another route for the same model that meets your privacy floor, when one
 exists. You are charged once, for the route that answered; `fallback_count` on
 the request record counts how many times the request moved to another route.
 `GET /v1/inference/requests` shows whether a failed request was charged.
+
+### TEE Models
+
+Choose a confidential model ID from [the catalog](/ai-gateway/models/). Varity
+verifies a current hardware quote and GPU attestation before routing to the
+confidential model. The provider must confirm TEE execution on the response.
+Varity also samples response signatures against the attested signer. The
+per-response confirmation comes from the provider, and the sampled check does
+not independently verify the prompt or answer bytes.
+
+The attestation covers model serving. Varity's gateway and the provider's API
+still see the prompt in plaintext before it reaches the enclave, so the request
+has no end-to-end encryption. If attestation is unavailable or the provider
+omits TEE confirmation, the confidential request fails. It never falls back to
+a weaker route.
 
 ## Next Steps
 

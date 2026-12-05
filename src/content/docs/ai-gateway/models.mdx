@@ -82,9 +82,24 @@ Each entry in `data` carries these Varity fields:
 | `max_completion_tokens` | integer | Ceiling on generated tokens |
 | `privacy` | string | Routing privacy class: `"anonymized"`, `"private"` or `"tee"` |
 | `privacy_routes` | array | Route set matching `privacy` |
+| `confidential` | object | Present on confidential models. See the fields below. |
 | `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
+
+### Confidential Models
+
+The `confidential` object describes the verification behind a TEE model:
+
+| Field | Meaning |
+|---|---|
+| `modes` | Supported confidential modes, currently `["tee"]`. |
+| `attestation_scope` | `"gpu"` means the serving hardware has verified GPU evidence. |
+| `attested_at` | When the serving replica last passed attestation. |
+| `verification` | What Varity checked. `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. `request_binding` is the provider's per-response confirmation header. |
+
+See [TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of
+these checks.
 
 ### Availability Is Withheld, Not Assumed
 

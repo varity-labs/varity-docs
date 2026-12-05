@@ -31,6 +31,40 @@ try {
 const mirror = JSON.parse(readFileSync(new URL('../contracts/ai-gateway.mirror.json', import.meta.url), 'utf8'));
 const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), 'utf8');
 
+const platform = JSON.parse(readFileSync(new URL('../contracts/openapi.platform.mirror.json', import.meta.url), 'utf8'));
+const homepage = readFileSync(new URL('../src/components/DocsHome.astro', import.meta.url), 'utf8');
+if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
+    && /custom domains[^.!?]*\bnot shipped\b/i.test(homepage)) {
+  errors.push('homepage must not mark supported custom domains as not shipped');
+}
+
+for (const file of ['src/content/docs/ai-tools/mcp-server-spec.mdx',
+  'src/content/docs/guides/deploy-from-ai-ide.mdx', 'public/llms-full.txt']) {
+  const body = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  if (/No hosted MCP endpoint|mcp\.varity\.so[^.\n]*\bis retired\b/i.test(body)) {
+    errors.push(`${file} describes the live hosted MCP endpoint as retired`);
+  }
+}
+
+const installation = readFileSync(new URL('../src/content/docs/getting-started/installation.mdx', import.meta.url), 'utf8');
+// A page may contain horizontal rules of its own.
+const retrievalSections = full.split(/\n\n---\n\n(?=## [^\n]+\n\nURL: )/);
+const installationCorpus = retrievalSections
+  .find((section) => section.includes('\nURL: https://docs.varity.so/getting-started/installation/\n')) ?? '';
+for (const [label, body] of [['installation page', installation], ['installation retrieval', installationCorpus]]) {
+  if (!body.includes('private copy') || !body.includes('`UPLOAD_UNAVAILABLE`') ||
+      /push the project to GitHub first/i.test(body)) {
+    errors.push(`${label} must describe the local private-copy path and its upload fallback`);
+  }
+}
+
+const agentTutorial = retrievalSections
+  .find((section) => section.includes('\nURL: https://docs.varity.so/tutorials/deploy-ai-agent/\n')) ?? '';
+if (!/\*\*CLI:\*\*[\s\S]*varitykit app deploy[\s\S]*\*\*MCP \(AI coding tools\):\*\*[\s\S]*varity_deploy_template/.test(agentTutorial)) {
+  errors.push('the deploy-ai-agent retrieval section must label the CLI and MCP examples');
+}
+if (/^[ \t]+$/m.test(full)) errors.push('llms-full.txt contains whitespace-only lines');
+
 // The prose and its retrieval copy must not deny operations the published
 // inference contract serves, and the two copies must stay identical. Every
 // endpoint key the page publishes appears exactly once per copy and each one
@@ -85,6 +119,17 @@ if (/There is no per-model retrieval route|GET \/v1\/models\/\{id\}` returns `40
 for (const [label, body] of endpoints) {
   for (const field of ['store: true', 'previous_response_id', 'background: true']) {
     if (!body.includes(`\`${field}\``)) errors.push(`${label} must disclose the stateless Responses refusal for ${field}`);
+  }
+}
+for (const [label, body] of endpoints) {
+  for (const [code, status] of [
+    ['confidential_feature_unsupported', 400],
+    ['confidential_attestation_unbound', 502],
+    ['confidential_attestation_unavailable', 503],
+  ]) {
+    if (!body.includes(`| \`${code}\` | \`${status}\` |`)) {
+      errors.push(`${label} must document ${status} ${code}`);
+    }
   }
 }
 // A delimiting split keeps the `## Responses` heading before the first separator,

@@ -108,6 +108,14 @@ if (mcp) {
   if ((mcp.tools || []).some((tool) => !tool.description || !tool.inputSchema)) {
     errors.push('every MCP tool must declare description and inputSchema');
   }
+  for (const page of ['ai-tools/mcp-server-spec.mdx', 'ai-tools/plugin.mdx',
+    'getting-started/quickstart.mdx', 'guides/deploy-from-ai-ide.mdx']) {
+    const named = new Set([...read(`src/content/docs/${page}`).matchAll(/`(varity_[a-z_]+)`/g)]
+      .map(([, name]) => name));
+    for (const name of named) {
+      if (!toolNames.includes(name)) errors.push(`${page} names an unpublished MCP tool: ${name}`);
+    }
+  }
 }
 
 // The "Add to LM Studio" link must decode to exactly the documented stdio
@@ -278,14 +286,21 @@ for (const page of ['ai-tools/opencode.mdx', 'ai-tools/lm-studio.mdx', 'tutorial
 }
 if (/capability_disabled/.test(llmsFull)) errors.push('public/llms-full.txt documents capability_disabled, which no producer emits');
 // The Portal asks for a payment method before it creates a deploy key, and
-// Chat and Build puts a site online without one (@varity-labs/mcp 2.3.29
-// README "Prerequisites"). Browser sign-in is not switched on: varity_login
-// says so and points to the deploy key, so sign-in copy stays conditional.
+// Chat and Build puts a site online without one. Local MCP browser sign-in
+// leads, with a deploy key available for CI.
 for (const page of ['src/content/docs/ai-tools/mcp-server-spec.mdx', 'src/content/docs/getting-started/quickstart.mdx']) {
   const content = read(page);
   if (!/payment method/.test(content)) errors.push(`${page} must say the Portal asks for a payment method before it creates a deploy key`);
   if (!content.includes('dashboard/ai-gateway?tab=chat&mode=build')) errors.push(`${page} must link Chat and Build for a site without a card`);
-  if (!/where browser sign-in is available/i.test(content)) errors.push(`${page} must make browser sign-in conditional ("where browser sign-in is available")`);
+}
+for (const file of ['src/content/docs/ai-tools/mcp-server-spec.mdx', 'src/content/docs/ai-tools/plugin.mdx',
+  'src/content/docs/getting-started/quickstart.mdx', 'src/content/docs/guides/deploy-from-ai-ide.mdx',
+  'public/llms-full.txt']) {
+  const content = read(file);
+  if (!content.includes('`varity_login`') || !/browser\s+tab/.test(content) ||
+      /where browser sign-in is available|not switched on yet|until browser sign-in is\s+switched on/i.test(content)) {
+    errors.push(`${file} must describe available browser sign-in through varity_login`);
+  }
 }
 
 // MCP facts the published package contradicts: a key pasted into chat, the

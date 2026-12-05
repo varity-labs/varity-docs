@@ -20,6 +20,10 @@ Deploy your application to Varity's secure infrastructure.
 varitykit app deploy [OPTIONS]
 ```
 
+Before deploying, the CLI shows the live price estimate when available. In an
+interactive terminal it asks you to confirm, or stops if it cannot get a quote.
+Use `--yes` to skip the prompt. Non-interactive runs proceed without prompting.
+
 ## Hosting Options
 
 ### Static Sites
@@ -40,8 +44,6 @@ varitykit app deploy
 - Global CDN distribution
 - Permanent deployment URLs
 - Automatic SSL
-- The CLI does not show a price or ask for confirmation before it deploys.
-  Check the current price first in [Pricing and Costs](/resources/pricing/)
 
 ### Dynamic Apps
 
@@ -87,6 +89,7 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
 | `--dry-run` | `false` | Preview the deployment without shipping (not compatible with `--image` or `--template`) |
+| `--yes` | `false` | Skip the price confirmation prompt |
 
 ## Basic Deployment
 

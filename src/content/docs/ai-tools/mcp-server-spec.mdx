@@ -1,6 +1,6 @@
 ---
 title: Varity MCP Server Reference
-description: Install the published Varity MCP package, configure a supported editor, and use its machine-readable tool catalog without relying on unreleased source.
+description: Set up Varity MCP in a local editor or connect to the hosted endpoint with OAuth. Find the published tool catalog and sign-in instructions.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -28,15 +28,14 @@ moves ahead of the reference's release marker.
 ## Prerequisites
 
 - **Node.js 22.11 or newer**, as required by the package currently published to npm
-- **A deploy key** from the Developer Portal under **Settings > Deploy keys**.
-  The Portal asks for a payment method before it creates a deploy key. Without
-  a card, you can still put a site online with
-  [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
+- **A Varity account** to connect through browser sign-in.
 
-Deploys, status, logs, templates, and machines go through the Varity public API
-and need only the deploy key. The `varitykit` CLI (Python 3.11 or newer,
-`pipx install varitykit`) is optional: `varity_migrate` uses it, and
-`varitykit login` is one way to store the deploy key.
+For CI or scripts, create a deploy key under **Settings > Deploy keys** in the
+Developer Portal. The Portal asks for a payment method before it creates a
+deploy key. Without a card, you can still put a site online with
+[Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
+Install the optional `varitykit` CLI (Python 3.11 or newer, `pipx install varitykit`)
+to use `varity_migrate`.
 
 ## Setup
 
@@ -87,7 +86,13 @@ and need only the deploy key. The `varitykit` CLI (Python 3.11 or newer,
 
 ## Authentication
 
-Create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
+Ask your editor to sign in to Varity. The `varity_login` tool opens a browser tab
+where you can confirm the connection. On a machine without a browser, it shows
+a link and a short code to confirm on another device. The server saves the
+sign-in in `~/.varitykit/config.json`. A successful `varity_logout` revokes the
+saved sign-in and removes it from your computer.
+
+For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
 In Claude Code, add the server with the key in one command, replacing `<key>`
 with your key. If you already added the server without a key, run `claude mcp remove varity` first.
 
@@ -97,10 +102,6 @@ claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@late
 
 In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
 that starts the client, then restart the client.
-
-Where browser sign-in is available, `varity_login` connects you in a browser
-tab instead, with no key to copy. It is not switched on yet: today
-`varity_login` answers `SIGN_IN_UNAVAILABLE` and points you to the deploy key.
 
 The server reads your deploy key in this order:
 
@@ -159,8 +160,8 @@ Important lifecycle semantics:
 ## Typical Workflow
 
 1. Run `varity_doctor` to check authentication.
-2. Run `varity_login` if authentication is missing. Until browser sign-in is
-   switched on, it points you to the deploy key.
+2. Run `varity_login` if authentication is missing and confirm the connection
+   in the browser.
 3. Use `varity_cost_calculator` or a live quote before a billable action.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
@@ -178,11 +179,19 @@ tied to its recorded release marker.
 The package runs over **stdio** only, for local editor integrations. It exits
 on any other transport argument.
 
-<Aside type="caution" title="No hosted MCP endpoint">
-`mcp.varity.so` is retired. Varity does not currently operate a hosted MCP
-transport. Browser-only clients that require a remote MCP URL cannot use the
-local stdio package directly.
-</Aside>
+For clients that support remote MCP with OAuth, use **https://mcp.varity.so/**.
+The endpoint returns `401` for an unauthenticated request. Its
+[protected-resource metadata](https://mcp.varity.so/.well-known/oauth-protected-resource)
+identifies `https://varity.app` as the authorization server and `deploy` as the
+scope.
+
+The hosted server exposes a subset of the local tools. It can deploy from a
+public GitHub repository, container image, or certified template, and can show
+deployment status and runtime logs, redeploy or delete apps, look up templates,
+check balance and cost, search the docs, and show a deployment card. Use the
+local stdio package for project builds, dev servers, browser automation,
+repository creation, and environment-file changes. Call `tools/list` on the
+hosted connection to discover its executable tool definitions.
 
 ## LLM Context Without MCP
 
@@ -198,9 +207,9 @@ quotes, or operation receipts.
 
 - If npm cannot resolve the package, confirm `node --version` meets the
   published package requirement and retry `npx -y @varity-labs/mcp@latest`.
-- If `varity_doctor` reports missing authentication, set `VARITY_DEPLOY_KEY`
-  in the MCP process environment or run `varitykit login`, then restart the
-  editor.
+- If `varity_doctor` reports missing authentication, run `varity_login` and
+  confirm in the browser. For CI, set `VARITY_DEPLOY_KEY` in the MCP process
+  environment before restarting the client.
 - If `varity_migrate` cannot find varitykit, install it with
   `pipx install varitykit`.
 - If an editor does not show the server, validate its JSON configuration,

@@ -83,7 +83,7 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
 </Tabs>
 
 <Aside type="note">
-Node.js 22.11 or later is required, plus a deploy key from the Developer Portal under **Settings > Deploy keys**. Set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, or run `varitykit login` in a terminal; never paste it into the chat. The `varitykit` CLI (`pipx install varitykit`, Python 3.11 or later) is needed only for `varity_migrate`.
+Node.js 22.11 or later is required. Ask your editor to sign in to Varity. It calls `varity_login` and opens a browser tab for you to confirm the connection. For CI or scripts, create a key in the Developer Portal under **Settings > Deploy keys**, set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. Install the optional `varitykit` CLI (`pipx install varitykit`, Python 3.11 or later) to use `varity_migrate`.
 </Aside>
 
 ## Deploy with one prompt
@@ -94,7 +94,7 @@ Once the MCP server is installed, type this in your AI editor:
 Deploy this project to Varity
 ```
 
-Your AI editor calls `varity_build` and `varity_deploy` in sequence and returns the live URL. Varity builds from the project's GitHub repository, so the project needs a GitHub `origin`. Without one, the deploy stops with `NO_DEPLOY_SOURCE`; ask your AI editor to push the project with `varity_create_repo` (this needs the GitHub CLI signed in or a `GITHUB_TOKEN`).
+Your AI editor calls `varity_build` and `varity_deploy` in sequence and returns the live URL. For a repository deploy, use a GitHub repository Varity can read. If the server returns `UPLOAD_UNAVAILABLE` for a local folder, you can deploy a prebuilt container image or a certified template.
 
 For a brand new project, ask your AI editor to build the app first, then deploy it:
 
@@ -145,7 +145,7 @@ Check my Varity environment, then build this project, deploy it, and open the li
 
 ## What the MCP server can do
 
-The Varity MCP server gives your AI editor 30 tools. Your installed server's `tools/list` response is the authoritative list:
+The local Varity MCP package gives your AI editor 30 tools. Your installed server's `tools/list` response is the authoritative list:
 
 | Tool | What to ask your AI |
 |---|---|
@@ -239,13 +239,9 @@ Here is a complete session from idea to live app, using only your AI editor:
    Add a tasks data model with title (string), status (string), and dueDate (string) fields. Include a dashboard page with a list and a create form.
    ```
 
-5. **Push to GitHub**
+5. **Prepare the deploy source**
 
-   ```
-   Create a private GitHub repo for this project and push it
-   ```
-
-   The AI calls `varity_create_repo`, which creates the repository and pushes your code. Varity builds from that repository.
+   For this repository workflow, push the project to a GitHub repository Varity can read. If you prefer to keep the source on your computer, [deploy a prebuilt container image](/deploy/deploy-docker-image/).
 
 6. **Deploy to production**
 
@@ -277,7 +273,9 @@ The AI calls `varity_migrate`, which clones the repository into a temporary dire
 
 ## Browser-based AI tools (Claude.ai, ChatGPT)
 
-The hosted endpoint `mcp.varity.so` is retired. Browser-based tools that only accept a remote MCP URL are not supported today; use the stdio package (`npx -y @varity-labs/mcp@latest`) from Claude Code, Cursor, VS Code, or Windsurf, or the [llms.txt context files](/ai-tools/mcp-server-spec/#llm-context-without-mcp) for LLMs without MCP support.
+If your client supports remote MCP connectors with OAuth, add **https://mcp.varity.so/** and follow its sign-in prompt. The endpoint returns `401` until the client authorizes the connection with Varity. See [Transports](/ai-tools/mcp-server-spec/#transports) for OAuth discovery and the hosted tool subset.
+
+From a hosted connection, deploy a public GitHub repository, container image, or certified template. For tasks that need files or tools on your computer, use the local editor setup above.
 
 ## Troubleshooting
 
