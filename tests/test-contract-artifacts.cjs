@@ -102,6 +102,18 @@ if (mcp) {
   if ((mcp.tools || []).some((tool) => !tool.description || !tool.inputSchema)) {
     errors.push('every MCP tool must declare description and inputSchema');
   }
+  if (JSON.stringify(mcp.server?.transports) !== JSON.stringify(['stdio'])) {
+    errors.push('MCP reference must advertise only the published stdio transport');
+  }
+  if ((mcp.tools || []).some((tool) => tool.inputSchema?.additionalProperties !== false)) {
+    errors.push('MCP reference must preserve the published strict tool input schemas');
+  }
+  const balance = (mcp.tools || []).find((tool) => tool.name === 'varity_balance');
+  if (!balance || balance.annotations?.readOnlyHint !== true
+      || balance.inputSchema?.type !== 'object'
+      || Object.keys(balance.inputSchema?.properties || {}).length !== 0) {
+    errors.push('MCP reference must include the published read-only balance tool with no credential arguments');
+  }
 }
 
 const apiReference = read('src/content/docs/ai-tools/api-reference.mdx');

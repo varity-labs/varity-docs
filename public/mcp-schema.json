@@ -9,11 +9,11 @@
   "server": {
     "name": "varity",
     "package": "@varity-labs/mcp",
-    "version": "2.3.21",
+    "version": "2.3.22",
     "release": {
       "registry": "https://registry.npmjs.org/@varity-labs%2Fmcp/latest",
       "distTag": "latest",
-      "observedAt": "2026-09-27"
+      "observedAt": "2026-11-08"
     },
     "docs": "https://docs.varity.so/ai-tools/mcp-server-spec/",
     "install": {
@@ -31,11 +31,10 @@
       }
     },
     "transports": [
-      "stdio",
-      "http"
+      "stdio"
     ]
   },
-  "toolCount": 25,
+  "toolCount": 26,
   "tools": [
     {
       "name": "varity_search_docs",
@@ -70,7 +69,7 @@
     {
       "name": "varity_cost_calculator",
       "title": "Cost Calculator",
-      "description": "Request a current deployment-price estimate from the Varity public pricing interface. Use whenever a developer asks what a Varity deployment costs. Pass `subdomain` for a live deployment's current billing projection, or `app_profile` for a pre-deploy estimate.",
+      "description": "Request a current deployment-price estimate from the Varity public pricing interface. Use whenever a developer asks what a Varity deployment costs. Pass `subdomain` for a live deployment's current billing projection (needs a deploy key), or `app_profile` for a pre-deploy estimate (no sign-in needed). Profiles: static-site (alias static), web-app, web-app-db, ai-agent-cpu, ai-agent-gpu; an unknown profile returns the current list. All amounts are USD.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -79,7 +78,7 @@
             "minLength": 1,
             "maxLength": 64,
             "pattern": "^[a-z0-9][a-z0-9_-]*$",
-            "description": "Optional profile key understood by the live Varity pricing API. Omit to use the API's current default."
+            "description": "Pricing profile: static-site (or static), web-app, web-app-db, ai-agent-cpu, ai-agent-gpu. Omit for the default (web-app)."
           },
           "subdomain": {
             "type": "string",
@@ -97,13 +96,31 @@
       }
     },
     {
+      "name": "varity_balance",
+      "title": "Account Balance",
+      "description": "Read your Varity balance in USD: available, reserved, and owed. Amounts are exact decimal USD strings. Use before deploying or when asked how much balance remains. An unavailable read is never reported as zero.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "varity_doctor",
       "title": "Check Environment",
       "description": "Check local-development and CLI-deployment readiness independently. Node.js and npm qualify local JavaScript tools; varitykit and authentication qualify deployment. Run this before varity_deploy to catch missing prerequisites early.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -117,9 +134,10 @@
       "title": "Set Up Varity Login",
       "description": "Check whether a deploy key is already configured and open the developer portal settings page when login is needed. Credentials are never accepted as MCP tool input; enter the deploy key only in the hidden prompt from `varitykit auth login` in a trusted terminal.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -396,8 +414,8 @@
     },
     {
       "name": "varity_delete_deployment",
-      "title": "Delete a Deployment and Stop Its Billing",
-      "description": "Request deletion of an existing Varity deployment by id or app name and track it until billing stop is proven. Use this when a developer says 'stop my <name>', 'shut down my deployment', 'I'm done with <name>', 'delete <name>', or when they no longer need a running app or agent. The durable operation independently reconciles route removal, reserved hardware release, and billing stop. Use varity_deploy_status or list deployments at https://developer.store.varity.so/dashboard to confirm the deployment first if the developer is unsure.",
+      "title": "Request Deletion of a Deployment",
+      "description": "Request deletion of an existing Varity deployment by id or app name. Returns as soon as the delete is accepted, usually with status deleting; it does not wait. Billing stop is proven only when varity_deploy_status shows status deleted and billing.state stopped, so poll that tool before telling the developer billing has stopped. Use this when a developer says 'stop my <name>', 'shut down my deployment', 'I'm done with <name>', 'delete <name>', or when they no longer need a running app or agent. The durable operation independently reconciles route removal, reserved hardware release, and billing stop. Use varity_deploy_status or list deployments at https://developer.store.varity.so/dashboard to confirm the deployment first if the developer is unsure.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -425,9 +443,10 @@
       "title": "Route Environment Configuration Safely",
       "description": "Compatibility route for environment configuration. It never accepts values and directs private configuration to an approved secret-safe interface.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -572,9 +591,10 @@
       "title": "List Certified Varity Templates",
       "description": "List the certified Varity deploy templates from the gateway-owned catalog. Use this before deploying a template.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true
@@ -642,9 +662,10 @@
       "title": "List Available AI Agent Templates",
       "description": "Backward-compatible alias for varity_list_templates. Returns the gateway-owned certified template catalog, not a hardcoded MCP list.",
       "inputSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {}
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "annotations": {
         "readOnlyHint": true

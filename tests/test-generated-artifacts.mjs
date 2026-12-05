@@ -51,6 +51,15 @@ if (/There is no per-model retrieval route|GET \/v1\/models\/\{id\}` returns `40
   errors.push('model selection guidance must not deny the served model-detail route');
 }
 
+// The homepage's beta-status summary must not deny custom domains while the
+// published owner-scoped platform contract supports attaching one.
+const platform = JSON.parse(readFileSync(new URL('../contracts/openapi.platform.mirror.json', import.meta.url), 'utf8'));
+const homepage = readFileSync(new URL('../src/components/DocsHome.astro', import.meta.url), 'utf8');
+if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
+    && /custom domains[^.!?]*\bnot shipped\b/i.test(homepage)) {
+  errors.push('homepage must not mark supported custom domains as not shipped');
+}
+
 // Readers recovering or updating an app must be able to reach the canonical
 // storage guidance, including its migration/durability limits, from both the
 // human pages and the retrieval corpus. Resolve real Astro headings and links;
