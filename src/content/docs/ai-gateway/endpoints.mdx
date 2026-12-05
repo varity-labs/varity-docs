@@ -57,6 +57,18 @@ the model generated, delivered or not. Set `max_tokens` to bound that cost. A
 provider that sends nothing for 300 seconds fails the
 request `504 upstream_timeout` (every chat request except a `web_search` one,
 whose answer the provider returns only whole).
+`X-Varity-Deadline-Ms` header a request runs until the model finishes. A
+provider that sends nothing for 300 seconds fails the request
+`504 upstream_timeout` (every chat request except a `web_search` one, whose
+answer the provider returns only whole).
+
+Disconnecting does not cancel a chat request the provider has started
+answering (a streamed one: once it has been sent to the provider; a
+`web_search` one is cancelled). Varity reads the answer to its end, charges the
+tokens the provider generated whether or not they were delivered, and the
+request keeps its concurrency slot until then. To bound that, send
+`X-Varity-Deadline-Ms`: the request ends at that instant whether or not you are
+still connected.
 
 ### `POST /v1/chat/completions`
 
@@ -92,8 +104,8 @@ Two optional headers:
 
 | Header | Effect |
 |--------|--------|
-| `Idempotency-Key` | Send the same key when retrying. Reuse returns `409 duplicate_request` instead of charging twice. |
-| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
+| `Idempotency-Key` | Send the same key when retrying. A key whose request is still running, or was admitted and may have reached a model, returns `409 duplicate_request` instead of charging twice. A request recorded as failed before reaching a model, and not charged, can be retried with the same key. If the retry of a `503 internal_error` returns `409 duplicate_request`, that failure could not be recorded and the key stays retired: the first attempt reached no model and is not charged, so send the request again with a new key. |
+| `X-Varity-Deadline-Ms` | Optional absolute Unix-epoch deadline in milliseconds, chosen by the caller. With it, a request still running at that instant ends `504 deadline_exceeded`, whether or not the client is still connected. A malformed or already-past value is refused `400 invalid_request` before any provider effect or charge. |
 
 Streaming is covered on the [overview](/ai-gateway/#streaming).
 
