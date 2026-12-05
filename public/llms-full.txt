@@ -376,7 +376,22 @@ place AI Gateway keys are issued is `POST /v1/keys` on this host.
 | `GET /v1/billing/transactions` | Balance transactions. Accepts `limit` from 1 to 100 (default 50) and `offset` from 0 to 10,000. |
 | `PATCH /v1/billing/settings` | Sets `monthlySpendingLimitCents` (`null`, or 100 to 10,000,000) and `autoReload` `{ enabled, thresholdCents, amountCents }`. |
 | `POST /v1/billing/top-up` | Starts a card checkout. Body: `email` (must belong to your account) and `balanceCents` (within the top-up bounds; see [Top-Ups](/resources/billing/#top-ups)). Returns the checkout `url` plus `balanceCents`, `serviceFeeCents`, and `totalCents`. |
+| `POST /v1/billing/top-up` | Starts a card checkout. Body: `email` (must belong to your account), `balanceCents` (within the refill bounds of the live commercial contract; see [How You Are Charged](#how-you-are-charged)), and optional `successUrl` and `cancelUrl`. Requires the retry identity described below. Returns the checkout `url` plus `balanceCents`, `serviceFeeCents`, and `totalCents`. |
 | `PUT /v1/inference/policy` | Sets the account privacy floor. See [Privacy Routing](/ai-gateway/compatibility/#privacy-routing). |
+
+### Top-up retry identity
+
+Every `POST /v1/billing/top-up` request requires an `Idempotency-Key` header.
+Use an opaque value matching `[A-Za-z0-9._~-]{16,200}`. Keep the same value for
+every retry of the same exact email and `balanceCents`, with the same effective
+validated `successUrl` and `cancelUrl`; use a new value only for a new checkout
+intent.
+
+A missing or malformed key returns `400 invalid_top_up_idempotency_key` before
+any Stripe API call. Reusing a key with different checkout details returns
+`409 top_up_idempotency_conflict`, also without creating another checkout.
+Treat the value as sensitive request metadata: never put it in a URL, render it
+in the UI, or send it to logs or analytics.
 
 The request budgets for these routes are on
 [Rate Limits](/ai-gateway/limits/#account-routes).
