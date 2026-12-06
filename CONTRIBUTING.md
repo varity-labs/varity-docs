@@ -361,9 +361,8 @@ Include in your PR description:
 
 ## Need Help?
 
-- **Questions?** Open a [GitHub Discussion](https://github.com/varity-labs/varity-docs/discussions)
+- **Questions or chat?** Join our [Discord](https://discord.gg/7vWsdwa2Bg)
 - **Bug Report?** Open an [Issue](https://github.com/varity-labs/varity-docs/issues)
-- **Chat?** Join our [Discord](https://discord.gg/7vWsdwa2Bg)
 
 ## License
 
