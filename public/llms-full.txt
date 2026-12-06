@@ -2176,8 +2176,9 @@ moves ahead of the reference's release marker.
 - **A Varity account** to connect through browser sign-in.
 
 For CI or scripts, create a deploy key under **Settings > Deploy keys** in the
-Developer Portal. The Portal asks for a payment method before it creates a
-deploy key. Without a card, you can still put a site online with
+Developer Portal. You can create a deploy key without adding a payment method.
+Varity checks deployment eligibility when you deploy. Without a card, you can
+still put a site online with
 [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
 Install the optional `varitykit` CLI (Python 3.11 or newer, `pipx install varitykit`)
 to use `varity_migrate`.
@@ -2311,7 +2312,8 @@ Important lifecycle semantics:
 1. Run `varity_doctor` to check authentication.
 2. Run `varity_login` if authentication is missing and confirm the connection
    in the browser.
-3. Use `varity_cost_calculator` or a live quote before a billable action.
+3. Before a billable action, get a price with `varity_cost_calculator` or a live
+   quote, and read your balance with `varity_balance`.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
 6. Follow the returned deployment state to a terminal outcome.
@@ -6293,7 +6295,7 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
        ```
 
    Ask your editor to sign in to Varity. It calls `varity_login` and opens a browser tab for you to confirm the connection.
-   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. The Portal asks for a payment method before it creates a deploy key. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
+   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. You can create a deploy key without adding a payment method. Varity checks deployment eligibility when you deploy. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
 
 2. **Open your project and ask your AI tool to deploy**
 
