@@ -34,7 +34,6 @@ const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), '
 // The hosted MCP endpoint is live: mcp.varity.so serves the same tools as the
 // package and requires a token. A page and its llms-full.txt projection must
 // not keep the retired claim (checked live 2026-11-30).
-const hostedMcpPages = ['ai-tools/mcp-server-spec', 'guides/deploy-from-ai-ide'];
 const corpusSection = (text, url) => {
   const marker = `\nURL: ${url}\n`;
   const at = text.indexOf(marker);
@@ -48,13 +47,33 @@ const corpusSection = (text, url) => {
   }
   return text.slice(start, end);
 };
-for (const slug of hostedMcpPages) {
-  const pageUrl = `https://docs.varity.so/${slug}/`;
-  const page = readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
-  for (const [label, text] of [[`${slug}.mdx`, page], [`llms-full.txt ${pageUrl}`, corpusSection(full, pageUrl)]]) {
-    if (!text.includes('mcp.varity.so')) errors.push(`${label} does not name the hosted MCP endpoint mcp.varity.so`);
-    if (/mcp\.varity\.so[^\n]*(retired|no longer hosted)/i.test(text) || /MCP_HOSTED/.test(text)) {
-      errors.push(`${label} says the hosted MCP endpoint is retired`);
+const platform = JSON.parse(readFileSync(new URL('../contracts/openapi.platform.mirror.json', import.meta.url), 'utf8'));
+const homepage = readFileSync(new URL('../src/components/DocsHome.astro', import.meta.url), 'utf8');
+if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
+    && /custom domains[^.!?]*\bnot shipped\b/i.test(homepage)) {
+  errors.push('homepage must not mark supported custom domains as not shipped');
+}
+
+// A page may contain horizontal rules of its own.
+const retrievalSections = full.split(/\n\n---\n\n(?=## [^\n]+\n\nURL: )/);
+for (const [slug, heading, nextStep] of [
+  ['ai-tools/mcp-server-spec', 'Hosted MCP', '`tools/list`'],
+  ['guides/deploy-from-ai-ide', 'Remote MCP connectors', '](/ai-tools/mcp-server-spec/#hosted-mcp)'],
+]) {
+  const source = readFileSync(new URL(`../src/content/docs/${slug}.mdx`, import.meta.url), 'utf8');
+  const retrieval = retrievalSections
+    .find((section) => section.includes(`\nURL: https://docs.varity.so/${slug}/\n`)) ?? '';
+  for (const [label, body] of [['page', source], ['retrieval', retrieval]]) {
+    const hosted = body.split(/^## /m).find((section) => section.startsWith(`${heading}\n`)) ?? '';
+    if (!/https:\/\/mcp\.varity\.so\/(?=[\s)*`]|$)/.test(hosted)) {
+      errors.push(`${slug} ${label} hosted setup is missing the connector URL`);
+    }
+    for (const required of ['https://mcp.varity.so/.well-known/oauth-protected-resource',
+      '`401`', 'https://varity.app', '`deploy`', nextStep]) {
+      if (!hosted.includes(required)) errors.push(`${slug} ${label} hosted setup is missing ${required}`);
+    }
+    if (/No hosted MCP endpoint|mcp\.varity\.so[^.\n]*\bis retired\b/i.test(body)) {
+      errors.push(`${slug} ${label} describes the live hosted MCP endpoint as retired`);
     }
   }
 }
@@ -70,6 +89,31 @@ for (const [label, text] of [[`${installSlug}.mdx`, installPage], [`llms-full.tx
   if (!text.includes('GitHub is not required')) errors.push(`${label} does not state that GitHub is not required`);
   if (!text.includes('varity_create_repo')) errors.push(`${label} drops varity_create_repo`);
 }
+
+for (const [slug, heading] of [['installation', 'Option 1: MCP Server'], ['quickstart', 'Path 3: Build from scratch with AI tools']]) {
+  const route = `getting-started/${slug}`;
+  const source = readFileSync(new URL(`../src/content/docs/${route}.mdx`, import.meta.url), 'utf8');
+  const retrieval = retrievalSections
+    .find((section) => section.includes(`\nURL: https://docs.varity.so/${route}/\n`)) ?? '';
+  for (const [label, body] of [['page', source], ['retrieval', retrieval]]) {
+    const local = (body.split(/^## /m).find((section) => section.startsWith(heading)) ?? '').replace(/\s+/g, ' ');
+    if (!/absolute (?:project )?path.*archive upload.*private copy.*`UPLOAD_UNAVAILABLE`.*Chat and Build/.test(local)) {
+      errors.push(`${slug} ${label} must describe the local private-copy path and its upload fallback`);
+    }
+    if (!local.includes('`source: "upload"`')) errors.push(`${slug} ${label} must select upload mode`);
+    if (!local.includes('Publish project source to GitHub only if you choose to make it public.') ||
+        /push the project to GitHub first|GitHub is required|must (?:push|publish).*? to GitHub/i.test(local)) {
+      errors.push(`${slug} ${label} must keep GitHub publication optional for folder deploys`);
+    }
+  }
+}
+
+const agentTutorial = retrievalSections
+  .find((section) => section.includes('\nURL: https://docs.varity.so/tutorials/deploy-ai-agent/\n')) ?? '';
+if (!/\*\*CLI:\*\*[\s\S]*varitykit app deploy[\s\S]*\*\*MCP \(AI coding tools\):\*\*[\s\S]*varity_deploy_template/.test(agentTutorial)) {
+  errors.push('the deploy-ai-agent retrieval section must label the CLI and MCP examples');
+}
+if (/^[ \t]+$/m.test(full)) errors.push('llms-full.txt contains whitespace-only lines');
 
 // The prose and its retrieval copy must not deny operations the published
 // inference contract serves, and the two copies must stay identical. Every
@@ -125,6 +169,17 @@ if (/There is no per-model retrieval route|GET \/v1\/models\/\{id\}` returns `40
 for (const [label, body] of endpoints) {
   for (const field of ['store: true', 'previous_response_id', 'background: true']) {
     if (!body.includes(`\`${field}\``)) errors.push(`${label} must disclose the stateless Responses refusal for ${field}`);
+  }
+}
+for (const [label, body] of endpoints) {
+  for (const [code, status] of [
+    ['confidential_feature_unsupported', 400],
+    ['confidential_attestation_unbound', 502],
+    ['confidential_attestation_unavailable', 503],
+  ]) {
+    if (!body.includes(`| \`${code}\` | \`${status}\` |`)) {
+      errors.push(`${label} must document ${status} ${code}`);
+    }
   }
 }
 // A delimiting split keeps the `## Responses` heading before the first separator,
@@ -216,8 +271,14 @@ if (mirror.openapi?.info?.title !== 'Varity AI Gateway API') {
 if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
   errors.push('contracts/ai-gateway.mirror.json holds no models');
 }
+const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
+if (!catalogSnapshot.includes('[live model catalog](https://ai.varity.app/v1/models)')) {
+  errors.push('the catalog snapshot must link to the live model catalog for confidential models');
+}
 for (const model of mirror.models ?? []) {
-  if (!full.includes(`\n- \`${model.id}\`: `)) errors.push(`llms-full.txt is missing model ${model.id}`);
+  const published = catalogSnapshot.includes(`\n- \`${model.id}\`: `);
+  if (model.privacy === 'tee' && published) errors.push(`catalog snapshot publishes TEE model ${model.id} without fresh attestation`);
+  if (model.privacy !== 'tee' && !published) errors.push(`catalog snapshot is missing model ${model.id}`);
 }
 // Funding terms come from credit_policy, rendered from its mirror into both the
 // pages (<CreditPolicy field=... />) and llms-full.txt; the AI Gateway's old
