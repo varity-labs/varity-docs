@@ -47,7 +47,7 @@ them.
 
 Set two variables and send a request. This is the whole integration.
 
-  
+  **curl:**
 
     ```bash
     curl https://ai.varity.app/v1/chat/completions \
@@ -61,8 +61,7 @@ Set two variables and send a request. This is the whole integration.
       }'
     ```
 
-  
-  
+  **Python:**
 
     ```python
     # pip install openai
@@ -82,8 +81,7 @@ Set two variables and send a request. This is the whole integration.
     print(response.choices[0].message.content)
     ```
 
-  
-  
+  **Node:**
 
     ```javascript
     // npm install openai
@@ -101,8 +99,6 @@ Set two variables and send a request. This is the whole integration.
 
     console.log(response.choices[0].message.content);
     ```
-
-  
 
 `base_url` / `baseURL` is the only line that differs from an OpenAI setup. Model
 ids come from the Varity catalog, not OpenAI's. See
@@ -213,7 +209,7 @@ model error.
 Set `stream: true` for server-sent events, exactly as with OpenAI. Read
 `capabilities.streaming` per model rather than assuming it is universal.
 
-  
+  **curl:**
 
     ```bash
     curl https://ai.varity.app/v1/chat/completions \
@@ -228,8 +224,7 @@ Set `stream: true` for server-sent events, exactly as with OpenAI. Read
       }'
     ```
 
-  
-  
+  **Python:**
 
     ```python
     stream = client.chat.completions.create(
@@ -244,8 +239,7 @@ Set `stream: true` for server-sent events, exactly as with OpenAI. Read
             print(delta, end="")
     ```
 
-  
-  
+  **Node:**
 
     ```javascript
     const stream = await client.chat.completions.create({
@@ -258,8 +252,6 @@ Set `stream: true` for server-sent events, exactly as with OpenAI. Read
       process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
     }
     ```
-
-  
 
 Streaming *tool calls* are a narrower capability than streaming text, and are
 only supported on some models. Check `capabilities.streaming_tool_calls` before
@@ -341,8 +333,9 @@ Create, list, and revoke keys on the **Inference keys** tab.
 - Each key is identified by an id of the form `vki_…`.
 - A key can be limited to a list of up to 64 model ids. An empty list allows
   every model, including models added later.
-- A key has a privacy floor, `private` or `anonymized`. An `anonymized` key
-  requires the account itself to allow anonymized processing first.
+- A key has a privacy floor, `anonymized`, `private`, or `tee`. An
+  `anonymized` key requires the account itself to allow anonymized processing
+  first. A `tee` key requires confidential model serving.
 - A key can carry its own `requests_per_minute` and `concurrency_limit` (the
   smaller of the key's and the account's bound applies), a spending budget, and
   an expiry.
@@ -596,6 +589,7 @@ that response; the column below is what the gateway publishes today.
 | `authentication_required` | `401` | no | No bearer credential, or one that is invalid, revoked, or expired. |
 | `invalid_request` | `400` | no | The body failed validation. Also `404` on an unimplemented route, and `413` when the body exceeds the route ceiling. |
 | `input_modality_unsupported` | `400` | no | Every route for this model rejected the supplied image or document part. Distinct from `invalid_request` so you can tell "this model cannot see" from "this body is malformed". |
+| `confidential_feature_unsupported` | `400` | no | A TEE request asked for web search, X search, link reading, or the provider's default system prompt. Remove the feature. |
 | `too_many_tools` | `400` | no | The request carries more tools than the model's `capabilities.max_tools` on `/v1/models`. Send fewer tools. |
 | `too_many_documents` | `400` | no | A message carries more `document` parts than the model's `capabilities.max_documents_per_message`; `param` names the message (`$.messages[i].content`). Send the rest in a later message. |
 | `model_not_found` | `404` | no | The id is not in the live catalog. |
@@ -619,6 +613,8 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 |------|------|-----------|-------|
 | `model_unavailable` | `503` | yes | No callable route for this model right now. Choose another model or retry. |
 | `privacy_route_unavailable` | `403` | no | The model has no callable route at the required privacy level. |
+| `confidential_attestation_unbound` | `502` | no | The provider did not confirm that the confidential route served the answer. Varity withholds the answer. |
+| `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
 | `upstream_balance_exhausted` | varies | no | Provider funding is exhausted. Varity's problem, not yours; pick another model. |
@@ -670,23 +666,47 @@ restrictive: `anonymized`, `private` and `tee`. Each model has one `privacy`
 value and a `privacy_routes` list; a few models list more than one route. This
 field has no OpenAI equivalent; it is
 Varity-specific catalog metadata describing how each model is routed. Read it per
-model.
+model. Varity's gateway and the provider's API process readable prompt data for
+all three classes.
+
+| Class | What it provides |
+|---|---|
+| `anonymized` | Varity withholds your account identity and raw key from the provider. The provider processes the prompt and may retain it under its own terms. |
+| `private` | The route meets the private retention and training requirements. This class describes data handling. |
+| `tee` | Requires model serving inside a hardware-attested trusted execution environment (TEE). See [TEE Models](#tee-models). |
 
 Your account has a privacy floor. A new account starts at `anonymized`, with
 nothing to acknowledge, which lets requests use models of every class. Set it
 to `private` with `PUT /v1/inference/policy` (or on the portal's
 **Gateway settings** tab) and only `private` and `tee` models are callable; set
 it to `tee` and only `tee` models are. A `PUT` that
-sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. A single chat request can
-tighten the floor, never loosen it, with
-`"varity_extensions": { "privacy_floor": "private" }`; asking for a weaker floor
-than the account's returns `403 privacy_policy_violation`.
+sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. For
+inference-key requests, the stricter of the account and key floors applies.
+A chat request can tighten that floor with
+`"varity_extensions": { "privacy_floor": "tee" }`. Asking for a floor weaker
+than the effective account or key requirement returns `403 privacy_policy_violation`.
 
 If a route refuses a request or sends nothing, Varity retries the request on
 another route for the same model that meets your privacy floor, when one
 exists. You are charged once, for the route that answered; `fallback_count` on
 the request record counts how many times the request moved to another route.
 `GET /v1/inference/requests` shows whether a failed request was charged.
+
+### TEE Models
+
+Use the [live model catalog](https://ai.varity.app/v1/models) to find eligible
+confidential model IDs and inspect their `confidential` fields. Eligibility can
+change as attestation expires. The [API contract](https://ai.varity.app/v1/openapi.json)
+requires a verified hardware quote and current GPU attestation for TEE routing.
+It requires the provider to confirm TEE execution on each answer and describes
+the sampled response-signature check against the attested signer. That check
+does not independently verify the prompt or answer bytes.
+
+The attestation covers model serving. Varity's gateway and the provider's API
+still see the prompt in plaintext before it reaches the enclave, so the request
+has no end-to-end encryption. If attestation is unavailable or the provider
+omits TEE confirmation, the confidential request fails. It never falls back to
+a weaker route.
 
 ## Next Steps
 
@@ -1339,34 +1359,38 @@ Each entry in `data` carries these Varity fields:
 | `max_completion_tokens` | integer | Ceiling on generated tokens |
 | `privacy` | string | Routing privacy class: `"anonymized"`, `"private"` or `"tee"` |
 | `privacy_routes` | array | Route set matching `privacy` |
-| `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
+| `confidential` | object | Present on confidential models. See the fields below. |
+| `availability.status` | string | The public catalog lists models marked `"available"` or `"last_known_available"`. The `availability.observed_at` timestamp records the observation. |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
 
+### Confidential Models
+
+Read `confidential` from the [live catalog](https://ai.varity.app/v1/models).
+The [API contract](https://ai.varity.app/v1/openapi.json) defines these fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `modes` | array of strings | Supported confidential modes. The contract defines `["tee"]`. |
+| `attestation_scope` | string | `"gpu"` means the attestation covers GPU hardware. |
+| `attested_at` | date-time string | The oldest successful attestation check across the routes included in this entry. |
+| `verification` | object | `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. |
+| `verification.request_binding` | string | The enum value `"provider_header"` means the provider must confirm TEE execution on each response. |
+
+If no route has current attestation, a confidential model can disappear from
+the catalog. Recheck the live catalog for eligibility. See
+[TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of these checks.
+
 ### Availability Is Withheld, Not Assumed
 
-A model stays listed in `/v1/models` when its routes are unhealthy — it is not
-removed — but it stops claiming to be callable. The gateway publishes a route
-as available only once that route has **succeeded** since its last failure. A
-route whose provider refused Varity's credential, or that failed for any other
-reason, is excluded from the published projection until a real success clears
-it; a routing layer's periodic retry of a failing route is a trial request, not
-evidence of health, and is deliberately not borrowed by the catalog.
+`/v1/models` omits a model when it has no eligible, callable route at the
+catalog's privacy floor or lacks configured customer pricing. This applies to
+standard models too. For example, if the only route is refused, the model
+disappears until a successful request through that route establishes recovery.
+A retry window opening does not by itself restore the entry.
 
-When a model has no publishable route left, its entry changes rather than
-disappearing:
-
-| `availability.status` | `reason` | Meaning |
-|-----------------------|----------|---------|
-| `available` | — | A route succeeded recently. Callable. |
-| `last_known_available` | — | The entry is being served from the last good observation; `observed_at` is when that was. |
-| `temporarily_unavailable` | `route_temporarily_unavailable` | Routes exist but none is currently publishable. Expect `503 model_unavailable` if you call it. |
-| `verification_stale` | `route_verification_stale` | The route's capability certification is too old to stand behind. |
-| `unverified` | `route_unverified` | The route was never certified for this capability. |
-
-The affected `capabilities` flags go `false` alongside the status, so a model
-that cannot currently serve chat reports `chat_completions: false` rather than
-advertising a capability the next request would be refused for.
+A listed entry marked `last_known_available` uses the last good observation.
+Use `availability.observed_at` to see when that observation was recorded.
 
 This health state is held per gateway replica, in process, and is not shared
 between them. A replica that has observed a route failing will withhold it
@@ -1683,7 +1707,7 @@ OpenAPI parameter is authoritative.
 
 Do not fire concurrent create requests with the same idempotency key; atomic concurrent idempotency is a backend hardening follow-up for v1.
 
-  
+  **Repository:**
 
     ```bash
     curl -X POST https://varity.app/api/deployments \
@@ -1698,8 +1722,7 @@ Do not fire concurrent create requests with the same idempotency key; atomic con
       }'
     ```
 
-  
-  
+  **Image:**
 
     ```bash
     curl -X POST https://varity.app/api/deployments \
@@ -1715,8 +1738,7 @@ Do not fire concurrent create requests with the same idempotency key; atomic con
       }'
     ```
 
-  
-  
+  **Template:**
 
     ```bash
     curl -X POST https://varity.app/api/templates/agent-zero/deploy \
@@ -1725,8 +1747,6 @@ Do not fire concurrent create requests with the same idempotency key; atomic con
       -H "Idempotency-Key: deploy-agent-zero-001" \
       -d '{ "name": "my-agent" }'
     ```
-
-  
 
 The `202` response includes `id`, `app_name`, `status: "deploying"`, `runtime`, `run_id`, and `status_url`. `public_url` is **not** guaranteed on acceptance. On the durable path the URL is only projected once the canonical route is proven, so read it from the deployment once the run succeeds rather than from the create response.
 
@@ -2137,7 +2157,7 @@ model that supports tools. The full tool list is on the
 ## Varity MCP Server Reference
 
 URL: https://docs.varity.so/ai-tools/mcp-server-spec/
-Description: Install the published Varity MCP package, configure a supported editor, and use its machine-readable tool catalog without relying on unreleased source.
+Description: Set up Varity MCP in a local editor or connect to the hosted endpoint with OAuth. Find the published tool catalog and sign-in instructions.
 
 The Varity MCP server (`@varity-labs/mcp`) runs locally over stdio and gives an
 MCP-compatible editor access to Varity's published tools. The install command
@@ -2153,19 +2173,20 @@ moves ahead of the reference's release marker.
 ## Prerequisites
 
 - **Node.js 22.11 or newer**, as required by the package currently published to npm
-- **A deploy key** from the Developer Portal under **Settings > Deploy keys**.
-  The Portal asks for a payment method before it creates a deploy key. Without
-  a card, you can still put a site online with
-  [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
+- **A Varity account** to connect through browser sign-in.
 
-Deploys, status, logs, templates, and machines go through the Varity public API
-and need only the deploy key. The `varitykit` CLI (Python 3.11 or newer,
-`pipx install varitykit`) is optional: `varity_migrate` uses it, and
-`varitykit login` is one way to store the deploy key.
+For CI or scripts, create a deploy key under **Settings > Deploy keys** in the
+Developer Portal. You can create a deploy key without adding a payment method.
+Varity checks deployment eligibility when you deploy. Without a card, you can
+still put a site online with
+[Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
+Install the optional `varitykit` CLI (Python 3.11 or newer, `pipx install varitykit`)
+to use `varity_migrate`.
 
 ## Setup
 
-  
+  **Cursor:**
+
     With Cursor installed, open [Add Varity to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=varity&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2YXJpdHktbGFicy9tY3BAbGF0ZXN0Il19). Or add this to `.cursor/mcp.json` in your project:
 
     ```json
@@ -2180,15 +2201,17 @@ and need only the deploy key. The `varitykit` CLI (Python 3.11 or newer,
     ```
 
     Restart Cursor after saving the file.
-  
-  
+
+  **Claude Code:**
+
     Run once:
 
     ```bash
     claude mcp add varity -- npx -y @varity-labs/mcp@latest
     ```
-  
-  
+
+  **VS Code:**
+
     With VS Code installed, open [Add Varity to VS Code](vscode:mcp/install?%7B%22name%22%3A%22varity%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40varity-labs%2Fmcp%40latest%22%5D%7D)
     ([VS Code Insiders](vscode-insiders:mcp/install?%7B%22name%22%3A%22varity%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40varity-labs%2Fmcp%40latest%22%5D%7D)). VS Code shows the
     server entry for you to review before it installs. Or add this to `.vscode/mcp.json`:
@@ -2203,14 +2226,23 @@ and need only the deploy key. The `varitykit` CLI (Python 3.11 or newer,
       }
     }
     ```
-  
-  
+
+  **Windsurf:**
+
     Add the same server entry to `~/.codeium/windsurf/mcp_config.json`.
-  
 
 ## Authentication
 
-Create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
+Ask your editor to sign in to Varity. The `varity_login` tool opens a browser tab
+where you can confirm the connection. If the browser fails to open, use the
+returned link. On a machine without a browser, use the link and short code
+to confirm on another device. Whenever the tool returns `pending`, including
+when confirmation takes longer than its wait, have your editor call
+`varity_login` again after you confirm to finish the same sign-in.
+The server saves the sign-in in `~/.varitykit/config.json`. A successful
+`varity_logout` revokes the saved sign-in and removes it from your computer.
+
+For CI or scripts, create a deploy key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-api-keys).
 In Claude Code, add the server with the key in one command, replacing `<key>`
 with your key. If you already added the server without a key, run `claude mcp remove varity` first.
 
@@ -2220,10 +2252,6 @@ claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@late
 
 In other clients, set `VARITY_DEPLOY_KEY` in the server's `env` or in the shell
 that starts the client, then restart the client.
-
-Where browser sign-in is available, `varity_login` connects you in a browser
-tab instead, with no key to copy. It is not switched on yet: today
-`varity_login` answers `SIGN_IN_UNAVAILABLE` and points you to the deploy key.
 
 The server reads your deploy key in this order:
 
@@ -2282,9 +2310,10 @@ Important lifecycle semantics:
 ## Typical Workflow
 
 1. Run `varity_doctor` to check authentication.
-2. Run `varity_login` if authentication is missing. Until browser sign-in is
-   switched on, it points you to the deploy key.
-3. Use `varity_cost_calculator` or a live quote before a billable action.
+2. Run `varity_login` if authentication is missing and confirm the connection
+   in the browser.
+3. Before a billable action, get a price with `varity_cost_calculator` or a live
+   quote, and read your balance with `varity_balance`.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
 6. Follow the returned deployment state to a terminal outcome.
@@ -2301,9 +2330,24 @@ tied to its recorded release marker.
 The package runs over **stdio** only, for local editor integrations. It exits
 on any other transport argument.
 
-`mcp.varity.so` is retired. Varity does not currently operate a hosted MCP
-transport. Browser-only clients that require a remote MCP URL cannot use the
-local stdio package directly.
+## Hosted MCP
+
+For clients that support remote MCP with OAuth, use **https://mcp.varity.so/**.
+The endpoint returns `401` for an unauthenticated request. Its
+[protected-resource metadata](https://mcp.varity.so/.well-known/oauth-protected-resource)
+identifies `https://varity.app` as the authorization server and `deploy` as the
+scope.
+
+The hosted connection has 12 tools. They cover deployments from public GitHub
+repositories and container images, deployment status and logs, redeploy and
+delete, template listing, details and deployment, balance, cost estimates,
+docs search, and the hosted-only `varity_show_deployment` deployment card.
+Use `varity_template_info` to check that a template is public and certified
+and declares no required environment variables before deploying it.
+
+Use the local stdio package for project builds, dev servers, browser
+automation, repository creation, and environment-file changes. Call
+`tools/list` on the hosted connection to discover its executable definitions.
 
 ## LLM Context Without MCP
 
@@ -2319,9 +2363,9 @@ quotes, or operation receipts.
 
 - If npm cannot resolve the package, confirm `node --version` meets the
   published package requirement and retry `npx -y @varity-labs/mcp@latest`.
-- If `varity_doctor` reports missing authentication, set `VARITY_DEPLOY_KEY`
-  in the MCP process environment or run `varitykit login`, then restart the
-  editor.
+- If `varity_doctor` reports missing authentication, run `varity_login` and
+  confirm in the browser. For CI, set `VARITY_DEPLOY_KEY` in the MCP process
+  environment before restarting the client.
 - If `varity_migrate` cannot find varitykit, install it with
   `pipx install varitykit`.
 - If an editor does not show the server, validate its JSON configuration,
@@ -2384,7 +2428,8 @@ to `~/.config/opencode/opencode.json` for every project. The
 itself never sits in the file. The `environment` entry is only for a deploy key
 in CI or scripts; without it, the server connects through the browser sign-in.
 
-  
+  **OpenCode 1.x:**
+
     ```json
     {
       "$schema": "https://opencode.ai/config.json",
@@ -2400,8 +2445,9 @@ in CI or scripts; without it, the server connects through the browser sign-in.
       }
     }
     ```
-  
-  
+
+  **OpenCode 2:**
+
     OpenCode 2 places servers under `mcp.servers` and has no `enabled` field:
 
     ```json
@@ -2420,7 +2466,6 @@ in CI or scripts; without it, the server connects through the browser sign-in.
       }
     }
     ```
-  
 
 Never put a real key in a checked-in configuration file. Use
 `{env:VARITY_DEPLOY_KEY}` as shown.
@@ -2445,19 +2490,15 @@ Varity is built to be driven from your AI coding tool. Add the MCP server once, 
 
 ## Available Tools
 
-  
     Model Context Protocol server for Cursor, Claude Code, VS Code, and Windsurf. Deploy, search docs, and manage apps from your AI editor.
 
     [View Spec →](/ai-tools/mcp-server-spec)
-  
-  
+
     Machine-readable documentation for AI assistants. Available in two formats: `/llms.txt` (summary) and `/llms-full.txt` (detailed).
-  
-  
+
     Deploy and operate apps programmatically. Machine-readable [`/openapi.yaml`](/openapi.yaml) (HTTP API) and [`/mcp-schema.json`](/mcp-schema.json) (MCP tools).
 
     [View API Reference →](/ai-tools/api-reference)
-  
 
 ## Quick Start: MCP Server
 
@@ -2537,10 +2578,11 @@ bundles two things for your AI editor:
 - the `deploy-with-varity` skill, which tells the agent to check the cost first,
   then deploy and report the live URL.
 
-Deploys need only a deploy key. Create one on the
-[Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=plugin-api-keys), then set it as `VARITY_DEPLOY_KEY` in your shell or
-MCP configuration, or sign in with the Varity CLI. Never paste a key into the
-chat.
+Ask your editor to sign in to Varity. The `varity_login` tool opens a browser
+tab for you to confirm the connection. For CI or scripts, create a key on the
+[Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=plugin-api-keys),
+set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the
+client. Keep the key out of chat.
 
 ## Claude Code
 
@@ -2548,6 +2590,13 @@ chat.
 claude plugin marketplace add varity-labs/varity-plugin
 claude plugin install varity@varity-plugin
 ```
+
+| Command | Use it to |
+|---|---|
+| `/varity:deploy` | Deploy an app |
+| `/varity:status` | Check a deployment |
+| `/varity:env <project folder> <SETTING_NAME ...>` | Set named values from the project's `.env` file after you confirm the restart and a possible additional balance hold |
+| `/varity:logs <app>` | Read an app's runtime logs |
 
 ## Gemini CLI
 
@@ -2594,8 +2643,8 @@ repository URL, add the MCP server directly (below).
 npx skills add varity-labs/varity-plugin --skill deploy-with-varity
 ```
 
-The skill needs the Varity MCP server: install the plugin, or add the server
-to your MCP configuration as shown below, and set `VARITY_DEPLOY_KEY`.
+The skill needs the Varity MCP server. Install the plugin, or add the server
+to your MCP configuration as shown below, then sign in.
 
 ## Any MCP client
 
@@ -2604,8 +2653,7 @@ to your MCP configuration as shown below, and set `VARITY_DEPLOY_KEY`.
   "mcpServers": {
     "varity": {
       "command": "npx",
-      "args": ["-y", "@varity-labs/mcp@latest"],
-      "env": { "VARITY_DEPLOY_KEY": "<your deploy key>" }
+      "args": ["-y", "@varity-labs/mcp@latest"]
     }
   }
 }
@@ -3189,6 +3237,10 @@ Deploy your application to Varity's secure infrastructure.
 varitykit app deploy [OPTIONS]
 ```
 
+Before deploying, the CLI shows the live price estimate when available. In an
+interactive terminal it asks you to confirm, or stops if it cannot get a quote.
+Use `--yes` to skip the prompt. Non-interactive runs proceed without prompting.
+
 ## Hosting Options
 
 ### Static Sites
@@ -3209,8 +3261,6 @@ varitykit app deploy
 - Global CDN distribution
 - Permanent deployment URLs
 - Automatic SSL
-- The CLI does not show a price or ask for confirmation before it deploys.
-  Check the current price first in [Pricing and Costs](/resources/pricing/)
 
 ### Dynamic Apps
 
@@ -3254,6 +3304,7 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
 | `--dry-run` | `false` | Preview the deployment without shipping (not compatible with `--image` or `--template`) |
+| `--yes` | `false` | Skip the price confirmation prompt |
 
 ## Basic Deployment
 
@@ -3516,24 +3567,19 @@ This runs all infrastructure checks in addition to the standard environment chec
 ## VarityKit CLI Overview Guide
 
 URL: https://docs.varity.so/cli/overview/
-Description: VarityKit CLI overview: deploy apps, run diagnostics, and manage domains. A familiar Python-based deploy CLI.
+Description: VarityKit CLI overview: deploy apps, manage CPU and GPU virtual machines, and run diagnostics.
 
 VarityKit is a Python-based CLI that helps you deploy and manage applications. It is a familiar deploy CLI: install it, log in, and ship.
 
 ## What You Can Do
 
-  
     Deploy supported Node, Python, Go, static, and Docker workloads with one command.
-  
-  
+
     Move an existing Vercel app to Varity in one step: analyze, transform, and deploy.
-  
-  
+
     List deployments, view status and runtime logs, and redeploy or restart an app on the same URL.
-  
-  
+
     Run diagnostics to ensure your development environment is ready.
-  
 
 ## Commands at a Glance
 
@@ -3568,6 +3614,17 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 | `varitykit app redeploy NAME` | Reapply the saved configuration on the same URL |
 | `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
 | `varitykit app logs NAME` | Show the runtime logs of a dynamic app (static sites have no runtime logs) |
+
+### Machines (CPU and GPU virtual machines)
+
+| Command | Description |
+|---------|-------------|
+| `varitykit machines profiles` | List CPU machine profiles and OS images. Add `--gpu` for GPU profiles. |
+| `varitykit machines list` | List your machines |
+| `varitykit machines create` | Quote, create, and wait for SSH access. Add `--gpu` to create a GPU machine. |
+| `varitykit machines delete` | Delete a machine and wait until billing stops |
+
+See [Machines](/machines/) for setup and pricing.
 
 ### Migration (Vercel → Varity)
 
@@ -3775,35 +3832,25 @@ If your project includes a `prisma/schema.prisma` file, Varity reads the `dataso
 
 ## What Each Service Provides
 
-  
     A relational database for structured data. Includes vector extension support, which means you can store and query embeddings for AI features without any additional setup.
 
     Your app receives `DATABASE_URL` automatically.
-  
 
-  
     An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries.
 
     Your app receives `REDIS_URL` automatically.
-  
 
-  
     A document database for flexible, schema-optional data. Good for apps where data shape varies across records.
 
     Your app receives `MONGODB_URI` automatically.
-  
 
-  
     A relational database for apps and frameworks that expect MySQL. Auto-provisioned alongside your app when a MySQL client is in your dependencies.
 
     Your app receives `MYSQL_URL` automatically.
-  
 
-  
     Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. No separate bucket to provision. Auto-wired when your dependencies include an S3 client (`@aws-sdk/client-s3`, `boto3`, or `minio`).
 
     Your app receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` automatically.
-  
 
 Auto-provisioned databases are in beta. They are great for getting an app running end-to-end without standing up a separate database service; bring your own managed database (via [environment variables](/deploy/env-variables)) for workloads that need durability guarantees.
 
@@ -3997,11 +4044,15 @@ The response tells you whether the deployment supports a custom domain, and retu
 
 The records depend on whether you are attaching a subdomain or a root domain. Use the values returned by the API rather than copying the examples below.
 
+**Subdomain:**
+
 A subdomain routes with a single CNAME record pointing at the value in `expectedCname`:
 
 | Type  | Name (Host) | Value               |
 |-------|-------------|---------------------|
 | CNAME | `app`       | `expectedCname`     |
+
+**Root domain:**
 
 A root domain cannot hold a CNAME, so it takes an A record pointing at `expectedA`, plus the TXT record in `challenge` that proves the zone is yours. Both are required:
 
@@ -4094,18 +4145,13 @@ When your code needs a database, Varity provisions one in the same deployment an
 
 Varity detects these from your dependencies and provisions them alongside your app:
 
-  
     Relational database, with `pgvector` for embeddings. Injected as `DATABASE_URL`.
-  
-  
+
     In-memory cache / store. Injected as `REDIS_URL`.
-  
-  
+
     Document database. Injected as `MONGODB_URI`.
-  
-  
+
     Relational database. Injected as `MYSQL_URL`.
-  
 
 Varity also provisions an **S3-compatible object store** (`MINIO_URL`,
 `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) when the current detection contract
@@ -4163,7 +4209,7 @@ Public and private Docker/OCI images are supported when the image starts a runna
 
 ## Three Ways to Deploy an Image
 
-  
+  **CLI:**
 
   Pass an image reference instead of a project directory:
 
@@ -4187,8 +4233,7 @@ Public and private Docker/OCI images are supported when the image starts a runna
     --image-password my-password
   ```
 
-  
-  
+  **Developer Portal:**
 
   1. Open [developer.store.varity.so/dashboard/deploy](https://developer.store.varity.so/dashboard/deploy?utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=docker-image-dashboard)
   2. Select the **Docker image** tab
@@ -4196,14 +4241,11 @@ Public and private Docker/OCI images are supported when the image starts a runna
   4. For a private image, add the registry host, username, and password or secret value
   5. Click deploy
 
-  
-  
+  **MCP (AI coding tools):**
 
   If you have the [Varity MCP server](/ai-tools/mcp-server-spec) installed in Claude Code, Cursor, or another AI coding tool, the `varity_deploy` tool accepts an `image` parameter (plus an optional `port`). The MCP deploys public images only; deploy a private image from the CLI or the Developer Portal. Ask:
 
   > "Deploy the Docker image ghcr.io/acme/my-api:1.4.2 on Varity"
-
-  
 
 ## Public vs. Private Registries
 
@@ -4296,19 +4338,14 @@ A brand-new dynamic app can briefly show a connection error for a minute or two 
 
 Everything after deploy lives in the dashboard:
 
-  
     See whether your app is live, and follow each deployment's progress.
-  
-  
+
     View your app's output to diagnose issues.
-  
-  
+
     See the monthly maximum for each app, prorated by running time. It doesn't move with traffic.
-  
-  
+
     Request app teardown from the dashboard, then verify terminal cleanup and
     billing state. Acceptance is not closure proof.
-  
 
 ## What Varity Handles for You
 
@@ -4398,7 +4435,6 @@ All of this happens automatically.
 
 Choose the right hosting for your application type:
 
-  
     **Best for**: React, Vue, Next.js static exports, documentation, landing pages
 
     **Features**:
@@ -4410,8 +4446,7 @@ Choose the right hosting for your application type:
     ```bash
     varitykit app deploy
     ```
-  
-  
+
     **Best for**: Full-stack apps, APIs, real-time applications, databases
 
     **Features**:
@@ -4423,7 +4458,6 @@ Choose the right hosting for your application type:
     ```bash
     varitykit app deploy --hosting dynamic
     ```
-  
 
 ## Before You Deploy
 
@@ -5006,18 +5040,13 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 Varity detects supported source projects from files already in your repo:
 
-  
     Next.js, React, Vue, Astro, Qwik, Vite, Express, Fastify, NestJS, Koa, and Hono are detected from `package.json` and framework config.
-  
-  
+
     FastAPI, Django, and Flask are detected from `requirements.txt`, `pyproject.toml`, and app entry files.
-  
-  
+
     Go modules deploy when the project builds to a runnable HTTP service.
-  
-  
+
     Plain static output deploys as static hosting at a `varity.app` path.
-  
 
 Source deployments do not require a local Docker install. Unsupported source languages return a clear unsupported stack error. You can still deploy those workloads by providing a runnable Docker or OCI image.
 
@@ -5226,155 +5255,123 @@ The following frameworks work today. Varity detects them from your project files
 
 ### JavaScript and TypeScript
 
-  
     Full-stack React framework. Static exports and server-rendered apps both work.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Client-side React apps built with Vite or Create React App.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Vue 3 single-page applications.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Astro apps, including static documentation or content sites.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Qwik and QwikCity projects.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Vite projects are auto-detected and deployed as static apps.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Node.js HTTP server with Express.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     High-performance Node.js API server.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Opinionated Node.js framework for scalable server-side apps.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Lightweight Node.js middleware framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Ultra-fast edge-friendly web framework for Node.js.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 ### Python
 
-  
     Modern async Python API framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Full-featured Python web framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
-  
     Lightweight Python web framework.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 ### Go
 
-  
     Go projects with a `go.mod` file are supported.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 ### Static
 
-  
     Static sites with an `index.html` file are supported.
 
     ```bash
     pipx install varitykit
     varitykit app deploy
     ```
-  
 
 You do not need to tell Varity which framework you are using. It reads your `package.json`, `requirements.txt`, or project structure and figures it out.
 
@@ -5587,21 +5584,15 @@ Varity serves three deployment categories:
 
 ### Applications
 
-  
     Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono.
-  
-  
+
     FastAPI, Django, Flask.
-  
-  
+
     Plain HTML and supported static build outputs.
-  
-  
+
     Go modules with a runnable HTTP service.
-  
-  
+
     Deploy public or private Docker/OCI images that run an HTTP service.
-  
 
 See [Supported Frameworks](/deploy/supported-frameworks/) for the full detection matrix.
 
@@ -5709,6 +5700,16 @@ When reporting bugs, include:
 
 Email **security@varity.so** instead. We aim to acknowledge security reports within 48 hours.
 
+## Reporting Abuse
+
+To report phishing, malware, spam, unauthorized mining, or attacks involving a
+Varity app, machine, or AI Gateway key, email [support@varity.so](mailto:support@varity.so)
+with the subject `Abuse report`. Include the URL or IP address, what you observed,
+and when. Leave out credentials and personal data.
+
+Varity may suspend or terminate accounts that violate the
+[Acceptable Use Policy](https://varity.so/terms#acceptable-use).
+
 ## Feedback
 
 We welcome bug reports, documentation improvements, and feature requests. The fastest way to reach us is Discord, or open an issue on [GitHub](https://github.com/varity-labs).
@@ -5776,18 +5777,13 @@ For the exact framework matrix, use [Supported Frameworks](/deploy/supported-fra
 
 ## What Varity Reads
 
-  
     Package manifests, Python requirements, Go modules, framework config, build output, and Docker image settings.
-  
-  
+
     App name, hosting mode, port, environment variables, image reference, and registry credentials when supplied.
-  
-  
+
     Database, cache, object storage, and model runtime dependencies that map to supported services.
-  
-  
+
     CLI flags, dashboard fields, or MCP tool arguments passed by your AI coding tool.
-  
 
 ## What Varity Returns
 
@@ -5846,14 +5842,16 @@ Install the Varity tools that fit how you work. The MCP server is the primary pa
 
 The MCP server connects Varity to your AI coding tool. It gives you a full set of tools for deploying, monitoring, and managing apps using plain English. You do not need to add any code to your project.
 
-  
+  **Claude Code:**
+
     ```bash
     claude mcp add varity -- npx -y @varity-labs/mcp@latest
     ```
 
     Restart Claude Code after running this command. You will see Varity tools available in your session.
-  
-  
+
+  **Cursor:**
+
     Add the following to `.cursor/mcp.json` in your project:
 
     ```json
@@ -5868,8 +5866,9 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
     ```
 
     Restart Cursor after saving the file.
-  
-  
+
+  **Other AI tools:**
+
     For any MCP-compatible AI tool, use:
 
     ```json
@@ -5880,9 +5879,17 @@ The MCP server connects Varity to your AI coding tool. It gives you a full set o
     ```
 
     Refer to your AI tool's documentation for how to add MCP servers.
-  
 
-Once the MCP server is installed, you do not need to add any code to your app to deploy it. Varity builds from your project's GitHub repository, so push the project to GitHub first (the MCP can do this with `varity_create_repo`).
+For a folder deploy, give the local MCP server the absolute path to your project
+and use `varity_deploy` with `source: "upload"`. It tries archive upload first.
+If archive upload is unavailable, it can try saving a private copy when that
+option is enabled for your deploy credential.
+
+If the tool returns `UPLOAD_UNAVAILABLE`, use
+[Chat and Build from the Quick Start](/getting-started/quickstart/#path-3-build-from-scratch-with-ai-tools)
+to describe and publish a site. You can also deploy a certified template or a
+prebuilt container image. Publish project source to GitHub only if you choose
+to make it public.
 
 The MCP server needs Node.js 22.11 or later.
 
@@ -6004,7 +6011,6 @@ shipped developer interfaces and current limits.
 
 ## Start Here
 
-  
     Add the MCP server to Claude Code, Cursor, Windsurf, or VS Code.
 
     ```bash
@@ -6012,8 +6018,7 @@ shipped developer interfaces and current limits.
     ```
 
     [Set up MCP](/ai-tools/mcp-server-spec/)
-  
-  
+
     Install `varitykit` and deploy from a supported project folder.
 
     ```bash
@@ -6022,7 +6027,6 @@ shipped developer interfaces and current limits.
     ```
 
     [Quickstart](/getting-started/quickstart/)
-  
 
 ## What Varity Supports Today
 
@@ -6145,29 +6149,23 @@ Deploy an existing Python web app to Varity in one command. Varity detects your 
 
 3. **Confirm it runs locally** (optional)
 
-   
-     
+     **FastAPI:**
 
      ```bash
      uvicorn main:app --reload
      ```
 
-     
-     
+     **Django:**
 
      ```bash
      python manage.py runserver
      ```
 
-     
-     
+     **Flask:**
 
      ```bash
      flask run
      ```
-
-     
-   
 
 4. **Deploy to Varity**
 
@@ -6215,15 +6213,11 @@ Description: Get started with Varity in minutes. Migrate an existing app, deploy
 
 Three ways to get started. Pick the one that fits where you are today.
 
-  
     You already have an app on Vercel. The migration tool moves it and deploys it.
-  
-  
+
     Already have code? Deploy directly from your project folder.
-  
-  
+
     Using Claude Code or Cursor? Add the Varity MCP server and ask your AI tool to deploy.
-  
 
 ---
 
@@ -6279,13 +6273,14 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
 
 1. **Add the Varity MCP server**
 
-   
-     
+     **Claude Code:**
+
        ```bash
        claude mcp add varity -- npx -y @varity-labs/mcp@latest
        ```
-     
-     
+
+     **Cursor:**
+
        With Cursor installed, open [Add Varity to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=varity&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2YXJpdHktbGFicy9tY3BAbGF0ZXN0Il19), or add this to your Cursor MCP config (`~/.cursor/mcp.json`):
 
        ```json
@@ -6298,18 +6293,9 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
          }
        }
        ```
-     
-   
 
-   
-   The first deploy needs a deploy key. Create one on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), then give it to the MCP server. The Portal asks for a payment method before it creates a deploy key. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). In Claude Code, add the server with the key in one command, replacing `<key>` with your key. If you already added the server without a key, run `claude mcp remove varity` first.
-
-   ```bash
-   claude mcp add varity -e VARITY_DEPLOY_KEY=<key> -- npx -y @varity-labs/mcp@latest
-   ```
-
-   In other editors, set `VARITY_DEPLOY_KEY` in the MCP server's environment. Never paste a key into the chat: the MCP server does not accept credentials as tool input. Where browser sign-in is available, you confirm in a browser tab instead, with no key to copy; it is not switched on yet. See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
-   
+   Ask your editor to sign in to Varity. It calls `varity_login` and opens a browser tab for you to confirm the connection.
+   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. You can create a deploy key without adding a payment method. Varity checks deployment eligibility when you deploy. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
 
 2. **Open your project and ask your AI tool to deploy**
 
@@ -6319,7 +6305,14 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
    Deploy my app to Varity
    ```
 
-   Varity builds from your GitHub repository in the cloud, so the project needs a GitHub remote first. If it has none, your AI tool can create one with `varity_create_repo`, which pushes your code to a new repository. A prebuilt container image deploys without a repository. Varity then detects your framework, builds the app, and deploys it.
+   For a folder deploy, give your editor the absolute project path and ask for
+   `source: "upload"`. The local MCP server tries archive upload first. If
+   archive upload is unavailable, it tries a private copy when that option is
+   enabled for your deploy credential.
+   If the tool returns `UPLOAD_UNAVAILABLE`, use the Chat and Build link in step 1
+   to describe and publish a site, or deploy a certified template or
+   [prebuilt container image](/deploy/deploy-docker-image/). Publish project
+   source to GitHub only if you choose to make it public.
 
 3. **Your app is live**
 
@@ -6398,18 +6391,13 @@ Use [Pricing and Costs](/resources/pricing/) for the current pricing workflow an
 
 ## What This Means in Practice
 
-  
     Your bill is planned around the app profile before deploy, then stays tied to that profile as traffic changes.
-  
-  
+
     Supported source projects and runnable images can deploy from the CLI, dashboard, or AI editor workflow.
-  
-  
+
     Varity applies hosting defaults, runtime variables, credentials, and detected service wiring for the supported surface.
-  
-  
+
     Unsupported source stacks, business critical data, and unreleased features are documented openly so teams can plan around the beta.
-  
 
 ## When Varity Is a Good Fit
 
@@ -6447,7 +6435,8 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
 
 ## Install the MCP server
 
-  
+  **Claude Code:**
+
     Run this once from any directory:
 
     ```bash
@@ -6461,8 +6450,9 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     ```
 
     You should see `varity` in the list.
-  
-  
+
+  **Cursor:**
+
     Create `.cursor/mcp.json` in your project root:
 
     ```json
@@ -6477,8 +6467,9 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     ```
 
     Restart Cursor. The Varity tools appear in the MCP tool list under the agent panel.
-  
-  
+
+  **Windsurf:**
+
     Add to `~/.codeium/windsurf/mcp_config.json`:
 
     ```json
@@ -6493,8 +6484,9 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
     ```
 
     Restart Windsurf to load the server.
-  
-  
+
+  **VS Code (Copilot):**
+
     Add to `.vscode/mcp.json` in your workspace:
 
     ```json
@@ -6507,9 +6499,8 @@ Works with Claude Code, Cursor, Windsurf, VS Code (Copilot), and any other edito
       }
     }
     ```
-  
 
-Node.js 22.11 or later is required, plus a deploy key from the Developer Portal under **Settings > Deploy keys**. Set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, or run `varitykit login` in a terminal; never paste it into the chat. The `varitykit` CLI (`pipx install varitykit`, Python 3.11 or later) is needed only for `varity_migrate`.
+Node.js 22.11 or later is required. Ask your editor to sign in to Varity. It calls `varity_login` and opens a browser tab for you to confirm the connection. For CI or scripts, create a key in the Developer Portal under **Settings > Deploy keys**, set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. Install the optional `varitykit` CLI (`pipx install varitykit`, Python 3.11 or later) to use `varity_migrate`.
 
 ## Deploy with one prompt
 
@@ -6519,7 +6510,12 @@ Once the MCP server is installed, type this in your AI editor:
 Deploy this project to Varity
 ```
 
-Your AI editor calls `varity_build` and `varity_deploy` in sequence and returns the live URL. Varity builds from the project's GitHub repository, so the project needs a GitHub `origin`. Without one, the deploy stops with `NO_DEPLOY_SOURCE`; ask your AI editor to push the project with `varity_create_repo` (this needs the GitHub CLI signed in or a `GITHUB_TOKEN`).
+Your AI editor calls `varity_build`, then `varity_deploy`. It checks
+`varity_deploy_status` for the returned deployment and reports the URL once
+the deployment and the latest run are live. If the run failed, the editor
+reports the failure even if an earlier release is still serving. For a folder
+deploy, give the editor the absolute project path and follow the
+[local folder guidance](/getting-started/installation/#option-1-mcp-server-recommended-for-claude-code-and-cursor).
 
 For a brand new project, ask your AI editor to build the app first, then deploy it:
 
@@ -6527,7 +6523,9 @@ For a brand new project, ask your AI editor to build the app first, then deploy 
 Build a Next.js app called my-app with a dashboard, install dependencies, then deploy it to production
 ```
 
-Your AI editor writes the app code, then the Varity tools handle dependency installation, the production build, and the deploy. You get a live URL when it is done.
+Your AI editor writes the app code, then the Varity tools handle dependency
+installation, the production build, and the deploy. The editor checks
+`varity_deploy_status` before sharing the live URL.
 
 ## Copy-paste prompts
 
@@ -6570,7 +6568,7 @@ Check my Varity environment, then build this project, deploy it, and open the li
 
 ## What the MCP server can do
 
-The Varity MCP server gives your AI editor 30 tools. Your installed server's `tools/list` response is the authoritative list:
+The local Varity MCP package gives your AI editor 30 tools. Your installed server's `tools/list` response is the authoritative list:
 
 | Tool | What to ask your AI |
 |---|---|
@@ -6662,13 +6660,11 @@ Here is a complete session from idea to live app, using only your AI editor:
    Add a tasks data model with title (string), status (string), and dueDate (string) fields. Include a dashboard page with a list and a create form.
    ```
 
-5. **Push to GitHub**
+5. **Prepare the deploy source**
 
-   ```
-   Create a private GitHub repo for this project and push it
-   ```
-
-   The AI calls `varity_create_repo`, which creates the repository and pushes your code. Varity builds from that repository.
+   For this repository workflow, use a GitHub repository Varity can read. Publish
+   the source to GitHub only if you choose to make it public. You can also
+   [deploy a prebuilt container image](/deploy/deploy-docker-image/).
 
 6. **Deploy to production**
 
@@ -6676,7 +6672,9 @@ Here is a complete session from idea to live app, using only your AI editor:
    Build and deploy this to Varity
    ```
 
-   The AI calls `varity_build` to check the production build locally, then `varity_deploy` with the repository, and reports the live URL.
+   The AI calls `varity_build` to check the production build locally and
+   `varity_deploy` with the repository. It checks `varity_deploy_status` and
+   reports the URL once the deployment and the latest run are live.
 
 7. **Share the link**
 
@@ -6696,9 +6694,21 @@ Preview migrating my Vercel app at https://github.com/your-org/your-app to Varit
 
 The AI calls `varity_migrate`, which clones the repository into a temporary directory and shows the changes the migration would make. It does not change your repository or deploy. To apply the migration, use the `varitykit migrate` CLI command described in [Migrate from Vercel](/deploy/vercel-migration).
 
-## Browser-based AI tools (Claude.ai, ChatGPT)
+<span id="browser-based-ai-tools-claudeai-chatgpt"></span>
 
-The hosted endpoint `mcp.varity.so` is retired. Browser-based tools that only accept a remote MCP URL are not supported today; use the stdio package (`npx -y @varity-labs/mcp@latest`) from Claude Code, Cursor, VS Code, or Windsurf, or the [llms.txt context files](/ai-tools/mcp-server-spec/#llm-context-without-mcp) for LLMs without MCP support.
+## Remote MCP connectors
+
+If your client supports remote MCP connectors with OAuth, add
+**https://mcp.varity.so/** and follow its sign-in prompt. An unauthenticated
+request returns `401`. The
+[protected-resource metadata](https://mcp.varity.so/.well-known/oauth-protected-resource)
+identifies `https://varity.app` as the authorization server and `deploy` as the
+scope.
+
+From a hosted connection, deploy a public GitHub repository, a container image,
+or a public certified template with no required environment variables. See the
+[12 hosted tools](/ai-tools/mcp-server-spec/#hosted-mcp). For tasks that need
+files or tools on your computer, use the local editor setup above.
 
 ## Troubleshooting
 
@@ -6753,27 +6763,26 @@ Description: Predictable cloud hosting for a Next.js app with a database, automa
 
 Deploy a production Next.js app with a database and a live URL. No server configuration, no environment variable setup, no infrastructure decisions.
 
-  
     Varity detects your framework, wires your database, and deploys from your editor or terminal.
-  
-  
+
     Up to a fixed monthly maximum per app, prorated by running time. An unchanged profile keeps the same price as traffic grows. No DevOps overhead.
-  
 
 ## Two ways to deploy
 
 You can deploy from your AI editor using the Varity MCP server (the fastest path), or from the terminal using the CLI.
 
-  
+  **From Claude Code or Cursor (MCP):**
+
     **Step 1. Add the Varity MCP server**
 
-    
-      
+      **Claude Code:**
+
         ```bash
         claude mcp add varity -- npx -y @varity-labs/mcp@latest
         ```
-      
-      
+
+      **Cursor:**
+
         Add to `.cursor/mcp.json` in your project root:
 
         ```json
@@ -6788,8 +6797,9 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
         ```
 
         Restart Cursor.
-      
-      
+
+      **Windsurf:**
+
         Add to `~/.codeium/windsurf/mcp_config.json`:
 
         ```json
@@ -6802,8 +6812,6 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
           }
         }
         ```
-      
-    
 
     **Step 2. Ask your AI to deploy**
 
@@ -6822,8 +6830,9 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
     ```
 
     You will get the live URL, framework detected, build time, and status.
-  
-  
+
+  **From the terminal (CLI):**
+
     **Step 1. Install the CLI**
 
     ```bash
@@ -6851,7 +6860,6 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
     ```
 
     Your app is live. The terminal prints your URL.
-  
 
 ## What gets auto-configured
 
@@ -6911,7 +6919,7 @@ No environment variables to copy, no credential files to manage. The auto-wired 
    Detecting framework...   Next.js (App Router)
    Building app...          Done in 42s
    Deploying...             Done in 18s
-   
+
    Live at: https://my-nextjs-app.varity.app/
    ```
 
@@ -7780,21 +7788,23 @@ Security is a partnership between Varity and you. This page explains what Varity
   are scoped to the owning account.
 - **Validated deploy inputs:** the public deploy interfaces validate supported
   source, image, network, and resource shapes before execution.
+- **TEE inference:** the AI Gateway's routing contract requires current
+  hardware attestation for confidential model serving. Check the
+  [live model catalog](https://ai.varity.app/v1/models) for eligible models and
+  their attestation details. Varity's gateway and the provider's API still see
+  plaintext before it reaches the enclave, so this protects model serving
+  without end-to-end encryption. See [TEE Models](/ai-gateway/compatibility/#tee-models).
 
 These are scoped platform controls, not a certification statement or a claim
 that Varity and the selected infrastructure never process customer data.
 
 ## Shared-responsibility model
 
-  
     The platform and control plane: edge encryption, routing, the deploy pipeline, secret injection, and patching our own services.
-  
-  
+
     The underlying hosts: physical security, the host operating system, and container-runtime isolation. Varity selects and continuously evaluates providers.
-  
-  
+
     Your application: your code and dependencies, your in-app authentication, the secret values you set, and the data your app stores.
-  
 
 ## Your responsibilities in practice
 
@@ -8307,7 +8317,7 @@ The proven path for these templates is the **Developer Portal**. Open the templa
 
 If you prefer the terminal or your AI editor, deploy the same certified templates by template ID:
 
-  
+  **CLI:**
 
   Use the portal or MCP tools to find the certified template ID, then deploy it from the CLI. Pass any required environment variables with repeated `--env` flags:
 
@@ -8315,16 +8325,13 @@ If you prefer the terminal or your AI editor, deploy the same certified template
   varitykit app deploy --template flowise --name my-flowise
   ```
 
-  
-  
+  **MCP (AI coding tools):**
 
   With the [Varity MCP server](/ai-tools/mcp-server-spec) installed, ask your AI editor to use the template tools:
 
   > "Show details for Agent Zero, then deploy Agent Zero on Varity"
 
   The MCP should call `varity_template_info` first, then `varity_deploy_template` with `template: "agent-zero"`. Use `varity_deploy` for a local project or Docker image.
-
-  
 
 The rest of this guide covers deploying an agent you wrote yourself.
 
@@ -8692,7 +8699,9 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `refreshed_at`: no description in the contract
 - `evidence`: see #/components/schemas/CapabilityEvidenceMap
 
-### Models (217)
+### Models (213)
+
+For confidential model IDs and current attestation details, consult the [live model catalog](https://ai.varity.app/v1/models).
 
 - `abliterated-large-flash`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.3125 output 2.625 cached_input 0.13125 (price set 2026-10-18.ai-api.v5.1496abe25f3c5dde)
 - `abliterated-large-v2`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 3.15 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.01822ec28ea991ab)
@@ -8725,7 +8734,6 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `deepseek-v3-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 160000; max completion 32768; usd per_million_tokens input 0.273 output 0.399 cached_input 0.1365 (price set 2026-10-18.ai-api.v5.378ace4acda59493)
 - `deepseek-v4-1-flash`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
 - `deepseek-v4-1-flash-1017`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 262144; usd per_million_tokens input 0.315 output 1.26 cached_input 0.007875 (price set 2026-10-18.ai-api.v5.4a6b651daf4948d9)
-- `deepseek-v4-1-flash-1017-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 8192; usd per_million_tokens input 0.315 output 1.26 cached_input 0.0063 (price set 2026-10-18.ai-api.v5.3d080a56c96a3546)
 - `deepseek-v4-1-flash-1017-ultrafast`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.575 output 6.3 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.d6b0ebc5bae5772c)
 - `deepseek-v4-1-flash-1017-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
 - `deepseek-v4-1-flash-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.3465 output 1.386 cached_input 0.0086625 (price set 2026-10-18.ai-api.v5.3e108cb531239362)
@@ -8759,7 +8767,6 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `glm-5-2`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.47 output 4.62 cached_input 0.273 (price set 2026-10-18.ai-api.v5.eafce4b346016198)
 - `glm-5-3`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 1.8375 output 5.775 cached_input 0.34125 (price set 2026-10-18.ai-api.v5.9788b9ed03083e97)
 - `glm-5-3-flash`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 0.1575 output 0.525 cached_input 0.0315 (price set 2026-10-18.ai-api.v5.63329c6aee89fa37)
-- `glm-5-3-flash-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 32768; usd per_million_tokens input 0.168 output 0.567 cached_input 0.0399 (price set 2026-10-18.ai-api.v5.a8ab2db65e1b4172)
 - `glm-5-3-flash-uncensored`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1048576; max completion 131072; usd per_million_tokens input 0.17325 output 0.5775 cached_input 0.03465 (price set 2026-10-18.ai-api.v5.611cba9741295b3e)
 - `glm-5-turbo`: privacy anonymized; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.26 output 4.2 cached_input 0.252 (price set 2026-10-18.ai-api.v5.84a73d5bffe1c002)
 - `glm-5v-turbo`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 200000; max completion 32768; usd per_million_tokens input 1.575 output 5.25 cached_input 0.315 (price set 2026-10-18.ai-api.v5.839003934ef3e88c)
@@ -8865,13 +8872,11 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `qwen-3-5-397b`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 128000; max completion 32768; usd per_million_tokens input 0.7875 output 4.725 cached_input 0.7875 (price set 2026-10-18.ai-api.v5.27a86dd76385c386)
 - `qwen-3-6-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.336 output 3.36 cached_input 0.336 (price set 2026-10-18.ai-api.v5.d5efa3335b40f8a4)
 - `qwen-3-6-35b-a3b`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.105 output 1.05 cached_input 0.105 (price set 2026-10-18.ai-api.v5.98d1248a23671fe7)
-- `qwen-3-6-35b-a3b-fp8-confidential`: privacy tee; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 32000; max completion 4096; usd per_million_tokens input 0.1911 output 1.239 cached_input 0.063 (price set 2026-10-18.ai-api.v5.9fb96fdd5029dce5)
 - `qwen-3-6-plus-uncensored`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.65625 output 3.9375 cached_input 0.065625 (price set 2026-10-18.ai-api.v5.0081792701012eaa)
 - `qwen-3-7-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 2.835 output 8.4525 cached_input 0.2835 (price set 2026-10-18.ai-api.v5.681a89377bacf6d3)
 - `qwen-3-7-plus`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 65536; usd per_million_tokens input 0.525 output 2.1 cached_input 0.0525 (price set 2026-10-18.ai-api.v5.0f146ebad7c06781)
 - `qwen-3-8-2-4t`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 2.1 output 6.3 cached_input 0.2625 (price set 2026-10-18.ai-api.v5.0f0331c361f93136)
 - `qwen-3-8-27b`: privacy private; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 65536; usd per_million_tokens input 0.4725 output 3.36 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.2c75e2ed88d93a46)
-- `qwen-3-8-27b-confidential`: privacy tee; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 262144; max completion 8192; usd per_million_tokens input 0.4935 output 3.7065 cached_input 0.04935 (price set 2026-10-18.ai-api.v5.af82b37f4f69d43d)
 - `qwen-3-8-flash`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.147 output 0.5145 cached_input 0.0147 (price set 2026-10-18.ai-api.v5.1fb5143c91831827)
 - `qwen-3-8-max`: privacy anonymized; in text,document,image,video -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 2.625 output 7.875 cached_input 0.328125 (price set 2026-10-18.ai-api.v5.9398d313be4e88f9)
 - `qwen-3-coder-480b-turbo`: privacy private; in text,document -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 256000; max completion 65536; usd per_million_tokens input 0.3675 output 1.575 cached_input 0.042 (price set 2026-10-18.ai-api.v5.c7e0fbe913038124)

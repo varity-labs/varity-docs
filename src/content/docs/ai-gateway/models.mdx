@@ -82,34 +82,38 @@ Each entry in `data` carries these Varity fields:
 | `max_completion_tokens` | integer | Ceiling on generated tokens |
 | `privacy` | string | Routing privacy class: `"anonymized"`, `"private"` or `"tee"` |
 | `privacy_routes` | array | Route set matching `privacy` |
-| `availability.status` | string | `"available"`, `"last_known_available"`, `"temporarily_unavailable"`, `"verification_stale"`, or `"unverified"`, with an `observed_at` timestamp and, on the last three, a `reason` |
+| `confidential` | object | Present on confidential models. See the fields below. |
+| `availability.status` | string | The public catalog lists models marked `"available"` or `"last_known_available"`. The `availability.observed_at` timestamp records the observation. |
 | `customer_pricing` | object | See below |
 | `refreshed_at` | string | When the gateway last refreshed the entry |
 
+### Confidential Models
+
+Read `confidential` from the [live catalog](https://ai.varity.app/v1/models).
+The [API contract](https://ai.varity.app/v1/openapi.json) defines these fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `modes` | array of strings | Supported confidential modes. The contract defines `["tee"]`. |
+| `attestation_scope` | string | `"gpu"` means the attestation covers GPU hardware. |
+| `attested_at` | date-time string | The oldest successful attestation check across the routes included in this entry. |
+| `verification` | object | `quote` and `gpu` describe hardware verification. `response_signature` describes the sampled signer check. |
+| `verification.request_binding` | string | The enum value `"provider_header"` means the provider must confirm TEE execution on each response. |
+
+If no route has current attestation, a confidential model can disappear from
+the catalog. Recheck the live catalog for eligibility. See
+[TEE Models](/ai-gateway/compatibility/#tee-models) for the limits of these checks.
+
 ### Availability Is Withheld, Not Assumed
 
-A model stays listed in `/v1/models` when its routes are unhealthy — it is not
-removed — but it stops claiming to be callable. The gateway publishes a route
-as available only once that route has **succeeded** since its last failure. A
-route whose provider refused Varity's credential, or that failed for any other
-reason, is excluded from the published projection until a real success clears
-it; a routing layer's periodic retry of a failing route is a trial request, not
-evidence of health, and is deliberately not borrowed by the catalog.
+`/v1/models` omits a model when it has no eligible, callable route at the
+catalog's privacy floor or lacks configured customer pricing. This applies to
+standard models too. For example, if the only route is refused, the model
+disappears until a successful request through that route establishes recovery.
+A retry window opening does not by itself restore the entry.
 
-When a model has no publishable route left, its entry changes rather than
-disappearing:
-
-| `availability.status` | `reason` | Meaning |
-|-----------------------|----------|---------|
-| `available` | — | A route succeeded recently. Callable. |
-| `last_known_available` | — | The entry is being served from the last good observation; `observed_at` is when that was. |
-| `temporarily_unavailable` | `route_temporarily_unavailable` | Routes exist but none is currently publishable. Expect `503 model_unavailable` if you call it. |
-| `verification_stale` | `route_verification_stale` | The route's capability certification is too old to stand behind. |
-| `unverified` | `route_unverified` | The route was never certified for this capability. |
-
-The affected `capabilities` flags go `false` alongside the status, so a model
-that cannot currently serve chat reports `chat_completions: false` rather than
-advertising a capability the next request would be refused for.
+A listed entry marked `last_known_available` uses the last good observation.
+Use `availability.observed_at` to see when that observation was recorded.
 
 <Aside type="caution">
 This health state is held per gateway replica, in process, and is not shared

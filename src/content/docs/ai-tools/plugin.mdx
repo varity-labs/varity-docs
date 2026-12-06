@@ -20,10 +20,11 @@ bundles two things for your AI editor:
 - the `deploy-with-varity` skill, which tells the agent to check the cost first,
   then deploy and report the live URL.
 
-Deploys need only a deploy key. Create one on the
-[Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=plugin-api-keys), then set it as `VARITY_DEPLOY_KEY` in your shell or
-MCP configuration, or sign in with the Varity CLI. Never paste a key into the
-chat.
+Ask your editor to sign in to Varity. The `varity_login` tool opens a browser
+tab for you to confirm the connection. For CI or scripts, create a key on the
+[Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=plugin-api-keys),
+set it as `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the
+client. Keep the key out of chat.
 
 ## Claude Code
 
@@ -31,6 +32,13 @@ chat.
 claude plugin marketplace add varity-labs/varity-plugin
 claude plugin install varity@varity-plugin
 ```
+
+| Command | Use it to |
+|---|---|
+| `/varity:deploy` | Deploy an app |
+| `/varity:status` | Check a deployment |
+| `/varity:env <project folder> <SETTING_NAME ...>` | Set named values from the project's `.env` file after you confirm the restart and a possible additional balance hold |
+| `/varity:logs <app>` | Read an app's runtime logs |
 
 ## Gemini CLI
 
@@ -81,8 +89,8 @@ repository URL, add the MCP server directly (below).
 npx skills add varity-labs/varity-plugin --skill deploy-with-varity
 ```
 
-The skill needs the Varity MCP server: install the plugin, or add the server
-to your MCP configuration as shown below, and set `VARITY_DEPLOY_KEY`.
+The skill needs the Varity MCP server. Install the plugin, or add the server
+to your MCP configuration as shown below, then sign in.
 
 ## Any MCP client
 
@@ -91,8 +99,7 @@ to your MCP configuration as shown below, and set `VARITY_DEPLOY_KEY`.
   "mcpServers": {
     "varity": {
       "command": "npx",
-      "args": ["-y", "@varity-labs/mcp@latest"],
-      "env": { "VARITY_DEPLOY_KEY": "<your deploy key>" }
+      "args": ["-y", "@varity-labs/mcp@latest"]
     }
   }
 }
