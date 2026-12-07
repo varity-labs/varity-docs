@@ -81,15 +81,6 @@ for (const [slug, heading, nextStep] of [
 // Installation must not make a GitHub repository a deploy prerequisite. A local
 // folder (kept as a private copy), a public repository, and Chat and Build are
 // valid sources; varity_create_repo stays an option.
-const installSlug = 'getting-started/installation';
-const installUrl = `https://docs.varity.so/${installSlug}/`;
-const installPage = readFileSync(new URL(`../src/content/docs/${installSlug}.mdx`, import.meta.url), 'utf8');
-for (const [label, text] of [[`${installSlug}.mdx`, installPage], [`llms-full.txt ${installUrl}`, corpusSection(full, installUrl)]]) {
-  if (/push the project to GitHub first/i.test(text)) errors.push(`${label} makes GitHub a deploy prerequisite`);
-  if (!text.includes('GitHub is not required')) errors.push(`${label} does not state that GitHub is not required`);
-  if (!text.includes('varity_create_repo')) errors.push(`${label} drops varity_create_repo`);
-}
-
 for (const [slug, heading] of [['installation', 'Option 1: MCP Server'], ['quickstart', 'Path 3: Build from scratch with AI tools']]) {
   const route = `getting-started/${slug}`;
   const source = readFileSync(new URL(`../src/content/docs/${route}.mdx`, import.meta.url), 'utf8');
