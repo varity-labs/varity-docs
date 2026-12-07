@@ -602,7 +602,7 @@ that response; the column below is what the gateway publishes today.
 | `rate_limit_exceeded` | `429` | yes | The account's requests-per-minute budget, or the key's own `requests_per_minute`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `concurrency_limit_exceeded` | `429` | yes | The account's in-flight bound, or the key's own `concurrency_limit`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `budget_exceeded` | `429` | yes | The account's inference budget, or the key's own spending budget, is exhausted. See [Billing and Keys](/ai-gateway/billing-and-keys/). |
-| `internal_error` | `500` | no | An unclassified gateway failure. Quote `request_id`. |
+| `internal_error` | `500`, `503` | `500`: no; `503`: yes | `500`: an unclassified gateway failure. Quote `request_id`. `503`: the request could not be started; nothing reached a model and nothing is charged. Retry with a new `Idempotency-Key`: the failed attempt keeps its key, so sending that key again returns `409 duplicate_request`. |
 
 Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 [API Errors](/api/errors/#capacity-and-billing).
@@ -2303,6 +2303,8 @@ Important lifecycle semantics:
 - The machine tools list, create, and delete SSH-accessible virtual machines.
   Create takes your SSH public key, and a machine bills hourly until it is
   deleted.
+- `varity_balance` reads your available, set-aside, and owed balance in USD. An
+  unavailable read is reported as unavailable, never as zero.
 - Templates are listed, inspected, and deployed through the Varity public API.
   `varity_list_agents`, `varity_agent_info`, and `varity_deploy_agent` are older
   names for the three template tools.
@@ -3037,6 +3039,8 @@ def call(method, url, **kw):
 Every response carries an `x-request-id` header. Send your own `X-Request-Id` and it is echoed back as `correlation_id` in any error body. See [API Errors](/api/errors/).
 
 Per-plan account limits are planned. When they ship, they will be documented on this page.
+
+Plan allowances (Free plan usage, free static sites, and the daily AI allowance) are on [Billing](/resources/billing/).
 
 ## Retries And Duplicate Resources
 
@@ -7052,6 +7056,10 @@ so the authenticated catalog and a fresh quote are the only current sources.
 
 Both query parameters are required. Treat `availability` as a snapshot, not a
 reservation.
+
+Creating a machine needs a paid balance from a subscription or top-up. Free
+plan usage does not pay for machines; the catalog and capacity stay visible on
+every plan. See [Billing](/resources/billing/).
 
 Applications are a managed Varity Cloud workload: you provide a supported repo
 or image and Varity returns an application URL. Choose a machine only when you

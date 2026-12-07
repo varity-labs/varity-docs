@@ -209,7 +209,7 @@ that response; the column below is what the gateway publishes today.
 | `rate_limit_exceeded` | `429` | yes | The account's requests-per-minute budget, or the key's own `requests_per_minute`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `concurrency_limit_exceeded` | `429` | yes | The account's in-flight bound, or the key's own `concurrency_limit`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `budget_exceeded` | `429` | yes | The account's inference budget, or the key's own spending budget, is exhausted. See [Billing and Keys](/ai-gateway/billing-and-keys/). |
-| `internal_error` | `500` | no | An unclassified gateway failure. Quote `request_id`. |
+| `internal_error` | `500`, `503` | `500`: no; `503`: yes | `500`: an unclassified gateway failure. Quote `request_id`. `503`: the request could not be started; nothing reached a model and nothing is charged. Retry with a new `Idempotency-Key`: the failed attempt keeps its key, so sending that key again returns `409 duplicate_request`. |
 
 Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 [API Errors](/api/errors/#capacity-and-billing).
