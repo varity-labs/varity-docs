@@ -31,22 +31,6 @@ try {
 const mirror = JSON.parse(readFileSync(new URL('../contracts/ai-gateway.mirror.json', import.meta.url), 'utf8'));
 const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), 'utf8');
 
-// The hosted MCP endpoint is live: mcp.varity.so serves the same tools as the
-// package and requires a token. A page and its llms-full.txt projection must
-// not keep the retired claim (checked live 2026-11-30).
-const corpusSection = (text, url) => {
-  const marker = `\nURL: ${url}\n`;
-  const at = text.indexOf(marker);
-  if (at === -1) return '';
-  const start = text.lastIndexOf('\n\n---\n\n', at) + '\n\n---\n\n'.length;
-  // A page's own horizontal rule uses the same delimiter, so end at the next
-  // delimiter that actually starts another page (a heading followed by URL).
-  let end = text.length;
-  for (let next = text.indexOf('\n\n---\n\n', at); next !== -1; next = text.indexOf('\n\n---\n\n', next + 1)) {
-    if (/^## [^\n]*\n\nURL: /.test(text.slice(next + '\n\n---\n\n'.length))) { end = next; break; }
-  }
-  return text.slice(start, end);
-};
 const platform = JSON.parse(readFileSync(new URL('../contracts/openapi.platform.mirror.json', import.meta.url), 'utf8'));
 const homepage = readFileSync(new URL('../src/components/DocsHome.astro', import.meta.url), 'utf8');
 if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
