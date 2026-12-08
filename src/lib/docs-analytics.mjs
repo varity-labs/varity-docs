@@ -38,6 +38,7 @@ const PAGE_CATALOG = Object.freeze({
   '/deploy/env-variables/': ['deploy-env-variables', 'deploy'],
   '/deploy/intelligent-orchestration/': ['deploy-intelligent-orchestration', 'deploy'],
   '/deploy/managed-credentials/': ['deploy-managed-credentials', 'deploy'],
+  '/deploy/request-limits/': ['deploy-request-limits', 'deploy'],
   '/deploy/rollback/': ['deploy-rollback', 'deploy'],
   '/deploy/supported-frameworks/': ['deploy-supported-frameworks', 'deploy'],
   '/deploy/vercel-migration/': ['deploy-vercel-migration', 'deploy'],
