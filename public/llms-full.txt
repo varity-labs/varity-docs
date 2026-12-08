@@ -5165,6 +5165,8 @@ These limits apply to dynamic apps served at `https://{name}.varity.app/` and to
 | One header line, including its name | 8 KB (8192 bytes) |
 | All request headers together | 16 KB (16384 bytes) |
 
+The 16 KB total counts the request line (method, path and query) and the headers Varity adds when it forwards the request, not only the headers the browser sent.
+
 The `Cookie` header is one line, so all the cookies a browser sends to your app together must fit in about 8 KB. Your own app server can enforce a lower limit of its own; if it does, that lower limit is the one your visitors meet.
 
 Limits of this size are normal for web hosting. Apps moving from another host that kept their cookies small need no changes.
@@ -5173,7 +5175,8 @@ Limits of this size are normal for web hosting. Apps moving from another host th
 
 A request over either limit is never passed to your app. Varity answers it with HTTP `431 Request Header Fields Too Large`, marked `Cache-Control: no-store` and carrying an `x-request-id` header you can quote to support.
 
-- **A browser page load** gets a Varity page that names your app, shows the measured header size against the limit, and offers one button: **Reset cookies for this app**. The reset deletes the cookies the browser sent to your app and reloads the page. The visitor is signed out of your app, and cookies with the same names shared across `varity.app` are cleared too.
+- **A browser page load** gets a Varity page that names your app, shows the measured header size against the limit, and offers one button: **Reset cookies for this app**. The reset deletes the cookies the browser sent to your app and reloads the page. The visitor is signed out of your app, and cookies with the same names shared across `varity.app` are cleared too. One reset deletes up to 200 cookies.
+- **Request headers over 64 KB (65536 bytes)** are too large to answer with the reset button. The page shows steps to clear the cookies for your app's site in the browser's settings instead.
 - **An API call or `fetch`** gets a JSON body instead. A WebSocket upgrade over the limit is refused with the same `431`.
 
 ```json
@@ -5193,7 +5196,7 @@ Your app runs on its own subdomain of `varity.app`. A browser sends your app eve
 
 Some analytics and session scripts set their cookies on the highest domain they are allowed to, which on a `varity.app` subdomain is `varity.app` itself. A visitor who opens several apps that load such scripts collects those cookies on the parent domain, and the browser then sends all of them to every app on `varity.app`. Over time the `Cookie` header grows past 8 KB, even though your app set only a few cookies.
 
-Cookies your app sets from the server with a `Domain=varity.app` attribute are already rewritten to your app's own host. The remaining source is JavaScript running in the browser.
+Cookies your app sets from the server with a `Domain=varity.app` attribute, in HTTP responses and WebSocket handshakes alike, are rewritten to your app's own host. The remaining source is JavaScript running in the browser.
 
 ## Keep Your Cookies On Your Own Host
 
