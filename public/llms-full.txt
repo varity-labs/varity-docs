@@ -5149,6 +5149,91 @@ not prove attached-service provisioning or runtime health.
 
 ---
 
+## Request Header Limits on Varity
+
+URL: https://docs.varity.so/deploy/request-limits/
+Description: The request header size limits for dynamic apps on Varity, what visitors see when cookies push a request over them, and how to keep your app's cookies small.
+
+Every request a browser sends to your app carries headers, and cookies usually make up most of them. Varity checks the size of those headers before a request reaches a dynamic app, so an oversized request gets a clear answer instead of an unexplained error.
+
+## The Limits
+
+These limits apply to dynamic apps served at `https://{name}.varity.app/` and to custom domains attached to them.
+
+| Limit | Value |
+|---|---|
+| One header line, including its name | 8 KB (8192 bytes) |
+| All request headers together | 16 KB (16384 bytes) |
+
+The `Cookie` header is one line, so all the cookies a browser sends to your app together must fit in about 8 KB. Your own app server can enforce a lower limit of its own; if it does, that lower limit is the one your visitors meet.
+
+Limits of this size are normal for web hosting. Apps moving from another host that kept their cookies small need no changes.
+
+## What Visitors See
+
+A request over either limit is never passed to your app. Varity answers it with HTTP `431 Request Header Fields Too Large`, marked `Cache-Control: no-store` and carrying an `x-request-id` header you can quote to support.
+
+- **A browser page load** gets a Varity page that names your app, shows the measured header size against the limit, and offers one button: **Reset cookies for this app**. The reset deletes the cookies the browser sent to your app and reloads the page. The visitor is signed out of your app, and cookies with the same names shared across `varity.app` are cleared too.
+- **An API call or `fetch`** gets a JSON body instead. A WebSocket upgrade over the limit is refused with the same `431`.
+
+```json
+{
+  "error": "request_headers_too_large",
+  "request_id": "...",
+  "app": "my-app",
+  "measured_bytes": 9214,
+  "limit_bytes": 8192,
+  "reset_url": "..."
+}
+```
+
+## Why It Happens
+
+Your app runs on its own subdomain of `varity.app`. A browser sends your app every cookie scoped to your subdomain, and also every cookie scoped to the parent domain `varity.app`.
+
+Some analytics and session scripts set their cookies on the highest domain they are allowed to, which on a `varity.app` subdomain is `varity.app` itself. A visitor who opens several apps that load such scripts collects those cookies on the parent domain, and the browser then sends all of them to every app on `varity.app`. Over time the `Cookie` header grows past 8 KB, even though your app set only a few cookies.
+
+Cookies your app sets from the server with a `Domain=varity.app` attribute are already rewritten to your app's own host. The remaining source is JavaScript running in the browser.
+
+## Keep Your Cookies On Your Own Host
+
+Configure client-side scripts to scope their cookies to your app's own host, not to the parent domain.
+
+**Google Analytics 4.** Set `cookie_domain` to your app's host:
+
+```js
+gtag('config', 'G-XXXXXXXXXX', { cookie_domain: 'my-app.varity.app' });
+```
+
+**PostHog.** Turn off cross-subdomain cookies:
+
+```js
+posthog.init('<your project key>', {
+  cross_subdomain_cookie: false,
+});
+```
+
+For any other script that writes cookies, look for an option named like `cookie_domain` or `cross_subdomain` and point it at your app's host. When you set cookies yourself with `document.cookie`, leave out the `Domain` attribute so the cookie stays on your host.
+
+With a [custom domain](/deploy/custom-domains/), cookies your app's scripts set belong to your own domain, and other apps on `varity.app` cannot add to them.
+
+## Check The Size Of Your Cookies
+
+In your browser's developer tools, open your app, then open the **Network** panel, select the page request, and read the `Cookie` request header. To measure it from the browser console:
+
+```js
+new Blob([document.cookie]).size
+```
+
+`document.cookie` leaves out `HttpOnly` cookies, so the real header can be larger than this number.
+
+## Related
+
+- [App URLs and Custom Domains](/deploy/custom-domains/)
+- [Debugging Failed Deployments](/deploy/deployment-troubleshooting/)
+
+---
+
 ## Recover a Previous Version
 
 URL: https://docs.varity.so/deploy/rollback/

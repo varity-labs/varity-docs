@@ -333,6 +333,10 @@ export default defineConfig({
               slug: "deploy/custom-domains",
             },
             {
+              label: "Request Header Limits",
+              slug: "deploy/request-limits",
+            },
+            {
               label: "Recover a Previous Version",
               slug: "deploy/rollback",
             },
