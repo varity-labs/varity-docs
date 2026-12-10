@@ -62,6 +62,9 @@ for (const [slug, heading, nextStep] of [
   }
 }
 
+// Installation must not make a GitHub repository a deploy prerequisite. A local
+// folder (kept as a private copy), a public repository, and Chat and Build are
+// valid sources; varity_create_repo stays an option.
 for (const [slug, heading] of [['installation', 'Option 1: MCP Server'], ['quickstart', 'Path 3: Build from scratch with AI tools']]) {
   const route = `getting-started/${slug}`;
   const source = readFileSync(new URL(`../src/content/docs/${route}.mdx`, import.meta.url), 'utf8');

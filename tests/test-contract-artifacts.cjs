@@ -99,6 +99,15 @@ if (mcp) {
   } else if (mcp.server.transports.some((transport) => transport !== 'stdio')) {
     errors.push(`MCP schema transports must be stdio only, got ${JSON.stringify(mcp.server.transports)}`);
   }
+  if ((mcp.tools || []).some((tool) => tool.inputSchema?.additionalProperties !== false)) {
+    errors.push('MCP reference must preserve the published strict tool input schemas');
+  }
+  const balance = (mcp.tools || []).find((tool) => tool.name === 'varity_balance');
+  if (!balance || balance.annotations?.readOnlyHint !== true
+    || balance.inputSchema?.type !== 'object'
+    || Object.keys(balance.inputSchema?.properties || {}).length !== 0) {
+    errors.push('MCP reference must include the published read-only balance tool with no credential arguments');
+  }
 
   const toolNames = (mcp.tools || []).map((tool) => tool.name);
   if (toolNames.some((name) => typeof name !== 'string' || !name.startsWith('varity_'))) {
@@ -203,6 +212,17 @@ for (const file of require('child_process').execFileSync('git', ['ls-files', 'sr
   }
   // `claude mcp add` reads -e as a list, so a name after -e is taken as one more variable and the add fails.
   if (/claude mcp add (?:[^\n]* )?-e [^\n]*? varity --/.test(read(file))) errors.push(`${file}: put the server name before -e in claude mcp add`);
+}
+
+// Every MCP tool a page names must exist in the release named by /mcp-schema.json.
+{
+  const known = new Set((mcp.tools || []).map((tool) => tool.name));
+  for (const file of require('child_process').execFileSync('git', ['ls-files', 'src/content'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean)) {
+    if (file.startsWith('src/content/docs/ai-gateway/')) continue; // varity_* there are AI Gateway response fields, not MCP tools
+    for (const [, name] of read(file).matchAll(/`(varity_[a-z]+(?:_[a-z]+)*)`/g)) {
+      if (!known.has(name) && !read(file).includes(`hosted-only \`${name}\``)) errors.push(`${file}: names MCP tool ${name}, which /mcp-schema.json ${mcp.server?.version} does not have`);
+    }
+  }
 }
 
 const apiReference = read('src/content/docs/ai-tools/api-reference.mdx');
