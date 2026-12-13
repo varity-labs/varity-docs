@@ -6,15 +6,16 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    # One grouped PR per kind per interval (engineering#347).
     groups:
-      astro-ecosystem:
+      npm-security:
+        applies-to: security-updates
         patterns:
-          - "astro"
-          - "@astrojs/*"
-      minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
+          - "*"
+      npm-version:
+        applies-to: version-updates
+        patterns:
+          - "*"
     labels:
       - "dependabot"
       - "dependencies"
