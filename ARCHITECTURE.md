@@ -1,7 +1,7 @@
 # Varity Documentation Architecture
 
 Status: current repository architecture
-Last code-grounded audit: 2026-07-18
+Last code-grounded audit: 2026-12-16
 
 This document is the repository-level architecture layer for
 `varity-docs`. The workspace-level system map owns cross-repository runtime
@@ -12,8 +12,15 @@ artifacts are authored, verified, and published.
 
 `varity-docs` is a static publishing surface. Developers and AI tools consume
 content from `docs.varity.so`; maintainers author checked-in content and GitHub
-Actions verifies the repository before the hosting platform publishes the
-static build.
+Actions verifies each pull request and push to `master`.
+
+Hosting: `docs.varity.so` is a CNAME to `varity-docs.pages.dev`, the
+Cloudflare Pages project `varity-docs`. Cloudflare Pages builds and publishes
+each push to `master` through its own Git integration, configured in the
+Cloudflare dashboard (no preview deployments). Its build command is
+`npm ci && npm run check && rm dist/_redirects` with output `dist`, read from
+the Cloudflare API on 2026-12-16. No workflow in this repository deploys the
+site.
 
 The repository owns:
 
@@ -56,6 +63,18 @@ calls. The built site does not depend on those repositories or their secrets.
 
 ## Modules and interfaces
 
+| Module | Owner paths | What it does |
+|---|---|---|
+| Pages | `src/content/docs/`, `src/content.config.ts` | The Starlight content collection: every public documentation page and its frontmatter. |
+| Site composition | `astro.config.mjs`, `src/components/`, `src/plugins/`, `src/styles/`, `src/assets/` | Navigation, Starlight overrides (Head, sidebar, title, content panel), shared page components, the table-scroll rehype plugin, theme and logo. |
+| Legacy redirect pages | `src/pages/` | Three Astro pages that answer old paths (`/introduction/`, `/pricing/`, `/build/deploy/`) with a 301 to their current page. |
+| Static files | `public/` (except the four generated or reference artifacts below) | `robots.txt`, favicon, Open Graph image and the IndexNow key file, copied into `dist/` unchanged; `_redirects` (404 fallback) is copied too, and the Cloudflare Pages build deletes it from `dist/` before publishing. |
+| Machine-readable artifacts | `tools/generate-ai-gateway-artifacts.mjs`, `contracts/`, `public/openapi.yaml`, `public/mcp-schema.json`, `public/llms.txt`, `public/llms-full.txt`, `src/lib/credit-policy.mjs` | Generates the OpenAPI, LLM summary and LLM full-context files from checked-in pages and live-refreshed mirrors; described below. |
+| Acquisition analytics | `src/lib/docs-analytics.mjs`, `src/components/DocsAnalytics.astro` | The Umami pageview and closed event set; described below. |
+| Browser error reporting | `src/lib/betterstack-browser.mjs`, `src/components/BetterStackBrowser.astro` | The Better Stack browser error tag on `docs.varity.so` only; described below. |
+| Verification | `tests/`, `package.json` scripts | `npm test` and `npm run check`; described below. |
+| CI | `.github/workflows/test-docs.yml`, `.github/workflows/check-live-contracts.yml`, `.github/dependabot.yml` | Runs `npm run check` on every pull request and push to `master`; runs `npm run check:live` daily at 10:17 UTC to compare the mirrors with their live owners; weekly Dependabot npm updates. |
+
 ### Human documentation module
 
 - **Interface:** routable pages, frontmatter, links, examples, user-visible
@@ -82,9 +101,9 @@ calls. The built site does not depend on those repositories or their secrets.
   billing codes) from `contracts/credit-policy.mirror.json` (`credit_policy` in
   `https://varity.app/api/pricing`). Pages render the same credit-policy fields
   through `src/components/CreditPolicy.astro`; both renderers share
-  `src/lib/credit-policy.mjs`, so no page copies a credit-policy value. Until the
-  producer serves `credit_policy`, that mirror is a file marked
-  `pending_fixture`.
+  `src/lib/credit-policy.mjs`, so no page copies a credit-policy value. The
+  mirror's status is `live`; the generator also accepts a `pending_fixture`
+  mirror while the producer does not serve `credit_policy`.
   `--refresh-mirror` replaces the mirrors: the platform one with the exact
   body of the live platform document `https://varity.app/api/openapi.json`, the
   AI Gateway one from its two live endpoints, and the credit-policy one once
@@ -189,8 +208,10 @@ source content + components + public artifacts
   -> npm run build
   -> dist/
   -> verify unchanged built contract copies
-  -> static hosting release
 ```
+
+That is `npm run check`. CI runs it, and the Cloudflare Pages build runs it
+again before it publishes `dist/`, so a failing check stops the release.
 
 `dist/`, `.astro/`, and `node_modules/` are generated and never authoritative.
 The repository CI uses only `contents: read`, checks out no private repository,
