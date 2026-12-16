@@ -73,6 +73,7 @@ calls. The built site does not depend on those repositories or their secrets.
 | Acquisition analytics | `src/lib/docs-analytics.mjs`, `src/components/DocsAnalytics.astro` | The Umami pageview and closed event set; described below. |
 | Browser error reporting | `src/lib/betterstack-browser.mjs`, `src/components/BetterStackBrowser.astro` | The Better Stack browser error tag on `docs.varity.so` only; described below. |
 | Verification | `tests/`, `package.json` scripts | `npm test` and `npm run check`; described below. |
+| Agent and contributor docs | `docs/agents/`, `AGENTS.md`, `CLAUDE.md`, `ANALYTICS.md`, `.github/ISSUE_TEMPLATE/` | Agent routing (domain, issue tracker, triage labels), the analytics contract and issue templates; text only, no build input. |
 | CI | `.github/workflows/test-docs.yml`, `.github/workflows/check-live-contracts.yml`, `.github/dependabot.yml` | Runs `npm run check` on every pull request and push to `master`; runs `npm run check:live` daily at 10:17 UTC to compare the mirrors with their live owners; weekly Dependabot npm updates. |
 
 ### Human documentation module
