@@ -23,8 +23,8 @@
  * the docs gets the live catalog instead of prose quantifiers ("most", "a
  * subset", a named cheapest model) that went stale within a week of being
  * written. Rates are derived from the live pricing endpoint and stamped with
- * their price-set version; `--check-live` (daily, check-live-contracts.yml)
- * fails when the live catalog moves, and PR CI stays hermetic.
+ * their price-set version; `--check-live` (`npm run check:live`, run before a
+ * docs release) fails when the live catalog moves, and PR CI stays hermetic.
  *
  * `contracts/credit-policy.mirror.json` holds `credit_policy` from
  * https://varity.app/api/pricing: plans, Free allowance, top-ups and the closed

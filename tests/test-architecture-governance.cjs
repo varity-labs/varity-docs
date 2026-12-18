@@ -26,7 +26,6 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const nodeVersion = fs.readFileSync(path.join(root, '.nvmrc'), 'utf8').trim();
 const workflowPaths = [
   '.github/workflows/test-docs.yml',
-  '.github/workflows/check-live-contracts.yml',
 ];
 
 if (packageJson.engines?.node !== '>=22.22.0') {

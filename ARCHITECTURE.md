@@ -74,7 +74,7 @@ calls. The built site does not depend on those repositories or their secrets.
 | Browser error reporting | `src/lib/betterstack-browser.mjs`, `src/components/BetterStackBrowser.astro` | The Better Stack browser error tag on `docs.varity.so` only; described below. |
 | Verification | `tests/`, `package.json` scripts | `npm test` and `npm run check`; described below. |
 | Agent and contributor docs | `docs/agents/`, `AGENTS.md`, `CLAUDE.md`, `ANALYTICS.md`, `.github/ISSUE_TEMPLATE/` | Agent routing (domain, issue tracker, triage labels), the analytics contract and issue templates; text only, no build input. |
-| CI | `.github/workflows/test-docs.yml`, `.github/workflows/check-live-contracts.yml`, `.github/dependabot.yml` | Runs `npm run check` on every pull request and push to `master`; runs `npm run check:live` daily at 10:17 UTC to compare the mirrors with their live owners; weekly Dependabot npm updates. |
+| CI | `.github/workflows/test-docs.yml`, `.github/dependabot.yml` | Runs `npm run check` on every pull request and push to `master`; `npm run check:live` compares the mirrors with their live owners before a docs release; weekly grouped Dependabot npm updates (one security PR, one version PR). |
 
 ### Human documentation module
 
@@ -189,7 +189,7 @@ identify users.
 | OpenAPI | `public/openapi.yaml` (generated) | `contracts/openapi.platform.mirror.json`, refreshed from live `https://varity.app/api/openapi.json`; gateway-owned public platform interface | Generated-artifact drift check, JSON/OpenAPI structure, internal references, unique operation IDs, API-reference link, build copy |
 | MCP safety reference | `public/mcp-schema.json` | Installed published package `tools/list` response owns the executable contract; this reference may narrow prose that overclaims lifecycle guarantees | Release-identity drift, JSON/schema structure, tool-count/name uniqueness, reference-page links, build copy |
 | LLM summary | `public/llms.txt` (generated) | `src/content/docs/` and `public/mcp-schema.json` | Generated-artifact drift check, required identity/artifact links, no placeholder content, build copy |
-| LLM full context | `public/llms-full.txt` (generated) | `src/content/docs/`, `contracts/ai-gateway.mirror.json` (refreshed from live `https://ai.varity.app/v1/openapi.json` + `/v1/models`) and `contracts/credit-policy.mirror.json` (refreshed from live `https://varity.app/api/pricing` `credit_policy`) | Generated-artifact drift check, every mirrored model id and credit-policy field present, no superseded funding fee, no page copying a billing code or the credit rate, required identity/artifact links, nontrivial full-content size, daily `check:live`, build copy |
+| LLM full context | `public/llms-full.txt` (generated) | `src/content/docs/`, `contracts/ai-gateway.mirror.json` (refreshed from live `https://ai.varity.app/v1/openapi.json` + `/v1/models`) and `contracts/credit-policy.mirror.json` (refreshed from live `https://varity.app/api/pricing` `credit_policy`) | Generated-artifact drift check, every mirrored model id and credit-policy field present, no superseded funding fee, no page copying a billing code or the credit rate, required identity/artifact links, nontrivial full-content size, `check:live` before a docs release, build copy |
 | Redirects and static assets | `public/` | Current hosting behavior and brand assets | Redirect invariant, Astro build, visual review where applicable |
 
 The contract projections are public documentation artifacts. They must not
