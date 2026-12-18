@@ -100,6 +100,16 @@ if (mcp) {
     errors.push(`MCP schema transports must be stdio only, got ${JSON.stringify(mcp.server.transports)}`);
   }
 
+  if ((mcp.tools || []).some((tool) => tool.inputSchema?.additionalProperties !== false)) {
+    errors.push('MCP reference must preserve the published strict tool input schemas');
+  }
+  const balance = (mcp.tools || []).find((tool) => tool.name === 'varity_balance');
+  if (!balance || balance.annotations?.readOnlyHint !== true
+    || balance.inputSchema?.type !== 'object'
+    || Object.keys(balance.inputSchema?.properties || {}).length !== 0) {
+    errors.push('MCP reference must include the published read-only balance tool with no credential arguments');
+  }
+
   const toolNames = (mcp.tools || []).map((tool) => tool.name);
   if (toolNames.some((name) => typeof name !== 'string' || !name.startsWith('varity_'))) {
     errors.push('every MCP tool must have a varity_ prefixed name');
