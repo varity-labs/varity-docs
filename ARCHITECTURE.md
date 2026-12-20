@@ -12,7 +12,7 @@ artifacts are authored, verified, and published.
 
 `varity-docs` is a static publishing surface. Developers and AI tools consume
 content from `docs.varity.so`; maintainers author checked-in content and GitHub
-Actions verifies each pull request and push to `master`.
+Actions verifies each pull request targeting `master`.
 
 Hosting: `docs.varity.so` is a CNAME to `varity-docs.pages.dev`, the
 Cloudflare Pages project `varity-docs`. Cloudflare Pages builds and publishes
@@ -74,7 +74,7 @@ calls. The built site does not depend on those repositories or their secrets.
 | Browser error reporting | `src/lib/betterstack-browser.mjs`, `src/components/BetterStackBrowser.astro` | The Better Stack browser error tag on `docs.varity.so` only; described below. |
 | Verification | `tests/`, `package.json` scripts | `npm test` and `npm run check`; described below. |
 | Agent and contributor docs | `docs/agents/`, `AGENTS.md`, `CLAUDE.md`, `ANALYTICS.md`, `.github/ISSUE_TEMPLATE/` | Agent routing (domain, issue tracker, triage labels), the analytics contract and issue templates; text only, no build input. |
-| CI | `.github/workflows/test-docs.yml`, `.github/dependabot.yml` | Runs `npm run check` on every pull request and push to `master`; `npm run check:live` compares the mirrors with their live owners before a docs release; weekly grouped Dependabot npm updates (one security PR, one version PR). |
+| CI | `.github/workflows/test-docs.yml`, `.github/dependabot.yml` | Runs `npm run check` on pull requests targeting `master` and on manual dispatch; `npm run check:live` compares the mirrors with their live owners before a docs release; weekly grouped Dependabot npm updates (one security PR, one version PR). |
 
 ### Human documentation module
 
@@ -124,9 +124,8 @@ None of the generated files is hand-edited. The drift check regenerates each in
 memory from its checked-in source and fails on any byte difference, so a stale
 projection cannot become LLM authority. `--check-live` additionally proves the
 OpenAPI mirror still equals its live upstream and the MCP reference's release
-marker still names npm's published latest release. It is a network step for release
-verification and the scheduled drift workflow, not part of the offline merge
-check.
+marker still names npm's published latest release. This network step belongs to
+release verification, not the offline merge check.
 
 ### Verification module
 
@@ -225,8 +224,8 @@ and requires no production credential.
   `npm test` until it is regenerated with
   `node tools/generate-ai-gateway-artifacts.mjs --update`.
 - A high-severity public terminology violation fails `npm test`.
-- A missing architecture declaration fails pull-request CI, but local and push
-  runs still validate the required architecture files.
+- A missing architecture declaration fails pull-request CI. All runs validate
+  the required architecture files.
 - An Astro type or rendering error fails lint/build.
 - External-link availability is not a deterministic merge assertion. Verify
   relevant external links during review or a separately governed scheduled
