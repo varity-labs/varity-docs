@@ -108,6 +108,20 @@ if (!compatibilityCorpus) errors.push('compatibility retrieval corpus resolves t
 const pageKeys = [...new Set(endpointRows(compatibility).map((row) => row.key))];
 const corpusKeys = [...new Set(endpointRows(compatibilityCorpus).map((row) => row.key))];
 const endpointGuide = readFileSync(new URL('../src/content/docs/ai-gateway/endpoints.mdx', import.meta.url), 'utf8');
+const contentGuide = endpointGuide.split('### `GET /v1/videos/{id}/content`')[1]?.split('\n##')[0] ?? '';
+if (!/explicit deletion[^.]*404 video_not_found/i.test(contentGuide) ||
+    !/completed[^.]*expir[^.]*410 video_expired/i.test(contentGuide)) {
+  errors.push('video downloads must distinguish explicit deletion (404 video_not_found) from expired completed media (410 video_expired)');
+}
+const limitsGuide = readFileSync(new URL('../src/content/docs/ai-gateway/limits.mdx', import.meta.url), 'utf8');
+const videoLimits = limitsGuide.split('## Video Jobs\n')[1]?.split('\n##')[0] ?? '';
+if (!/separate[^.]*chat/i.test(videoLimits) || !videoLimits.includes('429 concurrency_limit_exceeded')) {
+  errors.push('video concurrency must be separate from chat and document the 429 refusal');
+}
+if (!videoLimits.includes('GET /v1/videos/{id}') || !/per (?:API |inference )?key/i.test(videoLimits) ||
+    !videoLimits.includes('429 rate_limit_exceeded') || !videoLimits.includes('Retry-After')) {
+  errors.push('video reads must document per-key pacing and Retry-After on 429');
+}
 for (const operation of ['POST /v1/videos/quote', 'POST /v1/videos', 'GET /v1/videos/{id}',
   'GET /v1/videos/{id}/content', 'DELETE /v1/videos/{id}']) {
   if (!pageKeys.includes(normalizePath(operation)) || !endpointGuide.includes(`\`${operation}\``)) {
