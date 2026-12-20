@@ -2018,7 +2018,7 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 | `GET`, `POST` | `/api/deployments` | List or create deployments |
 | `GET` | `/api/deployments/runs/{run_id}` | Get deployment run status |
 | `GET`, `DELETE` | `/api/deployments/{deployment_id}` | Read or delete a deployment |
-| `GET` | `/api/deployments/{deployment_id}/access-credential` | Read owner-only private application access with a Portal session |
+| `GET` | `/api/deployments/{deployment_id}/access-credential` | Read the private application credential with the deployment owner's deploy key or Developer Portal session |
 | `GET` | `/api/deployments/{deployment_id}/logs` | Read deployment logs |
 | `GET` | `/api/deployments/{deployment_id}/events` | Read deployment events |
 | `GET` | `/api/deployments/{deployment_id}/health-history` | Read durable runtime and route health history |
@@ -2027,6 +2027,8 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 | `POST` | `/api/deployments/{deployment_id}/restart` | Restart as a verified replacement |
 | `GET`, `PUT`, `DELETE` | `/api/deployments/{deployment_id}/domain` | Read, attach, or remove a custom domain |
 | `POST` | `/api/deployments/{deployment_id}/domain/verify` | Observe DNS and verify HTTPS serving |
+
+You can read private application credentials up to 10 times per account in a rolling 10-minute window. If you receive `429`, wait the number of seconds in the `Retry-After` header before trying again.
 
 ### Machines
 

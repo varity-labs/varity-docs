@@ -456,6 +456,29 @@
         }
       }
     },
+    "/capacity-map": {
+      "get": {
+        "security": [],
+        "operationId": "getCapacityMap",
+        "summary": "Get aggregate capacity geography",
+        "description": "Returns only provider-neutral region aggregates. Empty networks mean no qualifying aggregate source is currently available; they do not assert zero provider capacity.",
+        "responses": {
+          "200": {
+            "description": "Region-level capacity map",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacityMap"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
     "/deployment-capabilities": {
       "get": {
         "operationId": "getDeploymentCapabilities",
@@ -736,11 +759,14 @@
         "security": [
           {
             "PortalSession": []
+          },
+          {
+            "ApiKeyAuth": []
           }
         ],
         "operationId": "getDeploymentAccessCredential",
         "summary": "Read owner-only private application access",
-        "description": "Returns the active private application basic-auth credential only to the verified deployment owner. The response is never cacheable.",
+        "description": "Returns the active private application basic-auth credential only to the verified deployment owner (Developer Portal session or the owner's deploy API key). Reads are bounded to 10 per account per rolling 10 minutes and audited with the calling surface. The response is never cacheable.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -753,6 +779,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OwnerApplicationAccess"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The owner reached the rolling credential retrieval limit.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the owner can retry.",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicError"
+                    },
+                    {
+                      "properties": {
+                        "code": {
+                          "const": "application_access_rate_limited"
+                        },
+                        "retryable": {
+                          "const": true
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1234,6 +1294,7 @@
             "name": "since_seq",
             "in": "query",
             "required": false,
+            "description": "Applies to live lines with a sequence. Saved runtime snapshots return the same selected window for any since_seq.",
             "schema": {
               "type": "integer",
               "minimum": 0
@@ -1252,6 +1313,47 @@
             }
           },
           "409": {
+            "description": "Retry when the failed-run runtime snapshot is pending. A definite absence of runtime logs is not retryable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PublicError"
+                    },
+                    {
+                      "oneOf": [
+                        {
+                          "properties": {
+                            "code": {
+                              "const": "runtime_snapshot_pending"
+                            },
+                            "retryable": {
+                              "const": true
+                            }
+                          }
+                        },
+                        {
+                          "properties": {
+                            "code": {
+                              "const": "runtime_not_started"
+                            },
+                            "retryable": {
+                              "const": false
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "503": {
             "$ref": "#/components/responses/PublicError"
           },
           "default": {
@@ -1601,7 +1703,7 @@
             "name": "services",
             "in": "query",
             "required": false,
-            "description": "Attached services. Each service reserves and bills its own Managed Cloud preset.",
+            "description": "Attached services. Each adds only its persistent storage to the price; its container runs inside the selected plan.",
             "schema": {
               "type": "array",
               "uniqueItems": true,
@@ -2714,6 +2816,22 @@
           "execution_class",
           "profiles"
         ],
+        "if": {
+          "properties": {
+            "execution_class": {
+              "not": {
+                "const": "virtual_machine"
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "profiles": {
+              "maxItems": 1024
+            }
+          }
+        },
         "properties": {
           "execution_class": {
             "type": "string",
@@ -2724,6 +2842,7 @@
           },
           "profiles": {
             "type": "array",
+            "maxItems": 10000,
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -3145,7 +3264,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 32768,
-            "description": "Additional NVMe storage beyond the included boot disk. Only valid when execution_class is cpu_virtual_machine; omitting it means none."
+            "description": "Additional storage beyond the included boot disk: NVMe for cpu_virtual_machine, or a detachable volume (at least 1) for virtual_machine where the profile offers one. Not valid for bare_metal; omitting it means none."
           }
         }
       },
@@ -3179,7 +3298,11 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 32768,
-            "description": "Echoed additional NVMe storage priced into hourly_usd. Present exactly when the quote request carried additional_storage_gb."
+            "description": "Additional storage priced into hourly_usd: the requested size, or for virtual_machine the request rounded up to the volume offer's step. Present exactly when the quote request carried additional_storage_gb."
+          },
+          "additional_storage_note": {
+            "type": "string",
+            "description": "Present only when a virtual_machine volume was rounded up, e.g. \"Rounded up to 100 GB, the offer's volume step.\""
           },
           "hourly_usd": {
             "type": "number",
@@ -3211,6 +3334,22 @@
           "execution_class",
           "profiles"
         ],
+        "if": {
+          "properties": {
+            "execution_class": {
+              "not": {
+                "const": "virtual_machine"
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "profiles": {
+              "maxItems": 1024
+            }
+          }
+        },
         "properties": {
           "execution_class": {
             "type": "string",
@@ -3222,7 +3361,7 @@
           },
           "profiles": {
             "type": "array",
-            "maxItems": 1024,
+            "maxItems": 10000,
             "items": {
               "$ref": "#/components/schemas/MachineProfile"
             }
@@ -3480,7 +3619,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 32768,
-            "description": "Additional NVMe storage beyond the included boot disk. Only valid when execution_class is cpu_virtual_machine; omitting it means none."
+            "description": "Additional storage beyond the included boot disk: NVMe for cpu_virtual_machine, or a detachable volume (at least 1) for virtual_machine where the profile offers one. Not valid for bare_metal; omitting it means none."
           },
           "ssh_public_key": {
             "type": "string",
@@ -3516,7 +3655,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 32768,
-            "description": "Echoed additional NVMe storage. Present exactly when the create request carried additional_storage_gb."
+            "description": "Additional storage provisioned: the requested size, or for virtual_machine the request rounded up to the volume offer's step. Present exactly when the create request carried additional_storage_gb."
           },
           "operation": {
             "$ref": "#/components/schemas/MachineLifecycle"
@@ -3978,6 +4117,92 @@
           "observed_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CapacityMap": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "networks"
+        ],
+        "properties": {
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapacityNetwork"
+            }
+          }
+        }
+      },
+      "CapacityNetwork": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "network",
+          "regions"
+        ],
+        "properties": {
+          "network": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CapacityRegion"
+            }
+          }
+        }
+      },
+      "CapacityRegion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "latitude",
+          "longitude",
+          "providerCount",
+          "classes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "providerCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "classes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "cpu",
+                "gpu"
+              ]
+            }
           }
         }
       },
@@ -5164,7 +5389,8 @@
             "type": "string"
           },
           "replayed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "true when this answer replays an earlier create with the same Idempotency-Key and body; the deployment and run ids are the same."
           }
         }
       },
@@ -5360,15 +5586,32 @@
           "lines": {
             "type": "array",
             "items": {
-              "type": "object"
+              "type": [
+                "object",
+                "string"
+              ]
             }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "build",
+              "runtime_snapshot"
+            ],
+            "description": "Present for saved failed-run output."
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "count": {
             "type": "integer"
           },
           "complete": {
             "type": "boolean",
-            "description": "False when one of the bounded runtime-observation sources was unavailable."
+            "description": "Whether the source output is complete. The requested line window does not change capture completeness."
           },
           "observed_at": {
             "type": [
@@ -5385,7 +5628,15 @@
             ]
           },
           "retryable": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "A partial saved runtime snapshot is final and has retryable set to false."
+          },
+          "log_scope": {
+            "type": "string",
+            "enum": [
+              "latest_restart"
+            ],
+            "description": "Present when the saved runtime snapshot holds only the latest restart of a restarted container, never earlier restarts."
           }
         }
       },
@@ -5993,6 +6244,7 @@
               "runtime_reason",
               "route_state",
               "route_reason",
+              "serving",
               "consecutive_runtime_failures",
               "consecutive_route_failures",
               "freshness_at",
@@ -6034,6 +6286,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "serving": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Route-channel serving verdict: true when route_state is healthy, false when route_state is unhealthy or unknown, null when nothing has been observed. runtime_state is a diagnostic and never overrides it."
               },
               "consecutive_runtime_failures": {
                 "type": "integer"
@@ -6119,6 +6378,7 @@
                 "runtime_reason",
                 "route_state",
                 "route_reason",
+                "serving",
                 "route_status",
                 "observed_at"
               ],
@@ -6144,6 +6404,10 @@
                 },
                 "route_reason": {
                   "type": "string"
+                },
+                "serving": {
+                  "type": "boolean",
+                  "description": "Route-channel serving verdict for this observation."
                 },
                 "route_status": {
                   "type": [
