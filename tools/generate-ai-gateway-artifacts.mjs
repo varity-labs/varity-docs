@@ -246,6 +246,8 @@ function modelLine(model) {
   const price = model.customer_pricing;
   const rates = price.status !== 'configured'
     ? `price ${price.status}`
+    : price.unit === 'per_video_quote'
+    ? 'per_video_quote: POST /v1/videos/quote for the current price'
     : [`${price.currency} ${price.unit}`, `input ${price.input}`, `output ${price.output}`,
       `cached_input ${price.cached_input}`, ...(price.request === undefined ? [] : [`request ${price.request}`]),
       `(price set ${price.version})`].join(' ');

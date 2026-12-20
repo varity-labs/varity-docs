@@ -36,7 +36,7 @@ Do not hardcode the catalog. Resolve models at runtime from `/v1/models` and rea
 
 The catalog is not chat-only. Each entry's `capabilities.output_modalities`
 says what the model produces: `text` (chat completions), `embedding`, `image`,
-or `audio` (speech). Transcription models take `audio` in and return `text`.
+`video`, or `audio` (speech). Transcription models take `audio` in and return `text`.
 Read `availability.status` per model from the endpoint rather than from this
 page. See
 [Availability is withheld, not assumed](#availability-is-withheld-not-assumed)
@@ -51,7 +51,7 @@ route. Ids are readable human slugs, for example `glm-5-2`, `llama-3-3-70b`, and
 `unreported`, with the label `Maker not published`, when no maker evidence was
 observed.
 
-Prices are USD, taken from each model's `customer_pricing` object, and the
+Prices are in USD. Each model's `customer_pricing` tells you how to price a request. The
 `unit` differs by modality: see [Pricing](#pricing) below.
 
 This page carries no model table on purpose. A snapshot of ids, context windows,
@@ -69,8 +69,9 @@ Each entry in `data` carries these Varity fields:
 | `maker.key` | string | Stable slug of who built the model, for example `zai`; `unreported` when unknown |
 | `maker.label` | string | Human maker label, for example `Z.ai` |
 | `capabilities.input_modalities` | array | What a request may carry: `text`, `image`, `document`, `audio`, `video`. A model without `document` rejects a `document` content part with `400 input_modality_unsupported` |
-| `capabilities.output_modalities` | array | What the model produces: `text`, `embedding`, `image`, `audio` |
-| `capabilities.chat_completions` | boolean | `true` on the chat models only; image, audio, and embedding models report `false`. Read it per model |
+| `capabilities.output_modalities` | array | What the model produces: `text`, `embedding`, `image`, `audio`, `video` |
+| `capabilities.video` | object | For video models, check the model type, durations, resolutions, aspect ratios, and audio options |
+| `capabilities.chat_completions` | boolean | `true` on the chat models only; image, video, audio, and embedding models report `false`. Read it per model |
 | `capabilities.tool_calls` | boolean | `true` when the model accepts `tools` / `tool_choice`. Read it per model; a model reporting `false` rejects tools |
 | `capabilities.max_tools` | integer | The most tools one request may carry; above it the request is refused with `400 too_many_tools`. Absent means no bound is published |
 | `capabilities.max_documents_per_message` | integer | The most `document` parts one message may carry, counted per message (images do not count); above it the request is refused with `400 too_many_documents`. Absent means no bound is published |
@@ -126,9 +127,8 @@ handle `503 model_unavailable` at call time.
 
 ### Pricing
 
-Every model in the current catalog returns `customer_pricing.status: "configured"`
-with concrete numbers. The schema also allows `status: "not_configured"`, which
-carries no other fields, so branch on `status` before reading a rate:
+Check `customer_pricing.status` first. `"not_configured"` carries no rate.
+For `"configured"`, check `unit` before interpreting the numbers:
 
 ```json
 "customer_pricing": {
@@ -146,8 +146,7 @@ carries no other fields, so branch on `status` before reading a rate:
 The values are placeholders here; in the live response the rates are numbers and
 `version` and `observed_at` are strings.
 
-`currency` is always `usd`. `unit` takes one of four values, and it decides
-which fields carry the rate:
+`currency` is always `usd`. `unit` tells you where to find the rate:
 
 | `unit` | Models | Where the rate is |
 |--------|--------|-------------------|
@@ -155,6 +154,10 @@ which fields carry the rate:
 | `per_image` | Image generation and editing models | `request`, a flat price per generated image; `input`, `output`, and `cached_input` are `0` |
 | `per_million_characters` | Speech models | `input` per million characters of text; `output` and `cached_input` are `0` |
 | `per_audio_second` | Transcription models | `input` per second of audio; `output` and `cached_input` are `0` |
+| `per_video_quote` | Video models | Send the job body to `POST /v1/videos/quote`. The zero token rates are placeholders, not a free video. |
+
+The [video quote](/ai-gateway/endpoints/#video-jobs) starts no job and costs
+nothing. Creation re-quotes the request and places a hold at the new price.
 
 `request` is present only on `per_image` entries. `cached_input` is per model:
 some models price cached input tokens below `input`, others at the same rate.

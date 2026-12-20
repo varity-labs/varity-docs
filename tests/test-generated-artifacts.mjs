@@ -101,12 +101,34 @@ const normalizePath = (path) => path.replace(/\{[^}]+\}/g, '{}');
 const compatibilityCorpus = full.split('\n\n---\n\n').map((section, index, sections) =>
   index < sections.length - 1 ? `${section}\n\n---\n\n` : section)
   .find((section) => section.includes(`\nURL: ${COMPATIBILITY_URL}\n`)) ?? '';
-const endpointRows = (body) => [...body.matchAll(/^\|\s*`(GET|POST) ([^`]+)`\s*\|([^|]+)\|/gm)]
+const endpointRows = (body) => [...body.matchAll(/^\|\s*`(GET|POST|DELETE) ([^`]+)`\s*\|([^|]+)\|/gm)]
   .map(([, method, path, status]) => ({ key: `${method} ${normalizePath(path)}`, status }));
 const endpoints = [['compatibility page', compatibility], ['compatibility retrieval', compatibilityCorpus]];
 if (!compatibilityCorpus) errors.push('compatibility retrieval corpus resolves to an empty section');
 const pageKeys = [...new Set(endpointRows(compatibility).map((row) => row.key))];
 const corpusKeys = [...new Set(endpointRows(compatibilityCorpus).map((row) => row.key))];
+const endpointGuide = readFileSync(new URL('../src/content/docs/ai-gateway/endpoints.mdx', import.meta.url), 'utf8');
+for (const operation of ['POST /v1/videos/quote', 'POST /v1/videos', 'GET /v1/videos/{id}',
+  'GET /v1/videos/{id}/content', 'DELETE /v1/videos/{id}']) {
+  if (!pageKeys.includes(normalizePath(operation)) || !endpointGuide.includes(`\`${operation}\``)) {
+    errors.push(`compatibility and endpoints must document ${operation}`);
+  }
+}
+for (const [label, body] of [...endpoints, ['endpoint guide', endpointGuide]]) {
+  const quote = body.split('`POST /v1/videos/quote`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  const create = body.split('`POST /v1/videos`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  if (!/no job/i.test(quote) || !/no hold/i.test(quote) || !/no charge/i.test(quote) ||
+      !/re-quotes/i.test(create) || !/hold/i.test(create)) {
+    errors.push(`${label} must distinguish a free video quote from the hold at creation`);
+  }
+  const deletion = body.split('`DELETE /v1/videos/{id}`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  if (!/completed or failed/i.test(deletion) || !/not cancel/i.test(deletion) || !deletion.includes('409 video_not_ready')) {
+    errors.push(`${label} must distinguish video deletion from cancellation`);
+  }
+}
+if (!mirror.openapi.paths['/v1/billing/transactions'] && /`(?:GET \/v1\/billing)?\/transactions`/.test(full)) {
+  errors.push('billing and limits must not advertise uncontracted transactions');
+}
 for (const key of pageKeys.filter((key) => !corpusKeys.includes(key))) {
   errors.push(`compatibility retrieval is missing the status row for ${key}`);
 }
@@ -244,6 +266,12 @@ if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
   errors.push('contracts/ai-gateway.mirror.json holds no models');
 }
 const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
+const videoLines = catalogSnapshot.split('\n').filter((line) => line.includes('per_video_quote'));
+const quotedModels = mirror.models.filter((model) => model.privacy !== 'tee' && model.customer_pricing.unit === 'per_video_quote');
+if (!quotedModels.length || videoLines.length !== quotedModels.length ||
+    videoLines.some((line) => !line.includes('POST /v1/videos/quote') || /\b(?:input|output|cached_input|request) \d/.test(line))) {
+  errors.push('per_video_quote entries must direct readers to POST /v1/videos/quote instead of numeric rates');
+}
 if (!catalogSnapshot.includes('[live model catalog](https://ai.varity.app/v1/models)')) {
   errors.push('the catalog snapshot must link to the live model catalog for confidential models');
 }
