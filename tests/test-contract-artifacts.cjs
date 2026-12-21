@@ -259,6 +259,15 @@ const llms = read('public/llms.txt');
 const llmsFull = read('public/llms-full.txt');
 
 if (!apiReference.includes('/openapi.yaml')) errors.push('API reference must link /openapi.yaml');
+const ownerAccess = apiReference.match(
+  /^### Deployments\n\n(?:\|.*\n)+\n((?:[^|\n]+\n)+)\n### Machines$/m
+)?.[1].replace(/\s+/g, ' ') ?? '';
+if (!/deployment owner['’]s deploy key or Developer Portal session/i.test(ownerAccess) ||
+    !/private application credential/i.test(ownerAccess) ||
+    !/10 times per account in a rolling 10-minute window/.test(ownerAccess) ||
+    !/429[^.]*seconds[^.]*Retry-After/.test(ownerAccess)) {
+  errors.push('Explain owner authentication, credential read limits and 429 retry timing in the paragraph after the Deployments table');
+}
 if (!mcpReference.includes('/mcp-schema.json')) errors.push('MCP reference must link /mcp-schema.json');
 if (!mcpReference.includes('/openapi.yaml')) errors.push('MCP reference must link /openapi.yaml');
 for (const artifact of ['/openapi.yaml', '/mcp-schema.json', '/llms.txt', '/llms-full.txt']) {
