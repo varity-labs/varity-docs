@@ -110,6 +110,15 @@ const corpusKeys = [...new Set(endpointRows(compatibilityCorpus).map((row) => ro
 const endpointGuide = readFileSync(new URL('../src/content/docs/ai-gateway/endpoints.mdx', import.meta.url), 'utf8');
 const endpointCorpus = retrievalSections.find((section) =>
   section.includes('\nURL: https://docs.varity.so/ai-gateway/endpoints/\n')) ?? '';
+const createGuide = endpointGuide.split('### `POST /v1/videos`')[1]?.split('\n##')[0].replace(/\s+/g, ' ') ?? '';
+if (!/same `Idempotency-Key`[^.]*identical[^.]*same job/i.test(createGuide) ||
+    !/different body[^.]*409 duplicate_request/i.test(createGuide)) {
+  errors.push('video creation must distinguish identical retries from changed bodies under the same key');
+}
+if (!/409 video_consent_required[^.]*nothing was queued or charged/i.test(createGuide) ||
+    !/read `consent.policy_text`.*only if you agree[^.]*every[^.]*`consents`[^.]*`true`[^.]*new `Idempotency-Key`/i.test(createGuide)) {
+  errors.push('video consent must explain the refusal, policy review, acknowledgements and new key');
+}
 const contentGuide = normalizePath(endpointGuide).split('### `GET /v1/videos/{}/content`')[1]?.split('\n##')[0] ?? '';
 if (!/explicit\s+deletion[^.]*404 video_not_found/i.test(contentGuide) ||
     !/completed[^.]*expir[^.]*410 video_expired/i.test(contentGuide)) {

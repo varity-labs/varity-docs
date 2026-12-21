@@ -198,9 +198,15 @@ It starts no job, places no hold, and incurs no charge.
 ### `POST /v1/videos`
 
 Creation re-quotes the request and holds the current amount before queuing the
-job. Save the returned `id`. Reuse the same `Idempotency-Key` when retrying
-creation to get the same job. You pay only when the video completes. If
+job. Save the returned `id`. You pay only when the video completes. If
 generation fails or times out, Varity releases the hold without charging you.
+
+Reuse the same `Idempotency-Key` with an identical request body to get the
+same job. Reusing the key with a different body returns `409 duplicate_request`.
+
+If you receive `409 video_consent_required`, nothing was queued or charged.
+Read `consent.policy_text`. Only if you agree, set every field in `consents`
+to `true` and resend the updated body with a new `Idempotency-Key`.
 
 ### `GET /v1/videos/{id}`
 
