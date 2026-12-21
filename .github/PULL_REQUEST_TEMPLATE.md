@@ -10,20 +10,10 @@ _Context: what problem does this solve or what was missing?_
 
 Closes #<!-- issue number -->
 
-## Architecture impact
+## Architecture
 
-Architecture impact: none
-Reason: <!-- one concrete sentence -->
-Affected runtime services/modules: none
-Interfaces/data/security/topology changed: no
-Architecture/ADR files: none
-
-<!--
-Use exactly "Architecture impact: none" or "Architecture impact: updated".
-If updated, name the affected modules and architecture or ADR files. An
-implementation-only or copy-only change behind unchanged interfaces may use
-none. Reviewers compare this declaration with the diff.
--->
+When modules, interfaces, provenance or publication topology change, update
+`ARCHITECTURE.md` in this PR. Guidance: varity-engineering `CONTRIBUTING.md`.
 
 ## Checklist
 

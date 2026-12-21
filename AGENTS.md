@@ -21,8 +21,9 @@ not a control-plane runtime. Never edit backend, portal, CLI or MCP code from he
   orchestration or unshipped features in public prose.
 - Visual or navigation changes: inspect `http://localhost:4321` at 1440x900,
   768x900 and 390x844.
-- Complete the PR `Architecture impact` block. No gate status, live version
-  literals or release evidence in architecture files.
+- Update `ARCHITECTURE.md` in the same PR when modules, interfaces, provenance
+  or publication topology change. No gate status, live version literals or
+  release evidence in architecture files.
 - Do not restore the retired cross-repository PROPAGATION workflow; CI is
   unprivileged and checks only this checkout.
 
