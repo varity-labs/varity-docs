@@ -11,7 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import { check, fetchCreditPolicyMirror, projectModel } from '../tools/generate-ai-gateway-artifacts.mjs';
+import { check, fetchCreditPolicyMirror, projectModel, renderAiGatewayCatalog, renderAiGatewayMirror } from '../tools/generate-ai-gateway-artifacts.mjs';
 import { CREDIT_POLICY_FIELDS, creditPolicyMarkdown, creditPolicyField } from '../src/lib/credit-policy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -96,17 +96,82 @@ if (/^[ \t]+$/m.test(full)) errors.push('llms-full.txt contains whitespace-only 
 // Normalize parameter names, not endpoint meaning.
 const COMPATIBILITY_URL = 'https://docs.varity.so/ai-gateway/compatibility/';
 const compatibility = readFileSync(new URL('../src/content/docs/ai-gateway/compatibility.mdx', import.meta.url), 'utf8');
-const normalizePath = (path) => path.replace(/\{[^}]+\}/g, '{}');
+const normalizePath = (path) => path.replace(/\/\{[^}/\n]+\}/g, '/{}');
 // The final page of llms-full.txt ends without the separator.
 const compatibilityCorpus = full.split('\n\n---\n\n').map((section, index, sections) =>
   index < sections.length - 1 ? `${section}\n\n---\n\n` : section)
   .find((section) => section.includes(`\nURL: ${COMPATIBILITY_URL}\n`)) ?? '';
-const endpointRows = (body) => [...body.matchAll(/^\|\s*`(GET|POST) ([^`]+)`\s*\|([^|]+)\|/gm)]
+const endpointRows = (body) => [...body.matchAll(/^\|\s*`(GET|POST|DELETE) ([^`]+)`\s*\|([^|]+)\|/gm)]
   .map(([, method, path, status]) => ({ key: `${method} ${normalizePath(path)}`, status }));
 const endpoints = [['compatibility page', compatibility], ['compatibility retrieval', compatibilityCorpus]];
 if (!compatibilityCorpus) errors.push('compatibility retrieval corpus resolves to an empty section');
 const pageKeys = [...new Set(endpointRows(compatibility).map((row) => row.key))];
 const corpusKeys = [...new Set(endpointRows(compatibilityCorpus).map((row) => row.key))];
+const endpointGuide = readFileSync(new URL('../src/content/docs/ai-gateway/endpoints.mdx', import.meta.url), 'utf8');
+const endpointCorpus = retrievalSections.find((section) =>
+  section.includes('\nURL: https://docs.varity.so/ai-gateway/endpoints/\n')) ?? '';
+const createGuide = endpointGuide.split('### `POST /v1/videos`')[1]?.split('\n##')[0].replace(/\s+/g, ' ') ?? '';
+if (!/same `Idempotency-Key`[^.]*identical[^.]*same job/i.test(createGuide) ||
+    !/different body[^.]*409 duplicate_request/i.test(createGuide)) {
+  errors.push('video creation must distinguish identical retries from changed bodies under the same key');
+}
+if (!/409 video_consent_required[^.]*nothing was queued or charged/i.test(createGuide) ||
+    !/read `consent.policy_text`.*only if you agree[^.]*every[^.]*`consents`[^.]*`true`[^.]*new `Idempotency-Key`/i.test(createGuide)) {
+  errors.push('video consent must explain the refusal, policy review, acknowledgements and new key');
+}
+const contentGuide = normalizePath(endpointGuide).split('### `GET /v1/videos/{}/content`')[1]?.split('\n##')[0] ?? '';
+if (!/explicit\s+deletion[^.]*404 video_not_found/i.test(contentGuide) ||
+    !/completed[^.]*expir[^.]*410 video_expired/i.test(contentGuide)) {
+  errors.push('video downloads must distinguish explicit deletion (404 video_not_found) from expired completed media (410 video_expired)');
+}
+const billingGuide = readFileSync(new URL('../src/content/docs/ai-gateway/billing-and-keys.mdx', import.meta.url), 'utf8');
+for (const [label, body] of [['billing', billingGuide], ['endpoints', endpointGuide]]) {
+  if (!/generation[^.]*times out[^.]*release[^.]*hold/i.test(body) ||
+      !/expir[^.]*not refund/i.test(body)) {
+    errors.push(`${label} must distinguish a generation timeout from expiry after settlement`);
+  }
+}
+const limitsGuide = readFileSync(new URL('../src/content/docs/ai-gateway/limits.mdx', import.meta.url), 'utf8');
+const videoLimits = limitsGuide.split('## Video Jobs\n')[1]?.split('\n##')[0] ?? '';
+if (!/separate[^.]*chat/i.test(videoLimits) || !videoLimits.includes('429 concurrency_limit_exceeded')) {
+  errors.push('video concurrency must be separate from chat and document the 429 refusal');
+}
+if (!/per (?:API |inference )?key/i.test(videoLimits) ||
+    !videoLimits.includes('429 rate_limit_exceeded') || !videoLimits.includes('Retry-After')) {
+  errors.push('video reads must document per-key pacing and Retry-After on 429');
+}
+const videoOperations = Object.entries(mirror.openapi.paths)
+  .filter(([path]) => /^\/v1\/videos(?:\/|$)/.test(path))
+  .flatMap(([path, item]) => Object.keys(item)
+    .filter((method) => /^(get|post|put|patch|delete|head|options|trace)$/.test(method))
+    .map((method) => `${method.toUpperCase()} ${normalizePath(path)}`)).sort();
+if (videoOperations.length !== 5) errors.push('review video coverage: expected five contracted operations');
+for (const operation of videoOperations.filter((key) => key !== 'POST /v1/videos')) {
+  if (!normalizePath(videoLimits).includes(`\`${operation}\``)) {
+    errors.push(`video pacing must cover ${operation}`);
+  }
+}
+for (const [label, source] of [...endpoints, ['endpoint guide', endpointGuide], ['endpoint retrieval', endpointCorpus]]) {
+  const operations = [...source.matchAll(/^(?:\|\s*|### )`([A-Z]+ \/v1\/videos(?:\/[^`\n]*)?)`/gm)]
+    .map(([, key]) => normalizePath(key)).sort();
+  if (operations.join('\n') !== videoOperations.join('\n')) {
+    errors.push(`${label} must match the video contract: ${videoOperations.join(', ')}`);
+  }
+  const body = normalizePath(source);
+  const quote = body.split('`POST /v1/videos/quote`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  const create = body.split('`POST /v1/videos`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  if (!/no job/i.test(quote) || !/no hold/i.test(quote) || !/no charge/i.test(quote) ||
+      !/re-quotes/i.test(create) || !/hold/i.test(create)) {
+    errors.push(`${label} must distinguish a free video quote from the hold at creation`);
+  }
+  const deletion = body.split('`DELETE /v1/videos/{}`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  if (!/completed or failed/i.test(deletion) || !/not cancel/i.test(deletion) || !deletion.includes('409 video_not_ready')) {
+    errors.push(`${label} must distinguish video deletion from cancellation`);
+  }
+}
+if (!mirror.openapi.paths['/v1/billing/transactions'] && /`(?:GET \/v1\/billing)?\/transactions`/.test(full)) {
+  errors.push('billing and limits must not advertise uncontracted transactions');
+}
 for (const key of pageKeys.filter((key) => !corpusKeys.includes(key))) {
   errors.push(`compatibility retrieval is missing the status row for ${key}`);
 }
@@ -244,6 +309,48 @@ if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
   errors.push('contracts/ai-gateway.mirror.json holds no models');
 }
 const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
+{
+  const standard = mirror.models.find((m) => m.privacy === 'private');
+  const tee = { ...standard, id: 'a-confidential', privacy: 'tee', privacy_routes: ['tee'],
+    capabilities: { ...standard.capabilities, privacy: 'tee', privacy_routes: ['tee'] } };
+  const snapshot = (...data) => renderAiGatewayMirror(mirror.openapi, { data });
+  const expected = snapshot(standard);
+  if (mirror.models.some((m) => m.privacy === 'tee') ||
+      snapshot(standard, tee) !== expected || snapshot({ ...tee, id: 'b-confidential' }, standard) !== expected) {
+    errors.push('replica-local TEE membership must not enter the static mirror');
+  }
+  for (const change of [{ id: 'other' }, { privacy: 'anonymized',
+    capabilities: { ...standard.capabilities, privacy: 'anonymized', privacy_routes: ['anonymized'] } },
+    { capabilities: { ...standard.capabilities, tool_calls: !standard.capabilities.tool_calls } },
+    { customer_pricing: { ...standard.customer_pricing, version: 'changed' } }]) {
+    if (snapshot({ ...standard, ...change }) === expected) errors.push('published model drift must change the mirror');
+  }
+  for (const rows of [[tee], [standard, { ...tee, id: '' }], [standard, { ...tee, privacy: 'unknown' }],
+    [standard, { ...tee, privacy: 'private' }], [standard, tee, tee],
+    [{ ...standard, confidential: { modes: ['tee'] } }],
+    [{ ...standard, privacy_routes: ['tee'] }],
+    [{ ...standard, capabilities: { ...standard.capabilities, privacy_routes: ['private', 'tee'] } }],
+    [{ ...standard, privacy_routes: [], capabilities: { ...standard.capabilities, privacy_routes: ['private'] } }],
+    [standard, { ...tee, privacy_routes: ['private'], capabilities: { ...tee.capabilities, privacy_routes: ['private'] } }]]) {
+    try {
+      snapshot(...rows);
+      errors.push('invalid or empty static catalog accepted');
+    } catch (error) {
+      if (!/catalog/.test(error.message)) throw error;
+    }
+  }
+  snapshot({ ...standard, privacy_routes: [], capabilities: { ...standard.capabilities, privacy_routes: [] } });
+  if (renderAiGatewayCatalog({ openapi: mirror.openapi, models: [standard, tee] }) !==
+      renderAiGatewayCatalog({ openapi: mirror.openapi, models: [standard] })) {
+    errors.push('injected confidential row reached the published catalog');
+  }
+}
+const videoLines = catalogSnapshot.split('\n').filter((line) => line.includes('per_video_quote'));
+const quotedModels = mirror.models.filter((model) => model.privacy !== 'tee' && model.customer_pricing.unit === 'per_video_quote');
+if (!quotedModels.length || videoLines.length !== quotedModels.length ||
+    videoLines.some((line) => !line.includes('POST /v1/videos/quote') || /\b(?:input|output|cached_input|request) \d/.test(line))) {
+  errors.push('per_video_quote entries must direct readers to POST /v1/videos/quote instead of numeric rates');
+}
 if (!catalogSnapshot.includes('[live model catalog](https://ai.varity.app/v1/models)')) {
   errors.push('the catalog snapshot must link to the live model catalog for confidential models');
 }

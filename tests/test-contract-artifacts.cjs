@@ -50,8 +50,34 @@ if (openapi) {
   if (!openapi.info?.title || !openapi.info?.version) errors.push('OpenAPI info title and version are required');
   if (!Array.isArray(openapi.servers) || openapi.servers.length === 0) errors.push('OpenAPI must declare a public server');
   if (!openapi.paths || Object.keys(openapi.paths).length === 0) errors.push('OpenAPI must declare at least one path');
-  if (!openapi.paths?.['/deployments/{deployment_id}/access-credential']?.get) {
-    errors.push('OpenAPI projection must include owner application access');
+  const access = openapi.paths?.['/deployments/{deployment_id}/access-credential']?.get;
+  const alternatives = access?.security?.map((rule) => Object.keys(rule).join('+')).sort();
+  if (alternatives?.join(',') !== 'ApiKeyAuth,PortalSession') {
+    errors.push('Owner access must accept a deploy key or a Portal session independently');
+  }
+  const retry = access?.responses?.[429]?.headers?.['Retry-After'];
+  if (!retry?.required || retry.schema?.type !== 'integer' || retry.schema.minimum !== 1) {
+    errors.push('Owner access 429 must require Retry-After in positive seconds');
+  }
+
+  const schemas = openapi.components?.schemas;
+  for (const name of ['MachineProfileCatalog', 'PublicGpuProfileCatalog']) {
+    const catalog = schemas?.[name];
+    if (catalog?.properties?.profiles?.maxItems !== 10000 ||
+        catalog.if?.properties?.execution_class?.not?.const !== 'virtual_machine' ||
+        catalog.then?.properties?.profiles?.maxItems !== 1024) {
+      errors.push(`${name} must allow 10000 virtual_machine profiles and cap other classes at 1024`);
+    }
+  }
+  const summary = schemas?.HealthHistory?.properties?.summary;
+  const serving = summary?.properties?.serving?.type;
+  if (!summary?.required?.includes('serving') || !serving?.includes('boolean') || !serving.includes('null')) {
+    errors.push('Health summary must require a nullable boolean serving verdict');
+  }
+  const logs = schemas?.LogList?.properties;
+  if (!logs?.log_scope?.enum?.includes('latest_restart') || logs?.retryable?.type !== 'boolean' ||
+      !logs?.warning_code?.enum?.includes('runtime_not_started')) {
+    errors.push('LogList must describe latest_restart scope, retryability and runtime_not_started');
   }
 
   const operationIds = [];
@@ -233,6 +259,15 @@ const llms = read('public/llms.txt');
 const llmsFull = read('public/llms-full.txt');
 
 if (!apiReference.includes('/openapi.yaml')) errors.push('API reference must link /openapi.yaml');
+const ownerAccess = apiReference.match(
+  /^### Deployments\n\n(?:\|.*\n)+\n((?:[^|\n]+\n)+)\n### Machines$/m
+)?.[1].replace(/\s+/g, ' ') ?? '';
+if (!/deployment owner['’]s deploy key or Developer Portal session/i.test(ownerAccess) ||
+    !/private application credential/i.test(ownerAccess) ||
+    !/10 times per account in a rolling 10-minute window/.test(ownerAccess) ||
+    !/429[^.]*seconds[^.]*Retry-After/.test(ownerAccess)) {
+  errors.push('Explain owner authentication, credential read limits and 429 retry timing in the paragraph after the Deployments table');
+}
 if (!mcpReference.includes('/mcp-schema.json')) errors.push('MCP reference must link /mcp-schema.json');
 if (!mcpReference.includes('/openapi.yaml')) errors.push('MCP reference must link /openapi.yaml');
 for (const artifact of ['/openapi.yaml', '/mcp-schema.json', '/llms.txt', '/llms-full.txt']) {

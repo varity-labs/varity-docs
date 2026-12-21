@@ -96,9 +96,12 @@ calls. The built site does not depend on those repositories or their secrets.
   `public/mcp-schema.json`, and generates `public/openapi.yaml` from the
   checked-in mirror `contracts/openapi.platform.mirror.json`. `llms-full.txt`
   also renders the AI Gateway capability matrix, operations, capability fields
-  and one line per model from `contracts/ai-gateway.mirror.json` (exact
+  and one line per non-TEE model from `contracts/ai-gateway.mirror.json` (exact
   `https://ai.varity.app/v1/openapi.json` plus a stable projection of
-  `/v1/models`), and the funding terms (plans, Free allowance, top-ups, closed
+  `/v1/models` excluding confidential rows, whose membership depends on fresh
+  replica-local attestation). Readers look up confidential models in the live
+  catalog. `check:live` compares the entire serialized projection byte for byte.
+  The corpus also renders the funding terms (plans, Free allowance, top-ups, closed
   billing codes) from `contracts/credit-policy.mirror.json` (`credit_policy` in
   `https://varity.app/api/pricing`). Pages render the same credit-policy fields
   through `src/components/CreditPolicy.astro`; both renderers share

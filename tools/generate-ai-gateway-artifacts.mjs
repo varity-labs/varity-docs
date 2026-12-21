@@ -18,7 +18,7 @@
  * `contracts/ai-gateway.mirror.json` holds the AI Gateway's two public facts:
  * the exact https://ai.varity.app/v1/openapi.json ("Varity AI Gateway API", a
  * DIFFERENT document from the platform one, R41) and a stable projection of
- * https://ai.varity.app/v1/models. llms-full.txt renders the funding terms, the
+ * non-TEE rows from https://ai.varity.app/v1/models. llms-full.txt renders the funding terms, the
  * capability field meanings and one line per model from it, so an LLM reading
  * the docs gets the live catalog instead of prose quantifiers ("most", "a
  * subset", a named cheapest model) that went stale within a week of being
@@ -234,10 +234,43 @@ export function projectModel(model) {
   };
 }
 
+// The projection drops the top-level routes and confidential metadata. Check
+// both copies first, including on rows that will not enter the static mirror.
+function consistentRoutes({ privacy, privacy_routes: routes, capabilities, confidential }) {
+  if (privacy !== 'tee' && confidential !== undefined) return false;
+  const copy = capabilities.privacy_routes;
+  for (const list of [routes, copy]) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || new Set(list).size !== list.length) return false;
+    if (!list.length) continue;
+    if (list.some((route) => !['private', 'anonymized', 'tee'].includes(route) ||
+        (route === 'tee') !== (privacy === 'tee'))) return false;
+    if (!list.includes(privacy) || (privacy === 'anonymized' && list.includes('private'))) return false;
+  }
+  return routes === undefined || copy === undefined ||
+    (routes.length === copy.length && routes.every((route) => copy.includes(route)));
+}
+
 export function renderAiGatewayMirror(openapi, models) {
-  const projected = (models.data ?? []).map(projectModel).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // Validate before excluding replica-local membership. A malformed privacy
+  // class must never silently remove a published model or publish a TEE row.
+  const ids = new Set();
+  for (const model of models.data) {
+    const id = model?.id;
+    if (typeof id !== 'string' || !id.trim() || ids.has(id) ||
+        !['private', 'anonymized', 'tee'].includes(model.privacy) ||
+        (model.privacy === 'tee') !== id.endsWith('-confidential') ||
+        model.capabilities?.privacy !== model.privacy || !consistentRoutes(model)) {
+      throw new Error('invalid model identity or privacy in AI Gateway catalog');
+    }
+    ids.add(id);
+  }
+  const projected = models.data.filter(isStaticModel).map(projectModel).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (!projected.length) throw new Error('refusing to mirror an empty static catalog');
   return `${JSON.stringify({ openapi, models: projected }, null, 2)}\n`;
 }
+
+const isStaticModel = (model) => model.privacy !== 'tee' && !model.id.endsWith('-confidential');
 
 const flag = (value) => (value === true ? 'yes' : value === false ? 'no' : 'unknown');
 
@@ -246,6 +279,8 @@ function modelLine(model) {
   const price = model.customer_pricing;
   const rates = price.status !== 'configured'
     ? `price ${price.status}`
+    : price.unit === 'per_video_quote'
+    ? 'per_video_quote: POST /v1/videos/quote for the current price'
     : [`${price.currency} ${price.unit}`, `input ${price.input}`, `output ${price.output}`,
       `cached_input ${price.cached_input}`, ...(price.request === undefined ? [] : [`request ${price.request}`]),
       `(price set ${price.version})`].join(' ');
@@ -256,10 +291,10 @@ function modelLine(model) {
 }
 
 /** The AI Gateway section of llms-full.txt, rendered only from the checked-in mirror. */
-function renderAiGatewayCatalog(mirror) {
+export function renderAiGatewayCatalog(mirror) {
   const fields = mirror.openapi.components?.schemas?.Model?.properties?.capabilities?.properties ?? {};
   const matrix = mirror.openapi['x-varity-capability-matrix'] ?? {};
-  const models = mirror.models.filter((model) => model.privacy !== 'tee');
+  const models = mirror.models.filter(isStaticModel);
   const operations = Object.entries(mirror.openapi.paths ?? {}).flatMap(([route, ops]) => Object.entries(ops)
     .filter(([method]) => method !== 'parameters')
     .map(([method, op]) => `- ${method.toUpperCase()} ${route}${op.summary ? `: ${op.summary}` : ''}`));

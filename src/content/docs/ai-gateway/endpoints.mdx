@@ -182,6 +182,49 @@ curl https://ai.varity.app/v1/audio/transcriptions \
 decoded audio must be under 25 MB. Optional: `audio.filename`,
 `response_format` (`json` or `text`), `language`, and `timestamps`.
 
+## Video Jobs
+
+Use your inference key as a bearer token. Choose a model with `video` in
+`capabilities.output_modalities`. Check `capabilities.video` for supported
+durations, resolutions, and aspect ratios.
+
+### `POST /v1/videos/quote`
+
+Send the same JSON body you plan to use for creation, including `model` and
+exactly one of `seconds` or `duration`. Include `image_url` for image-to-video
+or `video_url` for video-to-video. The quote is a price preview for your key.
+It starts no job, places no hold, and incurs no charge.
+
+### `POST /v1/videos`
+
+Creation re-quotes the request and holds the current amount before queuing the
+job. Save the returned `id`. You pay only when the video completes. If
+generation fails or times out, Varity releases the hold without charging you.
+
+Reuse the same `Idempotency-Key` with an identical request body to get the
+same job. Reusing the key with a different body returns `409 duplicate_request`.
+
+If you receive `409 video_consent_required`, nothing was queued or charged.
+Read `consent.policy_text`. Only if you agree, set every field in `consents`
+to `true` and resend the updated body with a new `Idempotency-Key`.
+
+### `GET /v1/videos/{id}`
+
+Poll until the status is `completed` or `failed`. Status refreshes at most
+once every five seconds.
+
+### `GET /v1/videos/{id}/content`
+
+Download the completed MP4 as the job owner. There is no public URL.
+While generating, the endpoint returns `409 video_not_ready`. After explicit
+deletion, it returns `404 video_not_found`. If the completed video expires,
+the download returns `410 video_expired`. Expiry does not refund the charge.
+
+### `DELETE /v1/videos/{id}`
+
+Delete a completed or failed job and its media. This does not cancel generation.
+If the job is still running, the endpoint returns `409 video_not_ready`.
+
 ## Your Account, With An Inference Key
 
 ```bash
