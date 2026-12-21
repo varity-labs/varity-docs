@@ -29,6 +29,11 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `GET /v1/models` | **Supported.** Public, no key required. |
 | `POST /v1/embeddings` | **Supported.** Requires a bearer API key. Only a model whose `capabilities.output_modalities` includes `embedding` is routable. |
 | `POST /v1/images/generations` | **Supported.** Requires a bearer API key. Image-capable models only; results are returned inline as base64 and never stored. |
+| `POST /v1/videos/quote` | **Supported.** Varity extension. Preview the price for the same body as creation. No job, no hold, no charge. |
+| `POST /v1/videos` | **Supported.** Re-quotes the request, holds the amount, and queues a [video job](/ai-gateway/endpoints/#video-jobs). Only completed jobs are charged. |
+| `GET /v1/videos/{id}` | **Supported.** Poll for `completed` or `failed`. |
+| `GET /v1/videos/{id}/content` | **Supported.** Download the completed MP4 as the job owner. While generating, returns `409 video_not_ready`. |
+| `DELETE /v1/videos/{id}` | **Supported.** Deletes a completed or failed job and its media. It does not cancel generation; an active job returns `409 video_not_ready`. |
 | `POST /v1/images/edits` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with base64 image data (`image/png`, `image/jpeg`, `image/webp`); a source image or mask at or above 25 MB is rejected. |
 | `POST /v1/audio/transcriptions` | **Supported.** Requires a bearer API key. The OpenAI SDK's `multipart/form-data` upload, or JSON with the audio as a base64 typed part; the model must advertise `capabilities.transcription`. Returns JSON, or plain text when `response_format` is `text`. No streaming mode. |
 | `POST /v1/audio/speech` | **Supported.** Requires a bearer API key. The model must advertise `capabilities.speech` and the format must be one of its `capabilities.speech_formats`. Returns audio bytes with a matching `audio/*` content type; `stream: true` gives a chunked binary response, not SSE. |
@@ -91,11 +96,11 @@ against one model can be unsupported on another.
 
 | Capability | Models supporting it |
 |------------|----------------------|
-| `chat_completions` | The chat models; image, audio, and embedding models report `false` |
+| `chat_completions` | The chat models; image, video, audio, and embedding models report `false` |
 | `streaming` | Chat models reporting `streaming: true` |
 | `tool_calls` | Chat models reporting `tool_calls: true` |
 | `streaming_tool_calls` | Chat models reporting `streaming_tool_calls: true` |
-| `output_modalities` | `text`, `embedding`, `image`, or `audio`: the route a model belongs on |
+| `output_modalities` | `text`, `embedding`, `image`, `video`, or `audio`: the route a model belongs on |
 | `transcription`, `speech` | The audio models, each on exactly one of the two audio routes |
 
 ### Check tool calling per model
