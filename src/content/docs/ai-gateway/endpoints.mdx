@@ -199,8 +199,8 @@ It starts no job, places no hold, and incurs no charge.
 
 Creation re-quotes the request and holds the current amount before queuing the
 job. Save the returned `id`. Reuse the same `Idempotency-Key` when retrying
-creation to get the same job. You pay only when the video completes. A failed
-or expired job releases the hold without a charge.
+creation to get the same job. You pay only when the video completes. If
+generation fails or times out, Varity releases the hold without charging you.
 
 ### `GET /v1/videos/{id}`
 
@@ -210,8 +210,9 @@ once every five seconds.
 ### `GET /v1/videos/{id}/content`
 
 Download the completed MP4 as the job owner. There is no public URL.
-While generating, the endpoint returns `409 video_not_ready`. After expiry
-or deletion, it returns `410 video_expired`.
+While generating, the endpoint returns `409 video_not_ready`. After explicit
+deletion, it returns `404 video_not_found`. If the completed video expires,
+the download returns `410 video_expired`. Expiry does not refund the charge.
 
 ### `DELETE /v1/videos/{id}`
 

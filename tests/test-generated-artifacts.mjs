@@ -96,7 +96,7 @@ if (/^[ \t]+$/m.test(full)) errors.push('llms-full.txt contains whitespace-only 
 // Normalize parameter names, not endpoint meaning.
 const COMPATIBILITY_URL = 'https://docs.varity.so/ai-gateway/compatibility/';
 const compatibility = readFileSync(new URL('../src/content/docs/ai-gateway/compatibility.mdx', import.meta.url), 'utf8');
-const normalizePath = (path) => path.replace(/\{[^}]+\}/g, '{}');
+const normalizePath = (path) => path.replace(/\/\{[^}/\n]+\}/g, '/{}');
 // The final page of llms-full.txt ends without the separator.
 const compatibilityCorpus = full.split('\n\n---\n\n').map((section, index, sections) =>
   index < sections.length - 1 ? `${section}\n\n---\n\n` : section)
@@ -108,34 +108,54 @@ if (!compatibilityCorpus) errors.push('compatibility retrieval corpus resolves t
 const pageKeys = [...new Set(endpointRows(compatibility).map((row) => row.key))];
 const corpusKeys = [...new Set(endpointRows(compatibilityCorpus).map((row) => row.key))];
 const endpointGuide = readFileSync(new URL('../src/content/docs/ai-gateway/endpoints.mdx', import.meta.url), 'utf8');
-const contentGuide = endpointGuide.split('### `GET /v1/videos/{id}/content`')[1]?.split('\n##')[0] ?? '';
-if (!/explicit deletion[^.]*404 video_not_found/i.test(contentGuide) ||
+const endpointCorpus = retrievalSections.find((section) =>
+  section.includes('\nURL: https://docs.varity.so/ai-gateway/endpoints/\n')) ?? '';
+const contentGuide = normalizePath(endpointGuide).split('### `GET /v1/videos/{}/content`')[1]?.split('\n##')[0] ?? '';
+if (!/explicit\s+deletion[^.]*404 video_not_found/i.test(contentGuide) ||
     !/completed[^.]*expir[^.]*410 video_expired/i.test(contentGuide)) {
   errors.push('video downloads must distinguish explicit deletion (404 video_not_found) from expired completed media (410 video_expired)');
+}
+const billingGuide = readFileSync(new URL('../src/content/docs/ai-gateway/billing-and-keys.mdx', import.meta.url), 'utf8');
+for (const [label, body] of [['billing', billingGuide], ['endpoints', endpointGuide]]) {
+  if (!/generation[^.]*times out[^.]*release[^.]*hold/i.test(body) ||
+      !/expir[^.]*not refund/i.test(body)) {
+    errors.push(`${label} must distinguish a generation timeout from expiry after settlement`);
+  }
 }
 const limitsGuide = readFileSync(new URL('../src/content/docs/ai-gateway/limits.mdx', import.meta.url), 'utf8');
 const videoLimits = limitsGuide.split('## Video Jobs\n')[1]?.split('\n##')[0] ?? '';
 if (!/separate[^.]*chat/i.test(videoLimits) || !videoLimits.includes('429 concurrency_limit_exceeded')) {
   errors.push('video concurrency must be separate from chat and document the 429 refusal');
 }
-if (!videoLimits.includes('GET /v1/videos/{id}') || !/per (?:API |inference )?key/i.test(videoLimits) ||
+if (!/per (?:API |inference )?key/i.test(videoLimits) ||
     !videoLimits.includes('429 rate_limit_exceeded') || !videoLimits.includes('Retry-After')) {
   errors.push('video reads must document per-key pacing and Retry-After on 429');
 }
-for (const operation of ['POST /v1/videos/quote', 'POST /v1/videos', 'GET /v1/videos/{id}',
-  'GET /v1/videos/{id}/content', 'DELETE /v1/videos/{id}']) {
-  if (!pageKeys.includes(normalizePath(operation)) || !endpointGuide.includes(`\`${operation}\``)) {
-    errors.push(`compatibility and endpoints must document ${operation}`);
+const videoOperations = Object.entries(mirror.openapi.paths)
+  .filter(([path]) => /^\/v1\/videos(?:\/|$)/.test(path))
+  .flatMap(([path, item]) => Object.keys(item)
+    .filter((method) => /^(get|post|put|patch|delete|head|options|trace)$/.test(method))
+    .map((method) => `${method.toUpperCase()} ${normalizePath(path)}`)).sort();
+if (videoOperations.length !== 5) errors.push('review video coverage: expected five contracted operations');
+for (const operation of videoOperations.filter((key) => key !== 'POST /v1/videos')) {
+  if (!normalizePath(videoLimits).includes(`\`${operation}\``)) {
+    errors.push(`video pacing must cover ${operation}`);
   }
 }
-for (const [label, body] of [...endpoints, ['endpoint guide', endpointGuide]]) {
+for (const [label, source] of [...endpoints, ['endpoint guide', endpointGuide], ['endpoint retrieval', endpointCorpus]]) {
+  const operations = [...source.matchAll(/^(?:\|\s*|### )`([A-Z]+ \/v1\/videos(?:\/[^`\n]*)?)`/gm)]
+    .map(([, key]) => normalizePath(key)).sort();
+  if (operations.join('\n') !== videoOperations.join('\n')) {
+    errors.push(`${label} must match the video contract: ${videoOperations.join(', ')}`);
+  }
+  const body = normalizePath(source);
   const quote = body.split('`POST /v1/videos/quote`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
   const create = body.split('`POST /v1/videos`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
   if (!/no job/i.test(quote) || !/no hold/i.test(quote) || !/no charge/i.test(quote) ||
       !/re-quotes/i.test(create) || !/hold/i.test(create)) {
     errors.push(`${label} must distinguish a free video quote from the hold at creation`);
   }
-  const deletion = body.split('`DELETE /v1/videos/{id}`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
+  const deletion = body.split('`DELETE /v1/videos/{}`')[1]?.trimStart().split(/\n\n|\n\|/)[0] ?? '';
   if (!/completed or failed/i.test(deletion) || !/not cancel/i.test(deletion) || !deletion.includes('409 video_not_ready')) {
     errors.push(`${label} must distinguish video deletion from cancellation`);
   }

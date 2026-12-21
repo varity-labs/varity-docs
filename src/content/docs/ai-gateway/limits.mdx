@@ -16,12 +16,12 @@ The AI Gateway (`https://ai.varity.app/v1`) is a separate surface from the
 Varity platform API and enforces its own budgets. Nothing on
 [Rate Limits](/api/limits/) applies here, and nothing here applies there.
 
-Two different mechanisms are at work, and they return different headers. Read
-the one that covers the route you are calling.
+Limits and response headers depend on the route you call.
 
 | Routes | Bound | Where it comes from |
 |--------|-------|---------------------|
 | Inference (`/v1/chat/completions`, `/v1/embeddings`, `/v1/images/*`, `/v1/audio/*`) | 120 requests per minute **and** 31 concurrent requests on the standard tier | Admission, per account |
+| [Video jobs](#video-jobs) | Separate concurrency for asynchronous jobs; shared pacing for quotes, status, downloads and deletion | Admission for creation; per-key pacing for the other routes |
 | Inference reads (`/v1/inference/policy`, `/requests`, `/usage`, `/performance`) | 120 requests per 60-second window | A request budget, per account |
 | `GET /v1/models`, `GET /v1/openapi.json` | No credential and no request budget | Public discovery |
 | Account routes (`/v1/keys*`, `/v1/billing/*`, `PUT /v1/inference/policy`) | See [Account routes](#account-routes) | A request budget, per account |
@@ -63,7 +63,7 @@ the account has no admission policy yet. Absent means "no bound to state", not
 Higher limits are available on an enterprise agreement.
 
 <Aside type="caution">
-`limits_scope: "account"` means the budget is shared. Every API key your account
+For synchronous inference, `limits_scope: "account"` means the budget is shared. Every API key your account
 owns draws from the same per-minute budget and the same concurrent slots, and so
 does the Developer Portal Playground. The gateway runs on more than one replica,
 and the bounds are counted across all of them, so **do not multiply a limit by the
@@ -226,6 +226,18 @@ budget. Its code is `upstream_rate_limited`, its `failure_domain` is
 the provider published its own reset**; when the provider did not, no
 `Retry-After` is sent. Branch on `error.code`, not on the status, to tell a
 Varity budget refusal from provider backpressure.
+
+## Video Jobs
+
+`POST /v1/videos` counts against asynchronous job concurrency, separate from
+chat. If creation returns `429 concurrency_limit_exceeded`, wait for an
+active job to finish before retrying.
+
+Quotes (`POST /v1/videos/quote`), status checks (`GET /v1/videos/{id}`),
+downloads (`GET /v1/videos/{id}/content`) and deletion (`DELETE /v1/videos/{id}`)
+share a 60-second window per inference key on each gateway replica, not a
+fleet-wide quota. On `429 rate_limit_exceeded`, wait for the interval in
+`Retry-After` before making another request in this group.
 
 ## Inference Reads: 120 Per 60 Seconds
 
