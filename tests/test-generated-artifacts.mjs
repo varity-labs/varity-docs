@@ -11,7 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import { check, fetchCreditPolicyMirror, projectModel } from '../tools/generate-ai-gateway-artifacts.mjs';
+import { check, fetchCreditPolicyMirror, projectModel, renderAiGatewayCatalog, renderAiGatewayMirror } from '../tools/generate-ai-gateway-artifacts.mjs';
 import { CREDIT_POLICY_FIELDS, creditPolicyMarkdown, creditPolicyField } from '../src/lib/credit-policy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -300,6 +300,35 @@ if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
   errors.push('contracts/ai-gateway.mirror.json holds no models');
 }
 const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
+{
+  const standard = mirror.models.find((m) => m.privacy === 'private');
+  const tee = { ...standard, id: 'a-confidential', privacy: 'tee',
+    capabilities: { ...standard.capabilities, privacy: 'tee' } };
+  const snapshot = (...data) => renderAiGatewayMirror(mirror.openapi, { data });
+  const expected = snapshot(standard);
+  if (mirror.models.some((m) => m.privacy === 'tee') ||
+      snapshot(standard, tee) !== expected || snapshot({ ...tee, id: 'b-confidential' }, standard) !== expected) {
+    errors.push('replica-local TEE membership must not enter the static mirror');
+  }
+  for (const change of [{ id: 'other' }, { privacy: 'anonymized', capabilities: { ...standard.capabilities, privacy: 'anonymized' } },
+    { capabilities: { ...standard.capabilities, tool_calls: !standard.capabilities.tool_calls } },
+    { customer_pricing: { ...standard.customer_pricing, version: 'changed' } }]) {
+    if (snapshot({ ...standard, ...change }) === expected) errors.push('published model drift must change the mirror');
+  }
+  for (const rows of [[tee], [standard, { ...tee, id: '' }], [standard, { ...tee, privacy: 'unknown' }],
+    [standard, { ...tee, privacy: 'private' }], [standard, tee, tee]]) {
+    try {
+      snapshot(...rows);
+      errors.push('invalid or empty static catalog accepted');
+    } catch (error) {
+      if (!/catalog/.test(error.message)) throw error;
+    }
+  }
+  if (renderAiGatewayCatalog({ openapi: mirror.openapi, models: [standard, tee] }) !==
+      renderAiGatewayCatalog({ openapi: mirror.openapi, models: [standard] })) {
+    errors.push('injected confidential row reached the published catalog');
+  }
+}
 const videoLines = catalogSnapshot.split('\n').filter((line) => line.includes('per_video_quote'));
 const quotedModels = mirror.models.filter((model) => model.privacy !== 'tee' && model.customer_pricing.unit === 'per_video_quote');
 if (!quotedModels.length || videoLines.length !== quotedModels.length ||
