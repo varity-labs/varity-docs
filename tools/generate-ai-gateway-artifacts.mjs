@@ -234,6 +234,23 @@ export function projectModel(model) {
   };
 }
 
+// The projection drops the top-level routes and confidential metadata. Check
+// both copies first, including on rows that will not enter the static mirror.
+function consistentRoutes({ privacy, privacy_routes: routes, capabilities, confidential }) {
+  if (privacy !== 'tee' && confidential !== undefined) return false;
+  const copy = capabilities.privacy_routes;
+  for (const list of [routes, copy]) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || new Set(list).size !== list.length) return false;
+    if (!list.length) continue;
+    if (list.some((route) => !['private', 'anonymized', 'tee'].includes(route) ||
+        (route === 'tee') !== (privacy === 'tee'))) return false;
+    if (!list.includes(privacy) || (privacy === 'anonymized' && list.includes('private'))) return false;
+  }
+  return routes === undefined || copy === undefined ||
+    (routes.length === copy.length && routes.every((route) => copy.includes(route)));
+}
+
 export function renderAiGatewayMirror(openapi, models) {
   // Validate before excluding replica-local membership. A malformed privacy
   // class must never silently remove a published model or publish a TEE row.
@@ -243,7 +260,7 @@ export function renderAiGatewayMirror(openapi, models) {
     if (typeof id !== 'string' || !id.trim() || ids.has(id) ||
         !['private', 'anonymized', 'tee'].includes(model.privacy) ||
         (model.privacy === 'tee') !== id.endsWith('-confidential') ||
-        model.capabilities?.privacy !== model.privacy) {
+        model.capabilities?.privacy !== model.privacy || !consistentRoutes(model)) {
       throw new Error('invalid model identity or privacy in AI Gateway catalog');
     }
     ids.add(id);

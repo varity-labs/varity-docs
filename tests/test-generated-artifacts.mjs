@@ -302,21 +302,27 @@ if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
 const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
 {
   const standard = mirror.models.find((m) => m.privacy === 'private');
-  const tee = { ...standard, id: 'a-confidential', privacy: 'tee',
-    capabilities: { ...standard.capabilities, privacy: 'tee' } };
+  const tee = { ...standard, id: 'a-confidential', privacy: 'tee', privacy_routes: ['tee'],
+    capabilities: { ...standard.capabilities, privacy: 'tee', privacy_routes: ['tee'] } };
   const snapshot = (...data) => renderAiGatewayMirror(mirror.openapi, { data });
   const expected = snapshot(standard);
   if (mirror.models.some((m) => m.privacy === 'tee') ||
       snapshot(standard, tee) !== expected || snapshot({ ...tee, id: 'b-confidential' }, standard) !== expected) {
     errors.push('replica-local TEE membership must not enter the static mirror');
   }
-  for (const change of [{ id: 'other' }, { privacy: 'anonymized', capabilities: { ...standard.capabilities, privacy: 'anonymized' } },
+  for (const change of [{ id: 'other' }, { privacy: 'anonymized',
+    capabilities: { ...standard.capabilities, privacy: 'anonymized', privacy_routes: ['anonymized'] } },
     { capabilities: { ...standard.capabilities, tool_calls: !standard.capabilities.tool_calls } },
     { customer_pricing: { ...standard.customer_pricing, version: 'changed' } }]) {
     if (snapshot({ ...standard, ...change }) === expected) errors.push('published model drift must change the mirror');
   }
   for (const rows of [[tee], [standard, { ...tee, id: '' }], [standard, { ...tee, privacy: 'unknown' }],
-    [standard, { ...tee, privacy: 'private' }], [standard, tee, tee]]) {
+    [standard, { ...tee, privacy: 'private' }], [standard, tee, tee],
+    [{ ...standard, confidential: { modes: ['tee'] } }],
+    [{ ...standard, privacy_routes: ['tee'] }],
+    [{ ...standard, capabilities: { ...standard.capabilities, privacy_routes: ['private', 'tee'] } }],
+    [{ ...standard, privacy_routes: [], capabilities: { ...standard.capabilities, privacy_routes: ['private'] } }],
+    [standard, { ...tee, privacy_routes: ['private'], capabilities: { ...tee.capabilities, privacy_routes: ['private'] } }]]) {
     try {
       snapshot(...rows);
       errors.push('invalid or empty static catalog accepted');
@@ -324,6 +330,7 @@ const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1
       if (!/catalog/.test(error.message)) throw error;
     }
   }
+  snapshot({ ...standard, privacy_routes: [], capabilities: { ...standard.capabilities, privacy_routes: [] } });
   if (renderAiGatewayCatalog({ openapi: mirror.openapi, models: [standard, tee] }) !==
       renderAiGatewayCatalog({ openapi: mirror.openapi, models: [standard] })) {
     errors.push('injected confidential row reached the published catalog');
