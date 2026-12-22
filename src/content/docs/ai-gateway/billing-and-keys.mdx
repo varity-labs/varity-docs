@@ -85,13 +85,18 @@ spends. Send two headers from your server on an inference request:
 | Header | Value |
 |--------|-------|
 | `X-Varity-End-User` | Your id for the person: 1 to 64 printable ASCII characters. Use a stable pseudonym, not an email address. Without this header the gateway reads `safety_identifier` from the body, then `user`. |
-| `X-Varity-End-User-Budget-Usd` | The most this person may spend in the current period, in USD, from 0 to 10000. |
+| `X-Varity-End-User-Budget-Usd` | The spending limit for this person in the current calendar month (UTC), in USD, from 0 to 10000. |
 
 The budget counts what you are charged: the charge of each finished request plus
 the amount held for each request still running. It counts every request this
-person made in the period, also those sent without the budget header. A request
-that would go over the budget is refused with `429 budget_exceeded` before a
-model runs. A key's `upstream_budget_usd` counts spend in the same way.
+person made in the month, also those sent without the budget header. A key's
+`upstream_budget_usd` counts spend in the same way.
+
+Before a model runs, Varity holds the most it expects the request to cost. If
+that amount would take the person over the budget, the request is refused with
+`429 budget_exceeded`. A running request can end up costing more than was held,
+so the final total can pass the budget; after that, new requests are refused.
+A budget header without an end-user id is refused with `400 invalid_request`.
 
 ## Account Routes
 
