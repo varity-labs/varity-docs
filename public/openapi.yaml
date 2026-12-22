@@ -556,6 +556,97 @@
         }
       }
     },
+    "/source-classifications": {
+      "post": {
+        "operationId": "classifySource",
+        "summary": "Classify a repository before deploying it",
+        "description": "Answers what a create of this repository would build, with the same classifier the create runs. Nothing is created or stored. Limited to 60 requests per minute for each account. 422 with retryable false is a final answer about the repository: source_repository_unreadable (it does not exist, or Varity cannot read it), source_ref_not_found or source_url_rejected.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "repo_url"
+                ],
+                "properties": {
+                  "repo_url": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "description": "Repository URL, such as https://github.com/owner/name."
+                  },
+                  "commit": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "default": "HEAD",
+                    "description": "Commit, branch or tag."
+                  },
+                  "git_token": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "writeOnly": true,
+                    "description": "Read token for a private repository. API keys only; ignored for a Developer Portal session."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Classification of one exact commit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "commit",
+                    "hosting",
+                    "framework",
+                    "services"
+                  ],
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit that was classified."
+                    },
+                    "hosting": {
+                      "enum": [
+                        "static",
+                        "dynamic"
+                      ]
+                    },
+                    "framework": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Databases the create would attach; empty for a static site."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "429": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
     "/deployments/runs/{run_id}": {
       "get": {
         "operationId": "getDeploymentRun",
@@ -601,7 +692,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The run's sealed build output",
+            "description": "The run's saved build error, or one sentence when Varity failed to build or publish it",
             "content": {
               "application/json": {
                 "schema": {
@@ -1175,8 +1266,8 @@
     "/deployments/{deployment_id}/restart": {
       "post": {
         "operationId": "restartDeployment",
-        "summary": "Restart a deployment as a verified replacement",
-        "description": "Provisions a fresh verified replacement from the saved deployment configuration: the current version keeps serving until the replacement passes health and routing checks, then traffic switches atomically. Deployments that cannot be reconstructed from saved configuration answer 409; where the platform cannot restart at all it answers 501.",
+        "summary": "Restart a deployment",
+        "description": "Restarts the app from its saved deployment configuration. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A deployment that has no restart answers 409 restart_unavailable: a static site has no running process (deploy again with the same name to change it), and some apps cannot be reconstructed from saved configuration.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -1210,9 +1301,6 @@
             }
           },
           "409": {
-            "$ref": "#/components/responses/PublicError"
-          },
-          "501": {
             "$ref": "#/components/responses/PublicError"
           },
           "default": {
@@ -1495,6 +1583,7 @@
       "patch": {
         "operationId": "patchDeploymentEnv",
         "summary": "Update environment variables",
+        "description": "Restarts a dynamic app with the new values. The app stops for a short time while it restarts, and data in its attached services is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -7743,7 +7832,7 @@
       },
       "WebhookEventType": {
         "type": "string",
-        "description": "deployment.restart_requested is accepted only for backward-compatible subscription storage; it is not emitted while verified restart is unavailable.",
+        "description": "deployment.restart_requested is sent when a restart is accepted.",
         "enum": [
           "deployment.accepted",
           "deployment.progress",

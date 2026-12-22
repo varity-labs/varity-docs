@@ -96,6 +96,9 @@ API keys cannot manage other API keys. The `/api/api-keys*` routes are Developer
 | <span id="deployment_profile_scope_invalid"></span>`deployment_profile_scope_invalid` | 422 | no | `workload` and `execution_class` do not form a valid scope. |
 | <span id="deployment_profile_contract_invalid"></span>`deployment_profile_contract_invalid` | 422 | no | The requested profile contract version is not valid. |
 | <span id="unsupported_deployment_request"></span>`unsupported_deployment_request` | 400/422 | no | The deployment request shape is not supported. |
+| <span id="source_repository_unreadable"></span>`source_repository_unreadable` | 422 | no | The repository does not exist, or Varity cannot read it. |
+| <span id="source_ref_not_found"></span>`source_ref_not_found` | 422 | no | The repository has no such commit, branch, or tag. |
+| <span id="source_url_rejected"></span>`source_url_rejected` | 422 | no | The repository URL is not accepted. |
 
 Validation errors may carry a `field` naming the offending property.
 
@@ -111,7 +114,9 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="idempotency_key_reused"></span>`idempotency_key_reused` | 409 | no | The key was reused with a different request body. |
 | <span id="legacy_deployment_retired"></span>`legacy_deployment_retired` | 409 | no | The deployment predates the current runtime contract. |
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
-| <span id="restart_unavailable"></span>`restart_unavailable` | 409/501/503 | varies | Restart is not possible for this deployment. `503` is retryable; `409` and `501` are not. |
+| <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume keeps running unchanged. `503`: the restart could not be accepted right now, and is retryable. |
+| <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the running app is unchanged. `5xx` is retryable. |
+| <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. `5xx` is retryable. |
 | <span id="template_not_certified"></span>`template_not_certified` | 409/503 | varies | The template is not certified, or certification could not be checked. `503` is retryable; `409` is not. |
 
 <Aside type="caution">
@@ -148,17 +153,17 @@ All of these are `retryable: true`. They mean a Varity subsystem or a downstream
 | <span id="idempotency_unavailable"></span>`idempotency_unavailable` | 503 | The idempotency store could not be reached. |
 | <span id="api_key_management_unavailable"></span>`api_key_management_unavailable` | 502/503 | Key management could not be reached. |
 | <span id="ai_attachment_unavailable"></span>`ai_attachment_unavailable` | 502 | AI Gateway attachment state could not be read. |
-| <span id="env_update_failed"></span>`env_update_failed` | 5xx (varies) | The environment update did not apply. |
-| <span id="redeploy_failed"></span>`redeploy_failed` | 5xx (varies) | The redeploy did not start. |
 | <span id="deployment_delete_failed"></span>`deployment_delete_failed` | 5xx (varies) | The delete did not complete. |
+| <span id="internal_error"></span>`internal_error` | 500 | Varity could not process a create or a start quote. When a create answers this, retry it with the `Idempotency-Key` from the response header, so a second deployment is never created. |
 
-### Queue Backpressure
+### Queue Backpressure And Request Limits
 
 | Code | HTTP | Retryable | Cause |
 |------|------|-----------|-------|
 | <span id="queue_saturated"></span>`queue_saturated` | 429 | yes | The platform-wide deployment queue is full. Nothing was allocated or charged. |
+| <span id="rate_limited"></span>`rate_limited` | 429 | yes | Too many requests to a route that has a limit of its own: source classification, AI Gateway attachments, or GitHub. See [Other Limits](/api/limits/#other-limits). |
 
-Wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection instead. See [Rate Limits](/api/limits/).
+For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection or from a custom domain route instead. See [Rate Limits](/api/limits/).
 
 ## Responses That Do Not Use The Standard Envelope
 

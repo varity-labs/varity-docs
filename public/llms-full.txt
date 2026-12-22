@@ -1880,8 +1880,10 @@ A static site has no runtime, so it has no runtime logs. `GET
 /api/deployments/{id}/logs` answers it with a non-retryable `409`
 `runtime_not_started` ("This is a static site: it is served as files and has no
 runtime, so there are no runtime logs."), not with an incomplete window to
-retry. Its build and publish steps are the deployment run's events: read
-`run_id` from `GET /api/deployments/{id}`, then `GET /api/deployments/runs/{run_id}`.
+retry. To see how its last deployment went, open it in the developer portal or
+run `varitykit app status` with its name. With the API, read `run_id` from
+`GET /api/deployments/{id}`, then the build and publish steps in the `events` of
+`GET /api/deployments/runs/{run_id}`.
 A machine, or a failed deployment with no saved output, gets the same `409` with
 "No runtime logs: this deployment did not start a runtime."
 
@@ -1891,8 +1893,9 @@ copy what you need first, or send logs to your own log service.
 
 When a new deployment fails, the same route returns the output that was saved:
 
-- `source: "build"`: the build error lines, with the failing `stage`. A saved
-  build error is final, even when `complete` is `false`.
+- `source: "build"`: the build error lines, with the failing `stage`. When
+  the build or publishing failed on Varity's side, it is one sentence that says
+  so. A saved build error is final, even when `complete` is `false`.
 - `source: "runtime_snapshot"`: the app's last output, saved when it stopped.
   With `log_scope: "latest_restart"`, only the output of its latest restart was
   saved. A saved snapshot is final: when it is partial, `retryable` is `false`.
@@ -1925,7 +1928,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables and redeploy in place:
+Update environment variables. The app restarts with the new values at the same URL and stops for a short time; data in its attached databases is kept. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
@@ -1934,7 +1937,7 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -d '{ "env": { "FEATURE_FLAG": "on" } }'
 ```
 
-Redeploy, restart, or delete. A redeploy restarts the last successful release; it does not build new commits. To ship pushed code, create the deployment again with the same name:
+Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name:
 
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \
@@ -1988,7 +1991,40 @@ Subscribable event types:
 
 `deployment.accepted`, `deployment.progress`, `deployment.live`, `deployment.failed`, `deployment.unhealthy`, `deployment.env_updated`, `deployment.redeploy_requested`, `deployment.redeploy_completed`, `deployment.restart_requested`, `deployment.deleted`, `credit.updated`.
 
-`deployment.restart_requested` is accepted for backward-compatible subscription storage only. It is not emitted while verified restart is unavailable.
+You can subscribe to `credit.updated`, but Varity does not send it yet.
+
+Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
+
+```json
+{
+  "id": "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c:deployment.live",
+  "type": "deployment.live",
+  "created_at": "2026-12-22T10:00:00.000Z",
+  "data": {
+    "run_id": "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c",
+    "app_name": "my-app",
+    "status": "live",
+    "stage": "terminal"
+  }
+}
+```
+
+Varity sends the last six events in this table when the run's status is read, not on its own. After you start a run, also with the CLI or the MCP server, read `GET /api/deployments/runs/{run_id}` until it ends. For these events `created_at` is the time of that read, not the time the run changed. A failed delivery is tried up to 3 times; the next try happens when you list your webhooks.
+
+| Event | Sent when | `data` |
+|-------|-----------|--------|
+| `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `app_name`, `status_url` |
+| `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env`, never their values |
+| `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
+| `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
+| `deployment.progress` | The run is still in progress; sent once for each run | `run_id`, `app_name`, `status`, `stage` |
+| `deployment.live` | That deployment is live | The same fields as `deployment.progress` |
+| `deployment.redeploy_completed` | A redeploy, restart, environment change, or new commit is live | The same fields as `deployment.progress` |
+| `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.progress` |
+| `deployment.failed` | The run failed for another reason | The same fields as `deployment.progress` |
+| `deployment.deleted` | The app is deleted. An older static app that has no run sends it at once, when the delete is accepted | The same fields as `deployment.progress`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
+
+Only the three request events, and the `deployment.deleted` of an app without a run, carry `deployment_id`. Use `run_id` to match every other event to the request that started it.
 
 Webhook handlers should be idempotent. Delivery-time DNS/IP revalidation, durable delivery queue hardening, and additional signing-secret custody hardening remain non-blocking v1 follow-ups.
 
@@ -2106,7 +2142,7 @@ Every platform-API error returns the same envelope:
 
 Branch on `code` and `retryable`, never on `message`. Send an `X-Request-Id` header and it comes back as `correlation_id`; include it in support requests.
 
-There are no per-route request budgets. A full deployment queue answers a
+Deploying and operating apps has no request budget. A full deployment queue answers a
 create with `429 queue_saturated` (retry with the same `Idempotency-Key`), and
 the edge's per-client abuse limit answers a runaway client with a plain-text
 `429`.
@@ -2121,6 +2157,7 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 
 | Methods | Path | Purpose |
 |---------|------|---------|
+| `POST` | `/api/source-classifications` | See what a repository would build, before you deploy it |
 | `GET`, `POST` | `/api/deployments` | List or create deployments |
 | `GET` | `/api/deployments/runs/{run_id}` | Get deployment run status |
 | `GET`, `DELETE` | `/api/deployments/{deployment_id}` | Read or delete a deployment |
@@ -2129,8 +2166,8 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 | `GET` | `/api/deployments/{deployment_id}/events` | Read deployment events |
 | `GET` | `/api/deployments/{deployment_id}/health-history` | Read durable runtime and route health history |
 | `GET`, `PATCH` | `/api/deployments/{deployment_id}/env` | List environment variable keys or update values |
-| `POST` | `/api/deployments/{deployment_id}/redeploy` | Redeploy in place |
-| `POST` | `/api/deployments/{deployment_id}/restart` | Restart as a verified replacement |
+| `POST` | `/api/deployments/{deployment_id}/redeploy` | Start the last successful release again |
+| `POST` | `/api/deployments/{deployment_id}/restart` | Restart; the same operation as redeploy |
 | `GET`, `PUT`, `DELETE` | `/api/deployments/{deployment_id}/domain` | Read, attach, or remove a custom domain |
 | `POST` | `/api/deployments/{deployment_id}/domain/verify` | Observe DNS and verify HTTPS serving |
 
@@ -2942,6 +2979,9 @@ API keys cannot manage other API keys. The `/api/api-keys*` routes are Developer
 | <span id="deployment_profile_scope_invalid"></span>`deployment_profile_scope_invalid` | 422 | no | `workload` and `execution_class` do not form a valid scope. |
 | <span id="deployment_profile_contract_invalid"></span>`deployment_profile_contract_invalid` | 422 | no | The requested profile contract version is not valid. |
 | <span id="unsupported_deployment_request"></span>`unsupported_deployment_request` | 400/422 | no | The deployment request shape is not supported. |
+| <span id="source_repository_unreadable"></span>`source_repository_unreadable` | 422 | no | The repository does not exist, or Varity cannot read it. |
+| <span id="source_ref_not_found"></span>`source_ref_not_found` | 422 | no | The repository has no such commit, branch, or tag. |
+| <span id="source_url_rejected"></span>`source_url_rejected` | 422 | no | The repository URL is not accepted. |
 
 Validation errors may carry a `field` naming the offending property.
 
@@ -2957,7 +2997,9 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="idempotency_key_reused"></span>`idempotency_key_reused` | 409 | no | The key was reused with a different request body. |
 | <span id="legacy_deployment_retired"></span>`legacy_deployment_retired` | 409 | no | The deployment predates the current runtime contract. |
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
-| <span id="restart_unavailable"></span>`restart_unavailable` | 409/501/503 | varies | Restart is not possible for this deployment. `503` is retryable; `409` and `501` are not. |
+| <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume keeps running unchanged. `503`: the restart could not be accepted right now, and is retryable. |
+| <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the running app is unchanged. `5xx` is retryable. |
+| <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. `5xx` is retryable. |
 | <span id="template_not_certified"></span>`template_not_certified` | 409/503 | varies | The template is not certified, or certification could not be checked. `503` is retryable; `409` is not. |
 
 `idempotency_key_reused` is a `409` that is **not** retryable. It means you sent a key you already used with a *different* body. Change the key or send the original body. Replaying the identical body with the same key returns the original result, not this error.
@@ -3001,17 +3043,17 @@ All of these are `retryable: true`. They mean a Varity subsystem or a downstream
 | <span id="idempotency_unavailable"></span>`idempotency_unavailable` | 503 | The idempotency store could not be reached. |
 | <span id="api_key_management_unavailable"></span>`api_key_management_unavailable` | 502/503 | Key management could not be reached. |
 | <span id="ai_attachment_unavailable"></span>`ai_attachment_unavailable` | 502 | AI Gateway attachment state could not be read. |
-| <span id="env_update_failed"></span>`env_update_failed` | 5xx (varies) | The environment update did not apply. |
-| <span id="redeploy_failed"></span>`redeploy_failed` | 5xx (varies) | The redeploy did not start. |
 | <span id="deployment_delete_failed"></span>`deployment_delete_failed` | 5xx (varies) | The delete did not complete. |
+| <span id="internal_error"></span>`internal_error` | 500 | Varity could not process a create or a start quote. When a create answers this, retry it with the `Idempotency-Key` from the response header, so a second deployment is never created. |
 
-### Queue Backpressure
+### Queue Backpressure And Request Limits
 
 | Code | HTTP | Retryable | Cause |
 |------|------|-----------|-------|
 | <span id="queue_saturated"></span>`queue_saturated` | 429 | yes | The platform-wide deployment queue is full. Nothing was allocated or charged. |
+| <span id="rate_limited"></span>`rate_limited` | 429 | yes | Too many requests to a route that has a limit of its own: source classification, AI Gateway attachments, or GitHub. See [Other Limits](/api/limits/#other-limits). |
 
-Wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection instead. See [Rate Limits](/api/limits/).
+For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection or from a custom domain route instead. See [Rate Limits](/api/limits/).
 
 ## Responses That Do Not Use The Standard Envelope
 
@@ -3110,7 +3152,7 @@ The envelope covers routes in the published contract. A request to a path that i
 URL: https://docs.varity.so/api/limits/
 Description: The two limits the Varity public API can answer with 429 (deployment queue backpressure and edge abuse protection) and how to retry creates safely.
 
-The Varity platform API (`https://varity.app/api`) has no per-route request budgets. Two limits can answer `429`, and they mean different things.
+The Varity platform API (`https://varity.app/api`) has no general request budget for deploying and operating apps. Two limits can answer `429` there, and they mean different things. Custom domains, AI Gateway attachments, GitHub, and a few other routes also have a limit of their own: see [Other Limits](#other-limits).
 
 ## Deployment Queue Backpressure
 
@@ -3172,8 +3214,13 @@ returns the original result; reusing it with a *different* body returns
 
 ## Other Limits
 
-Some limits are enforced by the resource contract rather than by a request budget:
+Some limits belong to one route:
 
+- **Source classification**: `POST /api/source-classifications` accepts 60 requests per minute for each account, then answers `429 rate_limited`.
+- **Custom domains**: attaching, removing, and verifying a domain (`PUT`, `DELETE`, and `POST .../verify` on `/api/deployments/{deployment_id}/domain`) share 30 requests per hour for each account. Reading it (`GET`) accepts 120 requests per minute. The `429` of these routes has no JSON body.
+- **AI Gateway attachments**: all requests to `/api/ai-gateway/attachments` and the routes under it share 60 requests per hour for each account, then answer `429 rate_limited`.
+- **GitHub**: requests that change something under `/api/github` share 30 per hour for each account, and reads share 300 per minute. Above that they answer `429 rate_limited`.
+- **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI
   parameter on the route you are calling. Records are retained for 24 hours.
