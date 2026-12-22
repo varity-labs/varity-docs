@@ -161,7 +161,11 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/events \
 Both responses include a `complete` flag and an `observed_at` timestamp. When
 `complete` is `false`, the returned window may be partial (for example when the
 live runtime source was momentarily unavailable) and a `warning_code` is set.
-The read is safe to retry for a complete window.
+The read is safe to retry for a complete window, except when the lines are the
+saved output of a failed deployment (below): those are final.
+
+`/logs` returns the latest 200 lines. Add `?limit=` to get more, up to 1,000. A
+saved build error ignores `limit`: every saved line is returned.
 
 A static site has no runtime, so it has no runtime logs. `GET
 /api/deployments/{id}/logs` answers it with a non-retryable `409`
@@ -169,8 +173,26 @@ A static site has no runtime, so it has no runtime logs. `GET
 runtime, so there are no runtime logs."), not with an incomplete window to
 retry. Its build and publish steps are the deployment run's events: read
 `run_id` from `GET /api/deployments/{id}`, then `GET /api/deployments/runs/{run_id}`.
-A deployment that never started a runtime (a failed create, a machine) gets the
-same `409` with "No runtime logs: this deployment did not start a runtime."
+A machine, or a failed deployment with no saved output, gets the same `409` with
+"No runtime logs: this deployment did not start a runtime."
+
+For a running app, logs are a current window of up to 1,000 lines, not an
+archive. Lines from before a restart or redeploy may no longer be available, so
+copy what you need first, or send logs to your own log service.
+
+When a new deployment fails, the same route returns the output that was saved:
+
+- `source: "build"`: the build error lines, with the failing `stage`. A saved
+  build error is final, even when `complete` is `false`.
+- `source: "runtime_snapshot"`: the app's last output, saved when it stopped.
+  With `log_scope: "latest_restart"`, only the output of its latest restart was
+  saved. A saved snapshot is final: when it is partial, `retryable` is `false`.
+- `409` `runtime_snapshot_pending`: the output is still being saved. This can take
+  a few minutes, so retry until it is ready.
+
+A failed update leaves the running app live, so `/logs` stays the running app's.
+Read that update's build error at
+`GET /api/deployments/runs/{run_id}/logs`.
 
 Read durable runtime and route health history:
 

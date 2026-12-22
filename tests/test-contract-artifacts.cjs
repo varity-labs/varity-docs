@@ -380,11 +380,18 @@ function scanTree(relativeDir, skip) {
     }
   }
 }
+// RFC 9116: a contact and an expiry still ahead. Renew Expires when this fails.
+const securityTxt = read('public/.well-known/security.txt');
+if (!/^Contact: mailto:security@varity\.so$/m.test(securityTxt) || !/^Policy: https:\/\/docs\.varity\.so\//m.test(securityTxt) ||
+    !(Date.parse(/^Expires: (.+)$/m.exec(securityTxt)?.[1]) > Date.now())) {
+  errors.push('public/.well-known/security.txt must carry Contact, Policy and an Expires date still ahead');
+}
+
 scanTree('src', []);
 scanTree('public', []);
 
 if (process.env.VERIFY_DIST === '1') {
-  for (const artifact of ['openapi.yaml', 'mcp-schema.json', 'llms.txt', 'llms-full.txt']) {
+  for (const artifact of ['openapi.yaml', 'mcp-schema.json', 'llms.txt', 'llms-full.txt', '.well-known/security.txt']) {
     const publicPath = path.join(root, 'public', artifact);
     const distPath = path.join(root, 'dist', artifact);
     if (!fs.existsSync(distPath)) {
