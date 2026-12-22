@@ -2367,6 +2367,17 @@ Important lifecycle semantics:
 
 - A deploy, environment update, redeploy, or delete request can return before
   every runtime effect has converged. Track the returned state or operation.
+- `varity_deploy`, `varity_deploy_template`, `varity_deploy_agent`, and
+  `varity_machines_create` ask before they create something that costs money.
+  They state the price, when billing starts, and what is held from your balance.
+  An editor that can show a question asks you directly. Any other client gets
+  `confirmation_required` with the same text, and nothing is sent; the same call
+  with `confirm: true` then goes ahead. If the price cannot be read, a call
+  without `confirm: true` creates nothing. A script or agent that deploys
+  without a person must pass `confirm: true`.
+- `confirm: true` agrees to the cost of something new. It does not replace an app
+  that is already live: `varity_deploy` asks for that separately and needs
+  `confirm_replace: true`.
 - Deletion acceptance is not proof that routing, allocation release, and
   billing closure are all complete. `varity_delete_deployment` returns as soon
   as the delete is accepted and does not wait: poll `varity_deploy_status` until
@@ -2382,8 +2393,9 @@ Important lifecycle semantics:
 - `varity_set_env` sets an app's settings and secrets from the project's own
   `.env` file. You pass the setting names; the values are read on your computer
   and never go through the chat or appear in a tool result. The project folder
-  must be one your editor has open, and you confirm the setting names and the
-  restart before anything is sent. Example files such as `.env.example` are
+  must be one your editor has open, and you confirm the setting names, the
+  restart, and the balance hold before anything is sent; the question states the
+  amount held for the app when it is known. Example files such as `.env.example` are
   refused as a value source. The change restarts the app, and a restart may
   temporarily hold additional balance until billing settles.
 - `varity_domain_add`, `varity_domain_verify`, and `varity_domain_remove`
@@ -2391,7 +2403,9 @@ Important lifecycle semantics:
   at your domain provider; verify checks them.
 - The machine tools list, create, and delete SSH-accessible virtual machines.
   Create takes your SSH public key, and a machine bills hourly until it is
-  deleted.
+  deleted, also while it is shut down. The amount held at the start is the
+  minimum charge once the machine has started; billing starts when it is ready
+  to log in to.
 - `varity_balance` reads your available, set-aside, and owed balance in USD. An
   unavailable read is reported as unavailable, never as zero.
 - Templates are listed, inspected, and deployed through the Varity public API.
@@ -2404,7 +2418,8 @@ Important lifecycle semantics:
 2. Run `varity_login` if authentication is missing and confirm the connection
    in the browser.
 3. Before a billable action, get a price with `varity_cost_calculator` or a live
-   quote, and read your balance with `varity_balance`.
+   quote, and read your balance with `varity_balance`. The create tools state the
+   price again and wait for your yes.
 4. Build locally and inspect the result.
 5. Deploy the project or a certified template.
 6. Follow the returned deployment state to a terminal outcome.
@@ -6707,7 +6722,8 @@ Once the MCP server is installed, type this in your AI editor:
 Deploy this project to Varity
 ```
 
-Your AI editor calls `varity_build`, then `varity_deploy`. It checks
+Your AI editor calls `varity_build`, then `varity_deploy`, which states the
+price and waits for your yes before it creates a new app. It checks
 `varity_deploy_status` for the returned deployment and reports the URL once
 the deployment and the latest run are live. If the run failed, the editor
 reports the failure even if an earlier release is still serving. For a folder
@@ -6778,21 +6794,21 @@ The local Varity MCP package gives your AI editor 30 tools. Your installed serve
 | `varity_open_browser` | "Open the deployed app in my browser" |
 | `varity_build` | "Build this project for production" |
 | `varity_create_repo` | "Create a GitHub repo and push this project" |
-| `varity_deploy` | "Deploy this to Varity" |
+| `varity_deploy` | "Deploy this to Varity" (states the price and asks you before it creates a new app) |
 | `varity_deploy_status` | "Show me my deployment status" (includes the build error if a build failed) |
 | `varity_deploy_logs` | "Show me the runtime logs" (dynamic apps only; static sites have no runtime logs) |
-| `varity_set_env` | "Set OPENAI_API_KEY on my app from my .env file" (names only, from a project folder your editor has open; you confirm before it sends, values stay on your computer, and the app restarts) |
+| `varity_set_env` | "Set OPENAI_API_KEY on my app from my .env file" (names only, from a project folder your editor has open; you confirm the restart and the balance hold before it sends, values stay on your computer, and the app restarts) |
 | `varity_redeploy` | "Restart this app's last release" (does not ship new code; to ship pushed changes, ask to deploy again with the same app name) |
 | `varity_delete_deployment` | "Tear down this deployment" (returns once accepted; check `varity_deploy_status` until billing reads stopped) |
 | `varity_migrate` | "Preview migrating my Vercel app to Varity" |
 | `varity_cost_calculator` | "How much does the web-app profile cost?" |
 | `varity_list_templates` | "What templates can Varity deploy?" |
 | `varity_template_info` | "What does this template need?" |
-| `varity_deploy_template` | "Deploy the Uptime Kuma template" |
+| `varity_deploy_template` | "Deploy the Uptime Kuma template" (states the price and asks first) |
 | `varity_list_agents`, `varity_agent_info`, `varity_deploy_agent` | Older names for the three template tools above |
 | `varity_balance` | "How much Varity balance do I have left?" |
 | `varity_machines_list` | "List my Varity virtual machines" |
-| `varity_machines_create` | "Create a virtual machine I can SSH into with my public key" |
+| `varity_machines_create` | "Create a virtual machine I can SSH into with my public key" (states the hourly price and the minimum charge and asks first) |
 | `varity_machines_delete` | "Delete that virtual machine" |
 | `varity_domain_add`, `varity_domain_verify`, `varity_domain_remove` | "Use app.example.com for my app" (returns the DNS records to add, then checks them) |
 
