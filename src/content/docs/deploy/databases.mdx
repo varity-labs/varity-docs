@@ -12,11 +12,11 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-When your code needs a database, Varity provisions one in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
+When your code uses a Postgres, MySQL, or MongoDB driver, Varity provisions the database in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
 
 ## What Gets Provisioned
 
-Varity detects these from your dependencies and provisions them alongside your app:
+Varity finds Postgres, MySQL, and MongoDB from the drivers in your dependencies. You name Redis yourself, for example with `--service redis`. Each one runs alongside your app:
 
 <CardGrid>
   <Card title="Postgres" icon="seti:db">
@@ -33,9 +33,9 @@ Varity detects these from your dependencies and provisions them alongside your a
   </Card>
 </CardGrid>
 
-Varity also provisions an **S3-compatible object store** (`MINIO_URL`,
-`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) when the current detection contract
-matches. Detection and the full env-var list are covered in
+You can also add an **S3-compatible object store** (`MINIO_URL`,
+`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`): name it yourself, for example with
+`--service minio`. Detection and the full env-var list are covered in
 [Auto-wired Services](/deploy/auto-wired-services/).
 
 Your app reads these from its environment. No connection strings to manage:

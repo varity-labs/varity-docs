@@ -86,7 +86,7 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
 | `--template` | None | Deploy a certified template by id (`varitykit app templates`). Mutually exclusive with `--repo-url` and `--image` |
 | `--env KEY=VALUE` | None | Set an environment variable on the deployment (repeatable) |
-| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable) |
+| `--service` | None | Attach a service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable). Without it, Varity adds the database that it finds in your code. When you name one service, name all of them |
 | `--volume-size` / `--volume-path` | None | Persistent volume in GB and its absolute mount path (both required together) |
 | `--command` / `--arg` / `--health-path` | None | Advanced runtime overrides for image and Dockerfile deploys |
 | `--dockerfile-path` / `--docker-context-path` | None | Advanced build overrides for repo deploys |
@@ -225,4 +225,4 @@ check that every file the build needs is committed.
 
 - [Quick Start](/getting-started/quickstart): Complete tutorial
 - [Troubleshooting](/resources/troubleshooting): Fix common issues
-- [Auto-wired Services](/deploy/auto-wired-services): Databases and caches configured automatically
+- [Auto-wired Services](/deploy/auto-wired-services): Which databases Varity adds, and how to name Redis and object storage

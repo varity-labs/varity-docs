@@ -28,7 +28,7 @@ When you deploy, Varity applies defaults across five areas:
 | Hosting mode | Static for static output, dynamic for servers, APIs, SSR apps, and images |
 | Build process | Framework specific build defaults for supported source projects |
 | Runtime settings | App name, URL shape, exposed port, environment variables, and health checks |
-| Services | Databases, cache, object storage, and model runtime when detected |
+| Services | Postgres, MySQL, and MongoDB when detected; Redis and object storage when you name them |
 
 For supported source projects, Varity handles the build and runtime setup. For Docker image deploys, you provide an image that already runs an HTTP service.
 
@@ -50,7 +50,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 4. **Attach detected services**
 
-   If your dependencies indicate Postgres, Redis, MongoDB, MySQL, object storage, or a model runtime, Varity starts the matching service and injects the runtime URL.
+   If your dependencies include a Postgres, MySQL, or MongoDB driver, Varity starts the matching database and injects its URL. It starts Redis or object storage when you name it.
 
 5. **Launch and return status**
 
@@ -104,9 +104,9 @@ Use [Deploy a Docker Image](/deploy/deploy-docker-image/) for image examples, pr
 
 ## Service Defaults
 
-Varity starts supported services when your dependencies indicate they are needed:
+Varity starts a database when your dependencies include its driver, and Redis or object storage when you name it:
 
-| Detected need | Runtime variable |
+| Service | Runtime variable |
 |---------------|------------------|
 | Postgres | `DATABASE_URL` |
 | Redis | `REDIS_URL` |

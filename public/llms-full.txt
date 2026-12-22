@@ -2691,7 +2691,7 @@ When you point an AI tool at Varity's LLM-optimized docs, it learns to use devel
 - "Sign in" (the user sees a normal login screen)
 - "Your backend is configured automatically" (no infrastructure jargon)
 
-It also learns the real deploy flow: detect the framework, choose the hosting mode, auto-wire any databases or caches your app needs, and return a live URL, all without changing your code.
+It also learns the real deploy flow: detect the framework, choose the hosting mode, add the Postgres, MySQL, or MongoDB database whose driver your app uses, and return a live URL, all without changing your code.
 
 ## Supported AI Tools
 
@@ -2868,8 +2868,7 @@ it will cost per month.
 ## Deploy an AI agent or LLM app
 
 ```text
-Deploy this AI agent to Varity. Auto-configure whatever it needs (a database
-or Redis), deploy it, and give me the live URL.
+Deploy this AI agent to Varity. Set up the database it uses, deploy it, and give me the live URL.
 ```
 
 ## Check a deployment
@@ -3000,6 +2999,7 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume keeps running unchanged. `503`: the restart could not be accepted right now, and is retryable. |
 | <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the running app is unchanged. `5xx` is retryable. |
 | <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. `5xx` is retryable. |
+| <span id="hosted_repository_limit"></span>`hosted_repository_limit` | 409 | no | Your deploy keys already hold 10 private copies of projects. Delete a deployment that you no longer need, then deploy again. See [Other Limits](/api/limits/#other-limits). |
 | <span id="template_not_certified"></span>`template_not_certified` | 409/503 | varies | The template is not certified, or certification could not be checked. `503` is retryable; `409` is not. |
 
 `idempotency_key_reused` is a `409` that is **not** retryable. It means you sent a key you already used with a *different* body. Change the key or send the original body. Replaying the identical body with the same key returns the original result, not this error.
@@ -3052,6 +3052,7 @@ All of these are `retryable: true`. They mean a Varity subsystem or a downstream
 |------|------|-----------|-------|
 | <span id="queue_saturated"></span>`queue_saturated` | 429 | yes | The platform-wide deployment queue is full. Nothing was allocated or charged. |
 | <span id="rate_limited"></span>`rate_limited` | 429 | yes | Too many requests to a route that has a limit of its own: source classification, AI Gateway attachments, or GitHub. See [Other Limits](/api/limits/#other-limits). |
+| <span id="hosted_capacity_exhausted"></span>`hosted_capacity_exhausted` | 429/503 | yes | Varity cannot save another private copy of a project right now. `429`: many projects are being saved; wait for the time in `Retry-After`. `503`: all space for private copies is in use; retry later. |
 
 For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection or from a custom domain route instead. See [Rate Limits](/api/limits/).
 
@@ -3220,6 +3221,12 @@ Some limits belong to one route:
 - **Custom domains**: attaching, removing, and verifying a domain (`PUT`, `DELETE`, and `POST .../verify` on `/api/deployments/{deployment_id}/domain`) share 30 requests per hour for each account. Reading it (`GET`) accepts 120 requests per minute. The `429` of these routes has no JSON body.
 - **AI Gateway attachments**: all requests to `/api/ai-gateway/attachments` and the routes under it share 60 requests per hour for each account, then answer `429 rate_limited`.
 - **GitHub**: requests that change something under `/api/github` share 30 per hour for each account, and reads share 300 per minute. Above that they answer `429 rate_limited`.
+- **Private copies made with a deploy key**: when the MCP server or your own code saves a project to a private repository that Varity keeps for you (`/api/github/hosted-repositories`), these limits also apply to all deploy keys of the account together:
+  - 10 private copies at a time. One more answers `409 hosted_repository_limit`: delete a deployment you no longer need first.
+  - 5 new copies per hour and 20 per day.
+  - 30 saves per hour, and 90 write steps per hour. A new copy uses 2 steps; a save uses 3, plus 1 for each binary file.
+
+  Above an hourly or daily limit the answer is `429 rate_limited`. `429 hosted_capacity_exhausted` means that Varity is saving many projects for all customers right now. Both carry a `Retry-After` header.
 - **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI
@@ -3460,7 +3467,7 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
 | `--template` | None | Deploy a certified template by id (`varitykit app templates`). Mutually exclusive with `--repo-url` and `--image` |
 | `--env KEY=VALUE` | None | Set an environment variable on the deployment (repeatable) |
-| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable) |
+| `--service` | None | Attach a service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable). Without it, Varity adds the database that it finds in your code. When you name one service, name all of them |
 | `--volume-size` / `--volume-path` | None | Persistent volume in GB and its absolute mount path (both required together) |
 | `--command` / `--arg` / `--health-path` | None | Advanced runtime overrides for image and Dockerfile deploys |
 | `--dockerfile-path` / `--docker-context-path` | None | Advanced build overrides for repo deploys |
@@ -3593,7 +3600,7 @@ check that every file the build needs is committed.
 
 - [Quick Start](/getting-started/quickstart): Complete tutorial
 - [Troubleshooting](/resources/troubleshooting): Fix common issues
-- [Auto-wired Services](/deploy/auto-wired-services): Databases and caches configured automatically
+- [Auto-wired Services](/deploy/auto-wired-services): Which databases Varity adds, and how to name Redis and object storage
 
 ---
 
@@ -3868,64 +3875,54 @@ Description: Deploy supported source projects, AI agent apps, and prebuilt Docke
 ## Auto Wired Services on Varity
 
 URL: https://docs.varity.so/deploy/auto-wired-services/
-Description: Varity reads your dependencies and automatically provisions the databases and services your app needs. No configuration required.
+Description: Varity finds Postgres, MySQL, and MongoDB drivers in your dependencies and adds the database. Name Redis or object storage yourself.
 
-When you deploy with Varity, the platform reads your `package.json` or `requirements.txt` and automatically provisions the databases and services your app depends on. You do not write any configuration files.
+When you deploy a server app, Varity reads its dependencies and adds the database that its driver connects to: Postgres, MySQL, or MongoDB. You do not write any configuration files.
 
-The services start alongside your app when you deploy. No extra steps needed.
+Redis and object storage are never added from your dependencies. You name them when you deploy.
 
 ## How It Works
 
-Varity scans your dependency files for known packages and maps them to services:
-
-1. You add a database library to your project (for example, `pg` or `mongoose`)
-2. You deploy with `varitykit app deploy`
-3. Varity detects the library and starts the matching service automatically
+1. You add a database driver to your project (for example, `pg` or `mongoose`)
+2. You deploy from your repository or project folder
+3. Varity finds the driver and starts the matching database with your app
 4. Your app receives the connection URL as an environment variable
 
 You do not configure ports, credentials, or connection strings. Varity handles all of that.
 
 ## Detection Table
 
-### JavaScript and TypeScript (package.json)
+Varity reads `package.json`, `requirements.txt`, and `pyproject.toml`:
 
-| Dependency | Service Provisioned | Environment Variable Injected |
-|------------|--------------------|-----------------------------|
-| `pg` | Postgres database | `DATABASE_URL` |
-| `@prisma/client` | Postgres database | `DATABASE_URL` |
-| `drizzle-orm` | Postgres database | `DATABASE_URL` |
-| `postgres` | Postgres database | `DATABASE_URL` |
-| `ioredis` | Redis cache | `REDIS_URL` |
-| `redis` | Redis cache | `REDIS_URL` |
-| `@vercel/kv` | Redis cache | `REDIS_URL` |
-| `mongoose` | MongoDB database | `MONGODB_URI` |
-| `mongodb` | MongoDB database | `MONGODB_URI` |
-| `mysql` | MySQL database | `MYSQL_URL` |
-| `mysql2` | MySQL database | `MYSQL_URL` |
-| `@aws-sdk/client-s3` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+| Database | JavaScript and TypeScript | Python | Variables injected |
+|----------|---------------------------|--------|--------------------|
+| Postgres | `pg`, `postgres` | `psycopg`, `psycopg-binary`, `psycopg2`, `psycopg2-binary`, `asyncpg` | `DATABASE_URL` |
+| MySQL | `mysql`, `mysql2` | `pymysql`, `mysqlclient`, `mysql-connector-python`, `aiomysql` | `DATABASE_URL`, `MYSQL_URL` |
+| MongoDB | `mongodb`, `mongoose` | `pymongo`, `motor` | `MONGODB_URI` |
 
-### Python (requirements.txt)
+Varity does not add a database when:
 
-| Dependency | Service Provisioned | Environment Variable Injected |
-|------------|--------------------|-----------------------------|
-| `psycopg` | Postgres database | `DATABASE_URL` |
-| `psycopg2` | Postgres database | `DATABASE_URL` |
-| `psycopg2-binary` | Postgres database | `DATABASE_URL` |
-| `asyncpg` | Postgres database | `DATABASE_URL` |
-| `redis` | Redis cache | `REDIS_URL` |
-| `pymongo` | MongoDB database | `MONGODB_URI` |
-| `pymysql` | MySQL database | `MYSQL_URL` |
-| `boto3` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
-| `minio` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+- Only an ORM is listed, such as Prisma, Drizzle, or SQLAlchemy. It can use more than one database, so name the database or add its driver.
+- You set `DATABASE_URL` (Postgres, MySQL) or `MONGODB_URI` (MongoDB) yourself. Your app then uses your own database.
+- Both a Postgres and a MySQL driver are listed. Name the one you want.
+- You name any service yourself. Varity then adds only the services you name.
+- You deploy a Docker image or a static site.
 
-### Prisma Schema Detection
+## Name Services Yourself
 
-If your project includes a `prisma/schema.prisma` file, Varity reads the `datasource` block to confirm which database to provision:
+When you name one service, name all of them, including the database:
 
-| `provider` value | Service Provisioned |
-|------------------|---------------------|
-| `postgresql` | Postgres database |
-| `mongodb` | MongoDB database |
+| Where you deploy | How to name services |
+|------------------|----------------------|
+| CLI | `--service`, once for each: `varitykit app deploy --service postgres --service redis` |
+| Developer portal, Deploy page | The Add-ons step. It starts with the databases Varity found. |
+| API | `services` on `POST /api/deployments`, for example `["postgres", "minio"]`. An empty list adds nothing. |
+| Chat and Build | For an app it builds, Varity adds Redis when the server code reads `REDIS_URL`, and object storage when it reads `MINIO_URL`. An app from a public GitHub link that you paste in the chat gets no services, not even a database. |
+| MCP server | Not available. Varity adds only the database it finds. For Redis or object storage, use one of the others. |
+
+A template comes with the services it needs.
+
+When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name Redis again. An update that leaves Redis out is not refused: the new version runs without it. The MCP server cannot name Redis, so do not update such an app from its repository there.
 
 ## What Each Service Provides
 
@@ -3933,25 +3930,23 @@ If your project includes a `prisma/schema.prisma` file, Varity reads the `dataso
 
     Your app receives `DATABASE_URL` automatically.
 
-    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries.
+    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries. Add it with `--service redis`.
 
-    Your app receives `REDIS_URL` automatically.
+    Your app then receives `REDIS_URL`.
 
     A document database for flexible, schema-optional data. Good for apps where data shape varies across records.
 
     Your app receives `MONGODB_URI` automatically.
 
-    A relational database for apps and frameworks that expect MySQL. Auto-provisioned alongside your app when a MySQL client is in your dependencies.
+    A relational database for apps and frameworks that expect MySQL.
 
-    Your app receives `MYSQL_URL` automatically.
+    Your app receives `DATABASE_URL` and `MYSQL_URL` automatically.
 
-    Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. No separate bucket to provision. Auto-wired when your dependencies include an S3 client (`@aws-sdk/client-s3`, `boto3`, or `minio`).
+    Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. Add it with `--service minio`.
 
-    Your app receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` automatically.
+    Your app then receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY`.
 
 Auto-provisioned databases are in beta. They are great for getting an app running end-to-end without standing up a separate database service; bring your own managed database (via [environment variables](/deploy/env-variables)) for workloads that need durability guarantees.
-
-The services start automatically when you deploy. No configuration needed.
 
 ## Example: Next.js App with Postgres
 
@@ -3961,7 +3956,7 @@ If your `package.json` contains:
 {
   "dependencies": {
     "next": "^14.0.0",
-    "@prisma/client": "^5.0.0"
+    "pg": "^8.0.0"
   }
 }
 ```
@@ -3969,11 +3964,11 @@ If your `package.json` contains:
 Running `varitykit app deploy` will:
 
 1. Detect Next.js as the framework
-2. Detect `@prisma/client` and provision a Postgres database
+2. Detect `pg` and provision a Postgres database
 3. Inject `DATABASE_URL` into your app's runtime environment
 4. Start both your app and the database together
 
-Your Prisma client will connect automatically using the injected URL.
+With Prisma and no `pg`, name the database: `varitykit app deploy --service postgres`.
 
 ## Example: FastAPI App with Redis and MongoDB
 
@@ -3985,12 +3980,13 @@ redis
 pymongo
 ```
 
-Running `varitykit app deploy` will:
+Varity finds MongoDB from `pymongo`, but does not add Redis. Name both:
 
-1. Detect FastAPI as the framework
-2. Detect `redis` and provision a Redis cache
-3. Detect `pymongo` and provision a MongoDB database
-4. Inject `REDIS_URL` and `MONGODB_URI` into your runtime environment
+```bash
+varitykit app deploy --service mongodb --service redis
+```
+
+Your app receives `MONGODB_URI` and `REDIS_URL`.
 
 ## Using the Injected Variables
 
@@ -4236,11 +4232,11 @@ All `varity.app` subdomains are served over HTTPS automatically, and certificate
 URL: https://docs.varity.so/deploy/databases/
 Description: Deploy an app with Postgres, Redis, MongoDB, or MySQL on Varity, including injected connection details and beta durability boundaries.
 
-When your code needs a database, Varity provisions one in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
+When your code uses a Postgres, MySQL, or MongoDB driver, Varity provisions the database in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
 
 ## What Gets Provisioned
 
-Varity detects these from your dependencies and provisions them alongside your app:
+Varity finds Postgres, MySQL, and MongoDB from the drivers in your dependencies. You name Redis yourself, for example with `--service redis`. Each one runs alongside your app:
 
     Relational database, with `pgvector` for embeddings. Injected as `DATABASE_URL`.
 
@@ -4250,9 +4246,9 @@ Varity detects these from your dependencies and provisions them alongside your a
 
     Relational database. Injected as `MYSQL_URL`.
 
-Varity also provisions an **S3-compatible object store** (`MINIO_URL`,
-`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) when the current detection contract
-matches. Detection and the full env-var list are covered in
+You can also add an **S3-compatible object store** (`MINIO_URL`,
+`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`): name it yourself, for example with
+`--service minio`. Detection and the full env-var list are covered in
 [Auto-wired Services](/deploy/auto-wired-services/).
 
 Your app reads these from its environment. No connection strings to manage:
@@ -5075,7 +5071,7 @@ When you deploy, Varity applies defaults across five areas:
 | Hosting mode | Static for static output, dynamic for servers, APIs, SSR apps, and images |
 | Build process | Framework specific build defaults for supported source projects |
 | Runtime settings | App name, URL shape, exposed port, environment variables, and health checks |
-| Services | Databases, cache, object storage, and model runtime when detected |
+| Services | Postgres, MySQL, and MongoDB when detected; Redis and object storage when you name them |
 
 For supported source projects, Varity handles the build and runtime setup. For Docker image deploys, you provide an image that already runs an HTTP service.
 
@@ -5095,7 +5091,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 4. **Attach detected services**
 
-   If your dependencies indicate Postgres, Redis, MongoDB, MySQL, object storage, or a model runtime, Varity starts the matching service and injects the runtime URL.
+   If your dependencies include a Postgres, MySQL, or MongoDB driver, Varity starts the matching database and injects its URL. It starts Redis or object storage when you name it.
 
 5. **Launch and return status**
 
@@ -5140,9 +5136,9 @@ Use [Deploy a Docker Image](/deploy/deploy-docker-image/) for image examples, pr
 
 ## Service Defaults
 
-Varity starts supported services when your dependencies indicate they are needed:
+Varity starts a database when your dependencies include its driver, and Redis or object storage when you name it:
 
-| Detected need | Runtime variable |
+| Service | Runtime variable |
 |---------------|------------------|
 | Postgres | `DATABASE_URL` |
 | Redis | `REDIS_URL` |
@@ -5762,7 +5758,7 @@ Varity serves three deployment categories:
 
 See [Supported Frameworks](/deploy/supported-frameworks/) for the full detection matrix.
 
-**Auto-wired services** (provisioned in the same deployment when your code needs them): Postgres (with pgvector), Redis, MongoDB, MySQL, and object storage. See [Auto-wired Services](/deploy/auto-wired-services/).
+**Attached services** (provisioned in the same deployment): Postgres (with pgvector), MongoDB, and MySQL when your code uses their drivers; Redis and object storage when you name them. See [Auto-wired Services](/deploy/auto-wired-services/).
 
 **Where your app lives:**
 - Static sites → `https://varity.app/<your-app>/`
@@ -5947,7 +5943,7 @@ For the exact framework matrix, use [Supported Frameworks](/deploy/supported-fra
 
     App name, hosting mode, port, environment variables, image reference, and registry credentials when supplied.
 
-    Database, cache, object storage, and model runtime dependencies that map to supported services.
+    Postgres, MySQL, and MongoDB drivers in your dependencies.
 
     CLI flags, dashboard fields, or MCP tool arguments passed by your AI coding tool.
 
@@ -6199,7 +6195,7 @@ Source deployments support Node, Python, and static projects, and repositories w
 
 **Supported source stacks:** Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono, FastAPI, Django, Flask, and plain static HTML. For Go and other languages, [add a `Dockerfile` to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile).
 
-**Supported services:** Postgres with vector extension support, Redis, MongoDB, MySQL, object storage, and model runtime services when detected from your app.
+**Supported services:** Postgres with vector extension support, MongoDB, and MySQL, added when your app uses their drivers; Redis and object storage, added when you name them.
 
 **Not shipped yet:** cron jobs, preview deployments, one click rollback, and managed database backups and restore.
 
@@ -6268,7 +6264,7 @@ Deploy an existing Next.js app to Varity in one command. Varity detects your fra
 You do not import an SDK or change your code. When Varity deploys a Next.js project, it configures the backend automatically:
 
 - **Hosting mode:** static export vs dynamic runtime is detected from your `next.config.js`.
-- **Databases and caches:** if Varity detects a database client in your dependencies (for example Prisma, `pg`, `mongoose`, or `redis`), it provisions the matching service and injects the connection details into your app's environment at runtime.
+- **Databases:** if Varity detects a database driver in your dependencies (for example `pg`, `mysql2`, or `mongoose`), it provisions the matching database and injects the connection details into your app's environment at runtime. Prisma alone does not name a database, and Redis is not added by itself: name those, for example with `--service postgres --service redis`.
 - **Environment variables:** any variables you set are injected into the deployed container. See [Environment Variables](/deploy/env-variables).
 - **Live URL:** `https://varity.app/<app-name>/` for a static export, or `https://<app-name>.varity.app/` for a dynamic runtime, with HTTPS handled for you.
 
@@ -6279,7 +6275,7 @@ You do not need to wire up connection details for auto-wired services. Varity in
 ## Next Steps
 
 - [Supported Frameworks](/deploy/supported-frameworks): Everything Varity can detect and deploy
-- [Auto-wired Services](/deploy/auto-wired-services): How databases and caches are provisioned
+- [Auto-wired Services](/deploy/auto-wired-services): How databases and other services are provisioned
 - [Migrate from Vercel](/deploy/vercel-migration): Move an existing Vercel app in one command
 - [Deploy your app](/deploy/deploy-your-app): Full deploy reference
 
@@ -6354,7 +6350,7 @@ Make sure your app binds to the host and port Varity provides (read the `PORT` e
 
 You do not import an SDK or change your code. When Varity deploys a Python app, it configures the backend automatically:
 
-- **Databases and caches:** if Varity detects a database client in your dependencies (for example `psycopg`, `SQLAlchemy`, `pymongo`, `redis`, or `mysqlclient`), it provisions the matching service and injects the connection details into your app's environment at runtime (`DATABASE_URL`, `REDIS_URL`, `MONGODB_URI`, `MYSQL_URL`).
+- **Databases:** if Varity detects a database driver in your dependencies (for example `psycopg`, `pymongo`, or `mysqlclient`), it provisions the matching database and injects the connection details into your app's environment at runtime (`DATABASE_URL`, `MONGODB_URI`, `MYSQL_URL`). SQLAlchemy alone does not name a database, and Redis is not added by itself: name those, for example with `--service postgres --service redis`.
 - **Environment variables:** any variables you set are injected into the deployed container. See [Environment Variables](/deploy/env-variables/).
 - **Live URL:** `https://<app-name>.varity.app/`, with HTTPS handled for you.
 
@@ -6365,7 +6361,7 @@ You do not need to wire up connection details for auto-wired services. Varity in
 ## Next Steps
 
 - [Supported Frameworks](/deploy/supported-frameworks/): Everything Varity can detect and deploy
-- [Auto-wired Services](/deploy/auto-wired-services/): How databases and caches are provisioned
+- [Auto-wired Services](/deploy/auto-wired-services/): How databases and other services are provisioned
 - [Databases & Data](/deploy/databases/): Durability expectations in beta
 - [Deploy your app](/deploy/deploy-your-app/): Full deploy reference
 
@@ -6570,7 +6566,7 @@ Use [Pricing and Costs](/resources/pricing/) for the current pricing workflow an
 - You are deploying an app from an AI coding tool and want the deploy flow in the same workspace
 - You have a runnable Docker or OCI HTTP service image
 - You want the bill to be based on the app profile instead of usage meters
-- You are building with supported services such as Postgres, Redis, MongoDB, MySQL, object storage, or model runtime support
+- You are building with supported services such as Postgres, Redis, MongoDB, MySQL, or object storage
 
 ## When to Pause
 
@@ -7027,7 +7023,7 @@ When you deploy a Next.js app with Varity, these services are wired automaticall
 
 | Service | What Varity does |
 |---|---|
-| Database (Postgres) | Provisions a dedicated schema, injects connection credentials at deploy time |
+| Database | Provisions Postgres, MySQL, or MongoDB when your dependencies include its driver, and injects the connection details |
 | Hosting | Detects SSR vs. static and picks the right compute type |
 | SSL | HTTPS is on by default. No certificate setup needed |
 | Custom URL | Your app gets a live public URL at `https://your-app.varity.app/` |
@@ -7628,7 +7624,7 @@ access. `varitykit`, the Developer Portal, the public API, and
 | Feature | Usage-metered hosting | Varity |
 |---------|-----------------------|--------|
 | Pricing | Billed by usage meters (requests, bandwidth, invocations) | Up to a fixed monthly maximum per app, prorated by running time |
-| Backend services | Separate add-ons, separate bills | Auto-wired in the same deploy |
+| Backend services | Separate add-ons, separate bills | Run in the same deploy |
 | Auth | Configure separately | Configure separately. Varity does not manage end-user identity |
 | Setup | Build config and env wiring | Zero config, one command |
 
@@ -7729,7 +7725,7 @@ Yes. Varity does not replace your database. You can:
 - Host your database anywhere
 - Connect via standard database drivers
 
-Varity can also auto-wire a database for you when it detects a database client in your dependencies. See [Auto-wired Services](/deploy/auto-wired-services).
+Varity can also auto-wire a database for you when it detects a Postgres, MySQL, or MongoDB driver in your dependencies. See [Auto-wired Services](/deploy/auto-wired-services).
 
 ## Troubleshooting
 
@@ -8236,7 +8232,7 @@ That's it. No complex infrastructure setup.
 
    Prompt:
 
-   > "Build a Next.js invoice manager called invoice-manager with a dashboard, login page, and a database for invoices"
+   > "Build a Next.js invoice manager called invoice-manager with a dashboard, login page, and a Postgres database for invoices. Use the `pg` driver"
 
    **What happens:** Your AI editor (Cursor or Claude Code) writes the app code: a Next.js project with a dashboard, login page, and the data layer for invoices. This is normal AI-assisted coding, no special Varity syntax.
 
@@ -8248,7 +8244,7 @@ That's it. No complex infrastructure setup.
 
    > "Add an invoices data model with fields: customerName (string), amount (number), dueDate (Date), status (one of: draft, sent, paid, overdue), and pages to create, list, edit, and delete invoices"
 
-   **What happens:** Your AI editor adds the data model and the create, read, update, and delete pages to your project. When you deploy, Varity detects the database client in your dependencies and provisions the database for you.
+   **What happens:** Your AI editor adds the data model and the create, read, update, and delete pages to your project. When you deploy, Varity finds the `pg` driver in your dependencies and provisions a Postgres database for you.
 
 4. **Install dependencies**
 

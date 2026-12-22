@@ -1,6 +1,6 @@
 ---
 title: Auto Wired Services on Varity
-description: Varity reads your dependencies and automatically provisions the databases and services your app needs. No configuration required.
+description: Varity finds Postgres, MySQL, and MongoDB drivers in your dependencies and adds the database. Name Redis or object storage yourself.
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
@@ -12,62 +12,52 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-When you deploy with Varity, the platform reads your `package.json` or `requirements.txt` and automatically provisions the databases and services your app depends on. You do not write any configuration files.
+When you deploy a server app, Varity reads its dependencies and adds the database that its driver connects to: Postgres, MySQL, or MongoDB. You do not write any configuration files.
 
-The services start alongside your app when you deploy. No extra steps needed.
+Redis and object storage are never added from your dependencies. You name them when you deploy.
 
 ## How It Works
 
-Varity scans your dependency files for known packages and maps them to services:
-
-1. You add a database library to your project (for example, `pg` or `mongoose`)
-2. You deploy with `varitykit app deploy`
-3. Varity detects the library and starts the matching service automatically
+1. You add a database driver to your project (for example, `pg` or `mongoose`)
+2. You deploy from your repository or project folder
+3. Varity finds the driver and starts the matching database with your app
 4. Your app receives the connection URL as an environment variable
 
 You do not configure ports, credentials, or connection strings. Varity handles all of that.
 
 ## Detection Table
 
-### JavaScript and TypeScript (package.json)
+Varity reads `package.json`, `requirements.txt`, and `pyproject.toml`:
 
-| Dependency | Service Provisioned | Environment Variable Injected |
-|------------|--------------------|-----------------------------|
-| `pg` | Postgres database | `DATABASE_URL` |
-| `@prisma/client` | Postgres database | `DATABASE_URL` |
-| `drizzle-orm` | Postgres database | `DATABASE_URL` |
-| `postgres` | Postgres database | `DATABASE_URL` |
-| `ioredis` | Redis cache | `REDIS_URL` |
-| `redis` | Redis cache | `REDIS_URL` |
-| `@vercel/kv` | Redis cache | `REDIS_URL` |
-| `mongoose` | MongoDB database | `MONGODB_URI` |
-| `mongodb` | MongoDB database | `MONGODB_URI` |
-| `mysql` | MySQL database | `MYSQL_URL` |
-| `mysql2` | MySQL database | `MYSQL_URL` |
-| `@aws-sdk/client-s3` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+| Database | JavaScript and TypeScript | Python | Variables injected |
+|----------|---------------------------|--------|--------------------|
+| Postgres | `pg`, `postgres` | `psycopg`, `psycopg-binary`, `psycopg2`, `psycopg2-binary`, `asyncpg` | `DATABASE_URL` |
+| MySQL | `mysql`, `mysql2` | `pymysql`, `mysqlclient`, `mysql-connector-python`, `aiomysql` | `DATABASE_URL`, `MYSQL_URL` |
+| MongoDB | `mongodb`, `mongoose` | `pymongo`, `motor` | `MONGODB_URI` |
 
-### Python (requirements.txt)
+Varity does not add a database when:
 
-| Dependency | Service Provisioned | Environment Variable Injected |
-|------------|--------------------|-----------------------------|
-| `psycopg` | Postgres database | `DATABASE_URL` |
-| `psycopg2` | Postgres database | `DATABASE_URL` |
-| `psycopg2-binary` | Postgres database | `DATABASE_URL` |
-| `asyncpg` | Postgres database | `DATABASE_URL` |
-| `redis` | Redis cache | `REDIS_URL` |
-| `pymongo` | MongoDB database | `MONGODB_URI` |
-| `pymysql` | MySQL database | `MYSQL_URL` |
-| `boto3` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
-| `minio` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+- Only an ORM is listed, such as Prisma, Drizzle, or SQLAlchemy. It can use more than one database, so name the database or add its driver.
+- You set `DATABASE_URL` (Postgres, MySQL) or `MONGODB_URI` (MongoDB) yourself. Your app then uses your own database.
+- Both a Postgres and a MySQL driver are listed. Name the one you want.
+- You name any service yourself. Varity then adds only the services you name.
+- You deploy a Docker image or a static site.
 
-### Prisma Schema Detection
+## Name Services Yourself
 
-If your project includes a `prisma/schema.prisma` file, Varity reads the `datasource` block to confirm which database to provision:
+When you name one service, name all of them, including the database:
 
-| `provider` value | Service Provisioned |
-|------------------|---------------------|
-| `postgresql` | Postgres database |
-| `mongodb` | MongoDB database |
+| Where you deploy | How to name services |
+|------------------|----------------------|
+| CLI | `--service`, once for each: `varitykit app deploy --service postgres --service redis` |
+| Developer portal, Deploy page | The Add-ons step. It starts with the databases Varity found. |
+| API | `services` on `POST /api/deployments`, for example `["postgres", "minio"]`. An empty list adds nothing. |
+| Chat and Build | For an app it builds, Varity adds Redis when the server code reads `REDIS_URL`, and object storage when it reads `MINIO_URL`. An app from a public GitHub link that you paste in the chat gets no services, not even a database. |
+| MCP server | Not available. Varity adds only the database it finds. For Redis or object storage, use one of the others. |
+
+A template comes with the services it needs.
+
+When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name Redis again. An update that leaves Redis out is not refused: the new version runs without it. The MCP server cannot name Redis, so do not update such an app from its repository there.
 
 ## What Each Service Provides
 
@@ -79,9 +69,9 @@ If your project includes a `prisma/schema.prisma` file, Varity reads the `dataso
   </Card>
 
   <Card title="Redis Cache" icon="seti:db">
-    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries.
+    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries. Add it with `--service redis`.
 
-    Your app receives `REDIS_URL` automatically.
+    Your app then receives `REDIS_URL`.
   </Card>
 
   <Card title="MongoDB Database" icon="seti:db">
@@ -91,24 +81,20 @@ If your project includes a `prisma/schema.prisma` file, Varity reads the `dataso
   </Card>
 
   <Card title="MySQL Database" icon="seti:db">
-    A relational database for apps and frameworks that expect MySQL. Auto-provisioned alongside your app when a MySQL client is in your dependencies.
+    A relational database for apps and frameworks that expect MySQL.
 
-    Your app receives `MYSQL_URL` automatically.
+    Your app receives `DATABASE_URL` and `MYSQL_URL` automatically.
   </Card>
 
   <Card title="Object Storage" icon="open-book">
-    Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. No separate bucket to provision. Auto-wired when your dependencies include an S3 client (`@aws-sdk/client-s3`, `boto3`, or `minio`).
+    Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. Add it with `--service minio`.
 
-    Your app receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` automatically.
+    Your app then receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY`.
   </Card>
 </CardGrid>
 
 <Aside type="note">
 Auto-provisioned databases are in beta. They are great for getting an app running end-to-end without standing up a separate database service; bring your own managed database (via [environment variables](/deploy/env-variables)) for workloads that need durability guarantees.
-</Aside>
-
-<Aside type="tip" icon="approve-check">
-The services start automatically when you deploy. No configuration needed.
 </Aside>
 
 ## Example: Next.js App with Postgres
@@ -119,7 +105,7 @@ If your `package.json` contains:
 {
   "dependencies": {
     "next": "^14.0.0",
-    "@prisma/client": "^5.0.0"
+    "pg": "^8.0.0"
   }
 }
 ```
@@ -127,11 +113,11 @@ If your `package.json` contains:
 Running `varitykit app deploy` will:
 
 1. Detect Next.js as the framework
-2. Detect `@prisma/client` and provision a Postgres database
+2. Detect `pg` and provision a Postgres database
 3. Inject `DATABASE_URL` into your app's runtime environment
 4. Start both your app and the database together
 
-Your Prisma client will connect automatically using the injected URL.
+With Prisma and no `pg`, name the database: `varitykit app deploy --service postgres`.
 
 ## Example: FastAPI App with Redis and MongoDB
 
@@ -143,12 +129,13 @@ redis
 pymongo
 ```
 
-Running `varitykit app deploy` will:
+Varity finds MongoDB from `pymongo`, but does not add Redis. Name both:
 
-1. Detect FastAPI as the framework
-2. Detect `redis` and provision a Redis cache
-3. Detect `pymongo` and provision a MongoDB database
-4. Inject `REDIS_URL` and `MONGODB_URI` into your runtime environment
+```bash
+varitykit app deploy --service mongodb --service redis
+```
+
+Your app receives `MONGODB_URI` and `REDIS_URL`.
 
 ## Using the Injected Variables
 
