@@ -115,9 +115,9 @@ If a variable is absent after deploy:
 
 1. List the names that are set with `varitykit app env <name>`.
 2. Confirm the variable name is a valid shell identifier and is not reserved.
-3. Run `varitykit app redeploy <name>`, then follow the returned operation to a
-   terminal state. It starts the last successful release again and keeps the
-   app's services.
+3. Set it again with `varitykit app env <name> KEY=value`, then follow the
+   returned operation to a terminal state. The app restarts and keeps its
+   services. For a static site, deploy again with `--env`.
 4. Check runtime logs for the variable name only; never print its value.
 
 `varitykit doctor` checks only that you can deploy from this computer. It does
