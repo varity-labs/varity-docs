@@ -9,7 +9,7 @@ npm run check
 It runs:
 
 1. `test-architecture-governance.cjs`: required architecture entrypoints and
-   pull-request impact declaration.
+   CI workflow shape.
 2. `test-contract-artifacts.cjs`: checked-in OpenAPI, MCP, and LLM publication
    artifacts.
 3. `test-generated-artifacts.mjs`: generated-artifact drift check. Regenerates

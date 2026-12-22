@@ -227,8 +227,7 @@ and requires no production credential.
   `npm test` until it is regenerated with
   `node tools/generate-ai-gateway-artifacts.mjs --update`.
 - A high-severity public terminology violation fails `npm test`.
-- A missing architecture declaration fails pull-request CI. All runs validate
-  the required architecture files.
+- A missing required architecture file or marker fails `npm test`.
 - An Astro type or rendering error fails lint/build.
 - External-link availability is not a deterministic merge assertion. Verify
   relevant external links during review or a separately governed scheduled
@@ -245,7 +244,7 @@ and requires no production credential.
 | Supported capability | Workspace manifest and gate evidence first, then affected pages and LLM artifacts |
 | Pricing language | Root pricing/positioning authority, affected pages and LLM artifacts; never hardcode live values |
 | Page or information architecture | Page source, `astro.config.mjs`, links, metadata, sitemap behavior, local responsive review |
-| Publishing topology or artifact provenance | This file, CI/workflows, pull-request architecture declaration, and a workspace ADR when load-bearing |
+| Publishing topology or artifact provenance | This file, CI/workflows, and a workspace ADR when load-bearing |
 
 ## Security and privacy
 
