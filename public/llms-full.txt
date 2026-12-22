@@ -2374,7 +2374,10 @@ Important lifecycle semantics:
   directly. Any other client gets `confirmation_required` with the same text, and
   nothing is sent; the same call with `confirm: true` then goes ahead, so a
   script or agent that deploys without a person must pass it. If the price cannot
-  be read, nothing is created.
+  be read, nothing is created. In VS Code Autopilot and unattended Claude Code
+  runs the question is cancelled and `confirm: true` does not replace it, so
+  these tools create nothing there unless, in Claude Code, an
+  [`Elicitation` hook](https://code.claude.com/docs/en/hooks#elicitation) answers it.
 - An older server, or a hosted one, does this only when its `tools/list` shows a
   `confirm` argument on `varity_deploy`. Without it, these four tools do not state
   the price first: the call creates the app or machine and billing can start, so
