@@ -1851,7 +1851,11 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/events \
 Both responses include a `complete` flag and an `observed_at` timestamp. When
 `complete` is `false`, the returned window may be partial (for example when the
 live runtime source was momentarily unavailable) and a `warning_code` is set.
-The read is safe to retry for a complete window.
+The read is safe to retry for a complete window, except when the lines are the
+saved output of a failed deployment (below): those are final.
+
+`/logs` returns the latest 200 lines. Add `?limit=` to get more, up to 1,000. A
+saved build error ignores `limit`: every saved line is returned.
 
 A static site has no runtime, so it has no runtime logs. `GET
 /api/deployments/{id}/logs` answers it with a non-retryable `409`
@@ -1868,12 +1872,13 @@ copy what you need first, or send logs to your own log service.
 
 When a new deployment fails, the same route returns the output that was saved:
 
-- `source: "build"`: the build error lines, with the failing `stage`.
+- `source: "build"`: the build error lines, with the failing `stage`. A saved
+  build error is final, even when `complete` is `false`.
 - `source: "runtime_snapshot"`: the app's last output, saved when it stopped.
   With `log_scope: "latest_restart"`, only the output of its latest restart was
   saved. A saved snapshot is final: when it is partial, `retryable` is `false`.
-- `409` `runtime_snapshot_pending`: the output is still being saved. Retry in a
-  few seconds.
+- `409` `runtime_snapshot_pending`: the output is still being saved. This can take
+  a few minutes, so retry until it is ready.
 
 A failed update leaves the running app live, so `/logs` stays the running app's.
 Read that update's build error at
@@ -3024,7 +3029,7 @@ These codes are real and you will see them, but they are not in the table above 
 
 ## Partial Reads Are Not Errors
 
-Log, event, and health reads return `200` with a `complete` flag rather than failing when the live source is briefly unavailable. When `complete` is `false` the window may be partial and a `warning_code` is set (`logs_incomplete`, `events_incomplete`). This is a successful response describing an incomplete window. Retry the read for a complete one, unless `retryable` is `false`; do not treat it as a failure.
+Log, event, and health reads return `200` with a `complete` flag rather than failing when the live source is briefly unavailable. When `complete` is `false` the window may be partial and a `warning_code` is set (`logs_incomplete`, `events_incomplete`). This is a successful response describing an incomplete window. Retry the read for a complete one, unless `source` is `build` or `retryable` is `false`: a saved build error and a saved snapshot are final, even when partial. Do not treat it as a failure.
 
 The exception is a deployment with no runtime at all, such as a static site: its log read is a definite, non-retryable `409` `runtime_not_started` rather than an incomplete window, because retrying can never produce runtime logs. A new deployment that just failed can answer `409` `runtime_snapshot_pending`, which is retryable: its last output is still being saved. See [Public API Reference](/ai-tools/api-reference/).
 

@@ -195,7 +195,7 @@ These codes are real and you will see them, but they are not in the table above 
 
 ## Partial Reads Are Not Errors
 
-Log, event, and health reads return `200` with a `complete` flag rather than failing when the live source is briefly unavailable. When `complete` is `false` the window may be partial and a `warning_code` is set (`logs_incomplete`, `events_incomplete`). This is a successful response describing an incomplete window. Retry the read for a complete one, unless `retryable` is `false`; do not treat it as a failure.
+Log, event, and health reads return `200` with a `complete` flag rather than failing when the live source is briefly unavailable. When `complete` is `false` the window may be partial and a `warning_code` is set (`logs_incomplete`, `events_incomplete`). This is a successful response describing an incomplete window. Retry the read for a complete one, unless `source` is `build` or `retryable` is `false`: a saved build error and a saved snapshot are final, even when partial. Do not treat it as a failure.
 
 The exception is a deployment with no runtime at all, such as a static site: its log read is a definite, non-retryable `409` `runtime_not_started` rather than an incomplete window, because retrying can never produce runtime logs. A new deployment that just failed can answer `409` `runtime_snapshot_pending`, which is retryable: its last output is still being saved. See [Public API Reference](/ai-tools/api-reference/).
 
