@@ -132,17 +132,21 @@ Important lifecycle semantics:
 
 - A deploy, environment update, redeploy, or delete request can return before
   every runtime effect has converged. Track the returned state or operation.
-- `varity_deploy`, `varity_deploy_template`, `varity_deploy_agent`, and
-  `varity_machines_create` ask before they create something that costs money.
-  They state the price, when billing starts, and what is held from your balance.
-  An editor that can show a question asks you directly. Any other client gets
-  `confirmation_required` with the same text, and nothing is sent; the same call
-  with `confirm: true` then goes ahead. If the price cannot be read, a call
-  without `confirm: true` creates nothing. A script or agent that deploys
-  without a person must pass `confirm: true`.
+- From `@varity-labs/mcp` 2.3.31, `varity_deploy`, `varity_deploy_template`,
+  `varity_deploy_agent`, and `varity_machines_create` ask before they create
+  something that costs money. They state the price, when billing starts, and what
+  is held from your balance. An editor that can show a question always asks you
+  directly. Any other client gets `confirmation_required` with the same text, and
+  nothing is sent; the same call with `confirm: true` then goes ahead, so a
+  script or agent that deploys without a person must pass it. If the price cannot
+  be read, nothing is created.
+- An older server, or a hosted one, does this only when its `tools/list` shows a
+  `confirm` argument on `varity_deploy`. Without it, these four tools do not state
+  the price first: the call creates the app or machine and billing can start, so
+  agree on the cost before you call one.
 - `confirm: true` agrees to the cost of something new. It does not replace an app
-  that is already live: `varity_deploy` asks for that separately and needs
-  `confirm_replace: true`.
+  that is already live: from 2.3.31, `varity_deploy` asks for that separately and
+  needs `confirm_replace: true`, which in turn does not agree to a new cost.
 - Deletion acceptance is not proof that routing, allocation release, and
   billing closure are all complete. `varity_delete_deployment` returns as soon
   as the delete is accepted and does not wait: poll `varity_deploy_status` until
