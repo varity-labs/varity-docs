@@ -4700,6 +4700,8 @@ Description: Diagnose failed Varity deployments with logs, common error patterns
 
 When a deployment fails, the fastest path to recovery is: **get the logs → identify the error → fix and redeploy**. This page walks through each step.
 
+If you named services for the app, [name them again](/deploy/auto-wired-services/#name-services-yourself) with `--service` every time this page tells you to deploy again.
+
 ## Step 1: Get the Logs
 
 Always read what Varity reports before guessing at a cause.
@@ -5053,7 +5055,9 @@ If a variable is absent after deploy:
 
 1. List the names that are set with `varitykit app env <name>`.
 2. Confirm the variable name is a valid shell identifier and is not reserved.
-3. Redeploy, then follow the returned operation to a terminal state.
+3. Run `varitykit app redeploy <name>`, then follow the returned operation to a
+   terminal state. It starts the last successful release again and keeps the
+   app's services.
 4. Check runtime logs for the variable name only; never print its value.
 
 `varitykit doctor` checks only that you can deploy from this computer. It does
@@ -8364,6 +8368,8 @@ That's it. No complex infrastructure setup.
 
 **Deploy updates:**
 > "Push my latest changes to GitHub and deploy them to Varity"
+
+If you named services, use the CLI and [name them again](/deploy/auto-wired-services/#name-services-yourself): the AI editor deploys with `varity_deploy`, which cannot name them.
 
 ## Behind the Scenes
 
