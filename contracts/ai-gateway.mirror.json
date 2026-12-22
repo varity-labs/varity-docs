@@ -845,7 +845,7 @@
         "post": {
           "operationId": "createWebFetch",
           "summary": "Fetch a public page and return its readable text",
-          "description": "A server-side fetch with no provider cost and no billing. Only http(s) URLs are accepted. A request-phase non-http(s) scheme, embedded credential or non-web port is 400 invalid_request; any target (including after every redirect) resolving to loopback, private, link-local, CGNAT, multicast, unspecified or IPv6 ULA addresses, and a redirect to a non-http(s) scheme, embedded credential or non-web port, is 403 web_fetch_blocked. At most three redirects, a 10 second total deadline and a 2,000,000 byte response cap apply; exceeding one is web_fetch_limit_exceeded (502 for the DNS/redirect/byte limit, 504 for the 10 second deadline) and is a Varity limit, not a supplier failure. The caller's own deadline is 504 deadline_exceeded and a caller disconnect is 499 request_cancelled. Only HTML/XHTML, plain text, Markdown and JSON are extracted; another media type is 415 web_fetch_unsupported_type. A target that answers an error, resets the connection or fails TLS is 502 web_fetch_failed. The route records url host, status, response bytes and duration only, never the query string or page body.",
+          "description": "A server-side fetch that is not billed. Only http(s) URLs are accepted. A request-phase non-http(s) scheme, embedded credential or non-web port is 400 invalid_request; any target (including after every redirect) resolving to loopback, private, link-local, CGNAT, multicast, unspecified or IPv6 ULA addresses, and a redirect to a non-http(s) scheme, embedded credential or non-web port, is 403 web_fetch_blocked. At most three redirects, a 10 second total deadline and a 2,000,000 byte response cap apply; exceeding one is web_fetch_limit_exceeded (502 for the DNS/redirect/byte limit, 504 for the 10 second deadline) and is a Varity limit, not a supplier failure. The caller's own deadline is 504 deadline_exceeded and a caller disconnect is 499 request_cancelled. Only HTML/XHTML, plain text, Markdown and JSON are extracted; another media type is 415 web_fetch_unsupported_type. A target that answers an error, resets the connection or fails TLS is 502 web_fetch_failed. The route records url host, status, response bytes and duration only, never the query string or page body.",
           "parameters": [
             {
               "$ref": "#/components/parameters/Deadline"
@@ -1162,7 +1162,7 @@
         "post": {
           "operationId": "createImageGeneration",
           "summary": "Generate images from a text prompt",
-          "description": "Provider-neutral image generation on image-capable models. Results are returned inline as base64; Varity does not persist generated image bytes. The declared mime_type is the type of the returned bytes, and the returned image's size is the one encoded in those bytes: a model may quantize the requested size to one it supports, as the 2026-09-16 live flux-2-pro route did. Billing is the provider per-image price plus the managed rate.",
+          "description": "Provider-neutral image generation on image-capable models. Results are returned inline as base64; Varity does not persist generated image bytes. The declared mime_type is the type of the returned bytes, and the returned image's size is the one encoded in those bytes: a model may quantize the requested size to one it supports, as the 2026-09-16 live flux-2-pro route did. You are charged the model's customer_pricing.request for each image returned.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -1516,7 +1516,7 @@
         "post": {
           "operationId": "createVideo",
           "summary": "Start an asynchronous video generation job",
-          "description": "OpenAI Videos shape. Creates a job on a model whose output_modalities include video and returns the video object (status queued); poll GET /v1/videos/{id} until completed or failed, then download GET /v1/videos/{id}/content. The supplier quote for the request is held from your balance before the job starts and charged only when the video completes; a failed or expired job is released and never charged. The same Idempotency-Key returns the same job. Neither the prompt nor the video is stored by Varity.",
+          "description": "OpenAI Videos shape. Creates a job on a model whose output_modalities include video and returns the video object (status queued); poll GET /v1/videos/{id} until completed or failed, then download GET /v1/videos/{id}/content. The price of the request, as POST /v1/videos/quote returns it, is held from your balance before the job starts and charged only when the video completes; a failed or expired job is released and never charged. The same Idempotency-Key returns the same job. Neither the prompt nor the video is stored by Varity.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -2571,7 +2571,7 @@
         "get": {
           "operationId": "listInferenceRequests",
           "summary": "List recent owner-scoped inference request metadata",
-          "description": "Returns metadata only for the authenticated owner and current key or workload attachment scope. Returns no prompt, response, provider identity, upstream cost, reservation, secret, or idempotency key. Request metadata is retained for 30 days, then deleted; money records outlive it in the billing ledger.",
+          "description": "Returns metadata only for the authenticated owner and current key or workload attachment scope. Returns no prompt, response, provider identity, reservation, secret, or idempotency key. Request metadata is retained for 30 days, then deleted; money records outlive it in the billing ledger.",
           "parameters": [
             {
               "$ref": "#/components/parameters/RequestLogLimit"
@@ -2669,7 +2669,7 @@
         "get": {
           "operationId": "getInferenceUsage",
           "summary": "Get owner-scoped inference usage",
-          "description": "Returns authoritative customer spend from settled AI Gateway API charges plus the separate prepaid Gateway balance. Chat and Build requests are billed from the prepaid balance and are not included here. Provider identity and upstream cost never cross this interface.",
+          "description": "Returns authoritative customer spend from settled AI Gateway API charges plus the separate prepaid Gateway balance. Chat and Build requests are billed from the prepaid balance and are not included here. Provider identity never crosses this interface.",
           "responses": {
             "200": {
               "description": "Current tenant policy-period usage",
@@ -2727,7 +2727,7 @@
         "get": {
           "operationId": "getInferencePerformance",
           "summary": "Get owner-scoped aggregate inference performance",
-          "description": "Returns direct ledger aggregates without provider identity, upstream cost, prompt content, or response content. Percentiles remain null until the documented sample floor is reached, and source freshness is explicit.",
+          "description": "Returns direct ledger aggregates without provider identity, prompt content, or response content. Percentiles remain null until the documented sample floor is reached, and source freshness is explicit.",
           "parameters": [
             {
               "$ref": "#/components/parameters/PerformanceWindow"
@@ -2763,7 +2763,7 @@
         "VarityApiKey": {
           "type": "http",
           "scheme": "bearer",
-          "description": "An owner-bound Varity API key with an inference service scope. Provider credentials are never accepted."
+          "description": "An owner-bound Varity API key with an inference service scope. API keys of other services are never accepted."
         },
         "PrivySession": {
           "type": "http",
@@ -2844,7 +2844,7 @@
             "type": "string",
             "pattern": "^\\d{1,5}(\\.\\d{1,8})?$"
           },
-          "description": "Optional cap, in USD from 0 to 10000, on this end user's spend in the current policy period. The spend counted is the same as the account budget: the supplier cost of each settled request plus the reservation of each open one, over every request this end user made in the period (with or without this header). A request that would exceed it is refused 429 budget_exceeded, \"The end-user inference budget is exhausted.\", before any provider effect. Requires an end user (X-Varity-End-User, safety_identifier or user); without one, or malformed, it is refused 400 invalid_request. Set it from your server: it is not sent by browsers cross-origin."
+          "description": "Optional cap, in USD from 0 to 10000, on this end user's spend in the current policy period. The spend counted is what you are charged: the customer charge of each settled request plus the amount held for each open one, over every request this end user made in the period (with or without this header). A request that would exceed it is refused 429 budget_exceeded, \"The end-user inference budget is exhausted.\", before any provider effect. Requires an end user (X-Varity-End-User, safety_identifier or user); without one, or malformed, it is refused 400 invalid_request. Set it from your server: it is not sent by browsers cross-origin."
         },
         "RequestEndUser": {
           "name": "end_user",
@@ -3914,7 +3914,7 @@
               }
             }
           ],
-          "description": "Versioned customer charge state. A request is charged its provider cost on its rate card and never more than the reserved maximum. A request that failed or was cancelled before provider effect is released without a charge; an interrupted request is charged only the usage observed before the interruption."
+          "description": "Versioned customer charge state. A request is charged for its actual usage at the rates of its price version. The reserved maximum is a hold, not a cap: when a paid account's request uses more than was held, the actual usage is charged. A request that failed or was cancelled before provider effect is released without a charge; an interrupted request is charged only the usage observed before the interruption."
         },
         "CustomerBilling": {
           "oneOf": [
@@ -4105,7 +4105,7 @@
               }
             }
           ],
-          "description": "Current managed customer rates for the preferred qualified route, observed at the stated time and identified by an immutable price version. The rates are the API-key card (provider cost x 1.05, cache-read discount included). Top-ups carry no funding fee."
+          "description": "Current managed customer rates for the preferred qualified route, observed at the stated time and identified by an immutable price version. The rates are the API-key rates, cache-read discount included. Top-ups carry no funding fee."
         },
         "InferenceRequest": {
           "type": "object",
@@ -4757,7 +4757,7 @@
                 "type",
                 "document"
               ],
-              "description": "A document the model reads. Routed only to models whose capabilities.input_modalities include `document`. The provider extracts it to text before the model sees it, and that text is billed as prompt tokens at the route's provider cost. Accepted: PDF, EPUB, DOCX, PPTX, XLSX, XLS, plain text, Markdown, CSV, JSON and common source-code files. A data URL is limited to about 768 KB decoded (the 2 MB request body limit, base64-encoded); a public URL is fetched by the provider, up to 25 MB. One message may carry at most capabilities.max_documents_per_message document parts when the model publishes that bound; a message above it is refused with 400 `too_many_documents` before any supplier call, so put the rest in a later message.",
+              "description": "A document the model reads. Routed only to models whose capabilities.input_modalities include `document`. The provider extracts it to text before the model sees it, and that text is billed as prompt tokens at the model's input rate. Accepted: PDF, EPUB, DOCX, PPTX, XLSX, XLS, plain text, Markdown, CSV, JSON and common source-code files. A data URL is limited to about 768 KB decoded (the 2 MB request body limit, base64-encoded); a public URL is fetched by the provider, up to 25 MB. One message may carry at most capabilities.max_documents_per_message document parts when the model publishes that bound; a message above it is refused with 400 `too_many_documents` before any supplier call, so put the rest in a later message.",
               "properties": {
                 "type": {
                   "const": "document"
@@ -5170,7 +5170,7 @@
                 },
                 "web_scraping": {
                   "type": "boolean",
-                  "description": "Read the pages linked from the latest user message (up to 5 URLs) into the model context. Refused with 400 when no route of the model can read links. Billed at the provider cost of the request, which includes the provider fee per successfully read page; the provider default is off."
+                  "description": "Read the pages linked from the latest user message (up to 5 URLs) into the model context. Refused with 400 when no route of the model can read links. Each successfully read page adds a fee to the request's charge. Off unless requested."
                 },
                 "harness_role": {
                   "type": "string",
@@ -5644,7 +5644,7 @@
                 },
                 "uncensored": {
                   "type": "boolean",
-                  "description": "True when at least one published route of this model is classified uncensored by its supplier (for example Venice `model_spec.uncensored`). A client that must avoid such models filters on this field; it is never inferred from a model name."
+                  "description": "True when at least one published route of this model is classified uncensored by its supplier. A client that must avoid such models filters on this field; it is never inferred from a model name."
                 },
                 "log_probs": {
                   "type": "boolean"

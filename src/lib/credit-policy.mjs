@@ -30,7 +30,7 @@ const CATEGORY_NAMES = {
  */
 const BILLING_CODE_MEANINGS = {
   insufficient_credits: [402, 'Your balance cannot cover the action. Add funds or change plan. Replaces the AI Gateway code `insufficient_gateway_balance`; handle both while it is retired.'],
-  daily_free_limit_reached: [402, "The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit."],
+  daily_free_limit_reached: [402, "The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. A request that can cost more than the whole daily limit gets this code every day: choose a lower-cost model, make the request smaller, or add funds."],
   spending_limit_reached: [402, 'The monthly spending limit you set is reached. Raise the limit or wait for the next month. Replaces the AI Gateway code `gateway_monthly_limit_exceeded`; handle both while it is retired.'],
   subscription_required: [402, 'The action needs a paid balance from a subscription or top-up, for example an AI Gateway API key request on Free plan usage only.'],
   wallet_frozen: [402, 'Paid usage on this account is paused, for example while a refund or dispute leaves a balance owed. New funding repays it first.'],

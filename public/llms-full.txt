@@ -355,6 +355,27 @@ Authorization: Bearer $VARITY_API_KEY
 An app deployed with the [AI Gateway add-on](/deploy/env-variables/#ai-gateway-add-on)
 already has a key in `VARITY_AI_API_KEY`.
 
+## Budgets For Your End Users
+
+If many people use your app through one key, you can limit what each of them
+spends. Send two headers from your server on an inference request:
+
+| Header | Value |
+|--------|-------|
+| `X-Varity-End-User` | Your id for the person: 1 to 64 printable ASCII characters. Use a stable pseudonym, not an email address. Without this header the gateway reads `safety_identifier` from the body, then `user`. |
+| `X-Varity-End-User-Budget-Usd` | The spending limit for this person in the current calendar month (UTC), in USD, from 0 to 10000. |
+
+The budget counts what you are charged: the charge of each finished request plus
+the amount held for each request still running. It counts every request this
+person made in the month, also those sent without the budget header. A key's
+`upstream_budget_usd` counts spend in the same way.
+
+Before a model runs, Varity holds the most it expects the request to cost. If
+that amount would take the person over the budget, the request is refused with
+`429 budget_exceeded`. A running request can end up costing more than was held,
+so the final total can pass the budget; after that, new requests are refused.
+A budget header without an end-user id is refused with `400 invalid_request`.
+
 ## Account Routes
 
 The portal tabs are built on these routes on `https://ai.varity.app`. They take
@@ -547,7 +568,7 @@ field it rejects returns `400` naming that field.
 
 | Field | Behavior |
 |-------|----------|
-| `user` | Accepted and dropped; end-user ids never leave Varity |
+| `user` | Names your end user for usage records and for a [budget per end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users). Never sent to a model provider |
 | `developer` role | Treated as `system` |
 | `response_format.json_schema.description` | Accepted and forwarded |
 | `n` | `1` only; any other value returns `400` |
@@ -610,7 +631,7 @@ that response; the column below is what the gateway publishes today.
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes. Closing the connection does not cancel a streamed chat request that has already been sent to the model: Varity reads the answer to its end and charges the tokens the model generated, delivered or not. Set `max_tokens` to bound that cost. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
 | `rate_limit_exceeded` | `429` | yes | The account's requests-per-minute budget, or the key's own `requests_per_minute`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `concurrency_limit_exceeded` | `429` | yes | The account's in-flight bound, or the key's own `concurrency_limit`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
-| `budget_exceeded` | `429` | yes | The account's inference budget, or the key's own spending budget, is exhausted. See [Billing and Keys](/ai-gateway/billing-and-keys/). |
+| `budget_exceeded` | `429` | yes | The account's inference budget, the [key's own spending budget](/ai-gateway/billing-and-keys/#inference-keys), or the [budget you set for an end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users) is exhausted. |
 | `internal_error` | `500`, `503` | `500`: no; `503`: yes | `500`: an unclassified gateway failure. Quote `request_id`. `503`: the request could not be started; nothing reached a model and nothing is charged. Retry with the same `Idempotency-Key`. If that retry returns `409 duplicate_request`, the failure could not be recorded and the key stays retired: send the request again with a new key. |
 
 Billing refusals (`402`) and billing outages (`503`) use the codes listed in
@@ -626,14 +647,8 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 | `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
-| `upstream_balance_exhausted` | varies | no | Provider funding is exhausted. Varity's problem, not yours; pick another model. |
 | `upstream_timeout` | varies | yes | The provider did not answer in time. Retry only if the request is known not to have taken effect. |
 | `stream_terminated` | — | no | A stream ended mid-flight. Do not replay an ambiguously chargeable stream; inspect the correlated request instead. |
-
-`upstream_authentication_failed` exists in the gateway's internal vocabulary but
-never reaches you. A refused Varity provider credential is something only Varity
-can fix, so it is published as `model_unavailable` — the one thing a caller can
-act on — and the real cause stays in the operator record.
 
 Authentication is evaluated **before** request-body validation, so an
 unauthenticated request with an invalid `model` returns the authentication
@@ -2954,7 +2969,7 @@ Billing refusals are `402` and a billing outage is `503`. These codes are the co
 | Code | HTTP | Retryable | Meaning |
 | --- | --- | --- | --- |
 | `insufficient_credits` | 402 | no | Your balance cannot cover the action. Add funds or change plan. Replaces the AI Gateway code `insufficient_gateway_balance`; handle both while it is retired. |
-| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. |
+| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. A request that can cost more than the whole daily limit gets this code every day: choose a lower-cost model, make the request smaller, or add funds. |
 | `spending_limit_reached` | 402 | no | The monthly spending limit you set is reached. Raise the limit or wait for the next month. Replaces the AI Gateway code `gateway_monthly_limit_exceeded`; handle both while it is retired. |
 | `subscription_required` | 402 | no | The action needs a paid balance from a subscription or top-up, for example an AI Gateway API key request on Free plan usage only. |
 | `wallet_frozen` | 402 | no | Paid usage on this account is paused, for example while a refund or dispute leaves a balance owed. New funding repays it first. |
@@ -8679,7 +8694,7 @@ Top-ups do not expire.
 | Code | HTTP | Retryable | Meaning |
 | --- | --- | --- | --- |
 | `insufficient_credits` | 402 | no | Your balance cannot cover the action. Add funds or change plan. Replaces the AI Gateway code `insufficient_gateway_balance`; handle both while it is retired. |
-| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. |
+| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. A request that can cost more than the whole daily limit gets this code every day: choose a lower-cost model, make the request smaller, or add funds. |
 | `spending_limit_reached` | 402 | no | The monthly spending limit you set is reached. Raise the limit or wait for the next month. Replaces the AI Gateway code `gateway_monthly_limit_exceeded`; handle both while it is retired. |
 | `subscription_required` | 402 | no | The action needs a paid balance from a subscription or top-up, for example an AI Gateway API key request on Free plan usage only. |
 | `wallet_frozen` | 402 | no | Paid usage on this account is paused, for example while a refund or dispute leaves a balance owed. New funding repays it first. |
@@ -8769,7 +8784,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `web_search`: no description in the contract
 - `x_search`: no description in the contract
 - `optimized_for_code`: no description in the contract
-- `uncensored`: True when at least one published route of this model is classified uncensored by its supplier (for example Venice `model_spec.uncensored`). A client that must avoid such models filters on this field; it is never inferred from a model name.
+- `uncensored`: True when at least one published route of this model is classified uncensored by its supplier. A client that must avoid such models filters on this field; it is never inferred from a model name.
 - `log_probs`: no description in the contract
 - `temperature`: no description in the contract
 - `top_p`: no description in the contract
