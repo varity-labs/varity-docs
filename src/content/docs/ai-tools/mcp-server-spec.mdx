@@ -140,7 +140,9 @@ Important lifecycle semantics:
 - A redeploy request reapplies saved configuration and can be a no-op. Do not
   describe it as a verified restart or image refresh without runtime evidence.
   It never builds newly pushed code: to ship pushed changes, call
-  `varity_deploy` again with the same `app_name`.
+  `varity_deploy` again with the same `app_name`. Do not do this for an app with
+  [services you named](/deploy/auto-wired-services/#name-services-yourself): this tool
+  cannot name them.
 - The deployment-log tool returns recent runtime logs of a live app. When a
   build fails, `varity_deploy_status` for that deployment returns the last lines
   of the build error in `build_error.lines`.
