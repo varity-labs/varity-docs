@@ -228,7 +228,7 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -d '{ "env": { "FEATURE_FLAG": "on" } }'
 ```
 
-Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name:
+Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
 
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \
