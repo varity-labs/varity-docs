@@ -3185,7 +3185,7 @@ Description: Use the Varity CLI for command line app deploys, setup checks, and 
 URL: https://docs.varity.so/cli/commands/auth/
 Description: Log in to Varity from the CLI with varitykit login. Signs in through your browser; deploy keys from the developer portal are for CI and agents.
 
-Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Authentication is required for deploying apps and managing domains.
+Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Every command that reads or changes your apps needs it. You do not need a payment card to sign in.
 
 ## Usage
 
@@ -3250,7 +3250,7 @@ varitykit auth status
 Example output when logged in:
 
 ```
-  Logged in (key: vk_...7f2a)
+  Logged in (key: vk_...7f2a, verified with Varity)
 ```
 
 Example output when not logged in:
@@ -3281,12 +3281,12 @@ The config file holds one credential:
 |---------|---------------|
 | `varitykit app deploy` | Yes |
 | `varitykit app list` | Yes |
-| `varitykit migrate` | Yes |
-| `varitykit doctor` | No |
+| `varitykit migrate` | Only to deploy |
+| `varitykit doctor` | Yes: without a sign-in it says so and exits 1 |
 
 ## Troubleshooting
 
-### "Not logged in" when deploying
+### "You are not signed in" when deploying
 
 Run `varitykit login` and confirm in the browser tab. In CI, pass a deploy key with `varitykit login --key <key>` or set `VARITY_DEPLOY_KEY`.
 
@@ -3330,9 +3330,14 @@ Deploy your application to Varity's secure infrastructure.
 varitykit app deploy [OPTIONS]
 ```
 
-Before deploying, the CLI shows the live price estimate when available. In an
-interactive terminal it asks you to confirm, or stops if it cannot get a quote.
-Use `--yes` to skip the prompt. Non-interactive runs proceed without prompting.
+Before anything is deployed, the CLI shows the app's name and its monthly
+maximum. It also says when the deploy updates or replaces a live app of the same
+name, and which of that app's environment variables would not be carried over. In
+an interactive terminal it then asks; `--yes` skips the question, and
+non-interactive runs are never asked.
+
+When Varity cannot quote a price, nothing is deployed, also with `--yes`. To
+deploy anyway, pass `--accept-unknown-price`.
 
 ## Hosting Options
 
@@ -3383,10 +3388,13 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` |
 | `--path` | `.` | Project directory |
 | `--name` | None | Custom app name. Static apps live at `https://varity.app/<name>/`; dynamic apps live at `https://<name>.varity.app/` |
-| `--repo-url` | None | GitHub repo URL to build from. Auto-detected from `.git/config`; required for source deploys, since nothing is uploaded from your machine |
+| `--repo-url` | None | GitHub repo URL to build from. Auto-detected from the folder's Git remote. A URL that contains a token is refused |
+| `--ref` | default branch | Branch, tag or commit to build |
+| `--git-token` | None | Token that can read a private repository. `VARITY_GIT_TOKEN` does the same and stays out of your shell history |
+| `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
 | `--template` | None | Deploy a certified template by id (`varitykit app templates`). Mutually exclusive with `--repo-url` and `--image` |
 | `--env KEY=VALUE` | None | Set an environment variable on the deployment (repeatable) |
-| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `ollama`, `mongodb`, `mysql`, or `minio` (repeatable) |
+| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable) |
 | `--volume-size` / `--volume-path` | None | Persistent volume in GB and its absolute mount path (both required together) |
 | `--command` / `--arg` / `--health-path` | None | Advanced runtime overrides for image and Dockerfile deploys |
 | `--dockerfile-path` / `--docker-context-path` | None | Advanced build overrides for repo deploys |
@@ -3396,8 +3404,9 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-username` | None | Username for a private `--image` |
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
-| `--dry-run` | `false` | Preview the deployment without shipping (not compatible with `--image` or `--template`) |
+| `--dry-run` | `false` | Check the repository and the price without deploying. Signed out, nothing is checked, and it says so |
 | `--yes` | `false` | Skip the price confirmation prompt |
+| `--accept-unknown-price` | `false` | Deploy even when Varity cannot quote a price |
 
 ## Basic Deployment
 
@@ -3413,20 +3422,27 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 
    Outside a Git checkout, pass `--repo-url https://github.com/you/my-app`, `--image <ref>`, or `--template <id>`.
 
+   The repository can be private: set `VARITY_GIT_TOKEN` to a token that can
+   read it. The CLI cannot upload a folder. Without a repository, ask your AI
+   editor with the [MCP server](/ai-tools/mcp-server-spec/), or describe the app
+   in Chat and Build in the developer portal.
+
 3. **View your live app**
 
    ```
-   Deploying via Varity…
+   App: your-app (static site)
+   Price: up to $<amount>/month, prorated by running time
+   Deploying https://github.com/you/your-app (default branch)…
      Run: 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
+     deploying · build
+     live · terminal
 
    ✓ Live: https://varity.app/your-app/
-   Run: 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
-   Final status: live
-   Continue: varitykit app status 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
    ```
 
-   The command waits until the app is live. A dynamic app can take a few
-   minutes, and the CLI prints no progress while it waits.
+   The command waits until the app is live and prints each stage. A dynamic app
+   can take a few minutes. If you stop it, the deploy goes on: follow it with
+   `varitykit app status <run id> --wait`.
 
 Static apps live at a path: `https://varity.app/<name>/`. Dynamic apps get their own subdomain: `https://<name>.varity.app/` (the apex path redirects to the subdomain).
 
@@ -3444,7 +3460,10 @@ The CLI automatically detects your framework:
 
 ## Environment Variables
 
-Storage and service credentials are auto-provided by Varity. No manual credential setup is required. See [Managed Credentials](/deploy/managed-credentials).
+Pass each variable your app needs with `--env KEY=VALUE`. The CLI does not read
+`.env` files. Connection variables of attached services are set by Varity. See
+[Environment Variables](/deploy/env-variables) and
+[Managed Credentials](/deploy/managed-credentials).
 
 ## List Deployments
 
@@ -3454,11 +3473,7 @@ View all deployments:
 varitykit app list
 ```
 
-Output:
-
-The table has the columns ID, Name, Status, Runtime, URL, Outcome, and
-Updated. In a narrow terminal (80 columns) only ID and Name fit, so widen the
-terminal or use JSON output.
+It prints one block per app with its status, URL and ID.
 
 Pass the global `--json` flag (`varitykit --json app list`) for machine-readable output.
 
@@ -3475,8 +3490,12 @@ varitykit app info your-app
 Remove a deployment:
 
 ```bash
-varitykit app delete my-app --yes
+varitykit app delete my-app
 ```
+
+It asks first; `--yes` skips the question. Follow it with the
+`varitykit app status <run id> --wait` command it prints: that says "Billing
+stopped" as soon as Varity confirms it.
 
 ## Troubleshooting
 
@@ -3492,14 +3511,10 @@ varitykit app delete my-app --yes
    npm install
    ```
 
-### "Upload failed"
+### The build fails on Varity only
 
-1. Verify network connectivity:
-   ```bash
-   varitykit doctor
-   ```
-
-2. Check your internet connection and try again
+Read why with `varitykit app logs my-app`. Varity builds what you pushed, so
+check that every file the build needs is committed.
 
 ## Next Steps
 
@@ -3518,131 +3533,50 @@ varitykit app delete my-app --yes
 ## varitykit doctor command
 
 URL: https://docs.varity.so/cli/commands/doctor/
-Description: Run varitykit doctor to validate your development environment. Checks required tools (Node.js, npm, git), system resources, project config, and network.
+Description: Run varitykit doctor to check that you can deploy from this computer: your sign-in and Git.
 
-Validate your development environment and identify any issues.
+Check that you can deploy from this computer.
 
 ## Usage
 
 ```bash
-varitykit doctor [OPTIONS]
+varitykit doctor
 ```
 
 ## What It Checks
 
-The doctor command runs 8 checks across 4 categories:
+| Check | What it means |
+|-------|---------------|
+| Varity | You are signed in and Varity accepts your deploy key |
+| Git | Git is installed. You need it only to deploy the folder you are in; `--repo-url`, `--image` and `--template` work without it |
 
-### Required Tools
-
-| Check | Requirement |
-|-------|-------------|
-| Node.js | >= 20.0.0 |
-| npm | Any version |
-| git | Any version |
-
-### System Resources
-
-| Check | Requirement |
-|-------|-------------|
-| Disk Space | 5GB free |
-| Memory | 3GB available |
-
-The Memory check requires 3GB available RAM. On WSL, CI machines, or low-memory VMs this check will often fail. It is a warning. Your deploy will still succeed as long as builds complete locally.
-
-### Project Configuration
-
-| Check | Requirement |
-|-------|-------------|
-| `varity.config.json` | Present (warns if missing, not required for all deploy paths) |
-| `.env` file | Present (optional, warns if absent) |
-
-### Network
-
-| Check | Requirement |
-|-------|-------------|
-| Internet | Reachable |
+Varity builds your app on its own servers, so your Node.js version, disk and
+memory do not matter.
 
 ## Example Output
 
 ```
 $ varitykit doctor
+✓ Varity: Signed in; your deploy key works.
+✓ Git: Installed.
 
-╭──────────────────────────────────────╮
-│ Varity Environment Check             │
-│ Validating your development setup... │
-╰──────────────────────────────────────╯
-
-                           Environment Check Results
-╭────────────────────────┬────────────────────────┬──────────────┬─────────────────────────╮
-│ Category               │ Check                  │ Status       │ Details                 │
-├────────────────────────┼────────────────────────┼──────────────┼─────────────────────────┤
-│ Required Tools         │ node                   │ ✓ PASS       │ v22.0.0 (Required: 20+) │
-│ Required Tools         │ npm                    │ ✓ PASS       │ 10.9.2                  │
-│ Required Tools         │ git                    │ ✓ PASS       │ 2.43.0                  │
-│ System                 │ Disk Space             │ ✓ PASS       │ 50GB available          │
-│ System                 │ Memory                 │ ✓ PASS       │ 8GB available           │
-│ Project                │ varity.config.json     │ ⚠ WARN       │ Not found (optional)    │
-│ Project                │ .env File              │ ⚠ WARN       │ Optional                │
-│ Network                │ Internet               │ ✓ PASS       │ Connected               │
-╰────────────────────────┴────────────────────────┴──────────────┴─────────────────────────╯
-
-Total: 8 checks (6 pass, 2 warn)
-
-╭───────────────────────────────────────────────────────────────────────────╮
-│ Environment is ready. Run varitykit app deploy to deploy your app.        │
-╰───────────────────────────────────────────────────────────────────────────╯
+Ready to deploy. Run: varitykit app deploy
 ```
 
-## Options
-
-| Option | Description |
-|--------|-------------|
-| `--fix` | Attempt to auto-fix common issues |
-| `--full` | Run full diagnostics including all infrastructure checks |
-
-`--verbose` is a global option available on all `varitykit` commands.
+`varitykit --json doctor` prints the same as JSON.
 
 ## Exit Codes
 
 | Code | Meaning |
 |------|---------|
-| 0 | All checks passed |
-| 1 | Some checks failed |
-| 2 | Critical failure (cannot proceed) |
+| 0 | You can deploy. Missing Git is only a warning |
+| 1 | You are signed out, your key was refused, or Varity cannot be reached |
 
 ## Fixing Common Issues
 
-### Missing Node.js
-
-```bash
-# macOS
-brew install node
-
-# Ubuntu
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-
-# Windows
-# Download from nodejs.org
-```
-
-### Low Memory Warning
-
-If the Memory check reports a warning (requires 3GB available), you can safely continue. The warning means builds may be slower on this machine, but deployments still work.
-
-On WSL, run `wsl --shutdown` and reopen to reclaim memory from the host OS if needed.
-
-Run `varitykit doctor --fix` to automatically fix common issues like missing directories or configuration files.
-
-## Verbose Output
-
-For more detailed diagnostics:
-
-```bash
-varitykit doctor --full
-```
-
-This runs all infrastructure checks in addition to the standard environment checks.
+- **Not signed in, or the key is refused:** run `varitykit login`. In CI, set `VARITY_DEPLOY_KEY`.
+- **Varity cannot be reached:** check your internet connection, then try again.
+- **Git is missing:** install it from [git-scm.com](https://git-scm.com/downloads).
 
 ## Next Steps
 
@@ -3668,11 +3602,11 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 
     Deploy supported Node, Python, Go, static, and Docker workloads with one command.
 
-    Move an existing Vercel app to Varity in one step: analyze, transform, and deploy.
+    Convert an existing Vercel project: preview, change, push, and deploy.
 
-    List deployments, view status and runtime logs, and redeploy or restart an app on the same URL.
+    List deployments, view status, price and logs, and redeploy or restart an app on the same URL.
 
-    Run diagnostics to ensure your development environment is ready.
+    Check that you are signed in and ready to deploy.
 
 ## Commands at a Glance
 
@@ -3680,17 +3614,16 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 
 | Command | Description |
 |---------|-------------|
-| [`varitykit login`](/cli/commands/auth) | Log in with your deploy key from the developer portal |
-| [`varitykit doctor`](/cli/commands/doctor) | Validate your development environment |
+| [`varitykit login`](/cli/commands/auth) | Sign in through your browser |
+| [`varitykit doctor`](/cli/commands/doctor) | Check that you are signed in and ready to deploy |
 | [`varitykit completions`](#completions) | Set up shell completions (bash, zsh, fish) |
-| `varitykit bootstrap` | Install a cloned project's npm and pip dependencies (`--skip-npm`, `--skip-pip`, `--skip-docker`) |
 
 ### Authentication
 
 | Command | Description |
 |---------|-------------|
-| [`varitykit auth login`](/cli/commands/auth) | Log in with your deploy key |
-| [`varitykit auth logout`](/cli/commands/auth#logout) | Remove saved credentials |
+| [`varitykit auth login`](/cli/commands/auth) | Sign in through your browser |
+| [`varitykit auth logout`](/cli/commands/auth#logout) | Revoke this computer's deploy key and remove it |
 | [`varitykit auth status`](/cli/commands/auth#status) | Show current login status |
 
 ### App Deployment
@@ -3699,21 +3632,23 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 |---------|-------------|
 | [`varitykit app deploy`](/cli/commands/deploy) | Deploy your application |
 | `varitykit app list` | List all deployments |
-| `varitykit app info` | Show deployment details |
-| `varitykit app delete --yes` | Delete a deployment |
-| `varitykit app status [RUN_ID]` | Show one deployment operation or your most recent deployment |
+| `varitykit app info NAME` | Show deployment details and price |
+| `varitykit app delete NAME` | Delete a deployment and stop its billing |
+| `varitykit app status [RUN_ID_OR_NAME]` | Show one deployment operation, one app, or your most recent deployment. `--wait` follows an operation to its end |
 | `varitykit app templates` | List certified templates (`--json` for the raw catalog) |
-| `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live app, then redeploy in place (`--replace` overwrites the set) |
-| `varitykit app redeploy NAME` | Reapply the saved configuration on the same URL |
+| `varitykit app env NAME` | List the names of a web app's environment variables. Values are never shown |
+| `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live web app, then redeploy in place (`--replace` overwrites the set) |
+| `varitykit app domain NAME [HOSTNAME]` | Serve an app at your own domain, or check its DNS records (`--remove` stops it) |
+| `varitykit app redeploy NAME` | Reapply a web app's saved configuration on the same URL. To change a static site, deploy it again |
 | `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
-| `varitykit app logs NAME` | Show the runtime logs of a dynamic app (static sites have no runtime logs) |
+| `varitykit app logs NAME` | Show the logs of a running web app, or why a build failed (`--limit 1000` for more lines). Static sites have no runtime logs |
 
 ### Machines (CPU and GPU virtual machines)
 
 | Command | Description |
 |---------|-------------|
 | `varitykit machines profiles` | List CPU machine profiles and OS images. Add `--gpu` for GPU profiles. |
-| `varitykit machines list` | List your machines |
+| `varitykit machines list` | List your running machines (`--all` includes stopped ones) |
 | `varitykit machines create` | Quote, create, and wait for SSH access. Add `--gpu` to create a GPU machine. |
 | `varitykit machines delete` | Delete a machine and wait until billing stops |
 
@@ -3723,10 +3658,10 @@ See [Machines](/machines/) for setup and pricing.
 
 | Command | Description |
 |---------|-------------|
-| `varitykit migrate --url <github-url>` | Clone a GitHub repo and migrate it to Varity (analyze + transform + deploy) |
-| `varitykit migrate --path <path>` | Migrate a local Vercel project directory |
+| `varitykit migrate --url <github-url>` | Clone a GitHub repo and convert it, then print the commands that push and deploy it |
+| `varitykit migrate --path <path>` | Convert a local Vercel project directory |
 | `varitykit migrate --dry-run` | Preview what would change without modifying files |
-| `varitykit migrate --no-deploy` | Apply codemods only, skip deployment |
+| `varitykit migrate --no-deploy` | Change the files, skip the build check and the deploy |
 | `varitykit migrate analyze <path>` | Scan for Vercel artifacts (read-only preview) |
 | `varitykit migrate apply <path>` | Apply codemods without deploying |
 | `varitykit migrate rollback <path>` | Restore files from `.vercel-migration-backup/` |
@@ -3737,11 +3672,11 @@ See [Machines](/machines/) for setup and pricing.
 # Install the CLI
 pipx install varitykit
 
-# Check your environment
-varitykit doctor
-
-# Log in with your developer portal deploy key
+# Sign in through your browser
 varitykit login
+
+# Check that you are ready to deploy
+varitykit doctor
 
 # Deploy from the GitHub repo of the current checkout (auto-detects static vs dynamic)
 varitykit app deploy
@@ -3765,21 +3700,23 @@ varitykit [OPTIONS] COMMAND [ARGS]...
 
 Options:
   --version        Show the CLI version
-  -v, --verbose    Enable verbose output
-  --debug          Enable debug output
+  -v, --verbose    Same as --debug
+  --debug          Show each request to Varity
   --json           Output in JSON format
   --help           Show help message
 ```
 
-`--json` is not honoured by every command yet: `varitykit --json app list`
-prints JSON, but `varitykit --json app status` still prints a formatted panel.
+Use `--json` in scripts: `varitykit --json app list` prints one JSON document,
+and errors are JSON too.
 
 ## Requirements
 
 - **Python**: 3.11 or higher
-- **Node.js**: 20+ (for building JavaScript projects)
+- **Git**: only to deploy the repository you are in
 
-Run `varitykit doctor` to automatically check all requirements and get installation guidance for missing dependencies.
+Varity builds your app on its own servers, so the CLI needs no Node.js.
+
+Run `varitykit doctor` to check that you can deploy from this computer.
 
 ## Hosting Options
 
@@ -4497,11 +4434,9 @@ The rest of this page covers the first path: deploying your own project.
    varitykit login
    ```
 
-2. **Build your project**
+2. **Push your project to GitHub**
 
-   ```bash
-   npm run build
-   ```
+   Varity builds what you pushed, on its own servers. The repository can be private: set `VARITY_GIT_TOKEN` to a token that can read it.
 
 3. **Deploy**
 
@@ -4514,21 +4449,17 @@ The rest of this page covers the first path: deploying your own project.
    Varity will output your live URL:
 
    ```
-   ✓ Deployed successfully!
-   ✓ URL: https://your-app.varity.app
-   ✓ Build time: 1m 23s
-   ✓ Status: Live
+   ✓ Live: https://your-app.varity.app/
    ```
 
 ## What Happens During Deployment
 
 When you run `varitykit app deploy`:
 
-1. **Detects your framework:** automatically identifies Next.js, React, Vue, etc.
-2. **Builds your app:** runs your build command (`npm run build`)
-3. **Uploads your files:** stores them securely
-4. **Makes your app live:** generates a public URL
-5. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
+1. **Reads your repository:** finds the framework, static or dynamic hosting, and any database your code uses
+2. **Shows the price:** the monthly maximum, and whether a live app is updated or replaced. In a terminal it asks first
+3. **Builds your app** on Varity's servers
+4. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
 
 All of this happens automatically.
 
@@ -4593,7 +4524,7 @@ View your deployment history:
 varitykit app list
 ```
 
-The table has the columns ID, Name, Status, Runtime, URL, Outcome, and Updated. In a narrow terminal (80 columns) only ID and Name fit, so widen the terminal or use `varitykit --json app list`.
+It prints one block per app with its status, URL and ID. For scripts, use `varitykit --json app list`.
 
 ### Recover a Known-Good Version
 
@@ -4601,7 +4532,7 @@ To recover after a bad deploy, revert the bad commit, push it to your repository
 
 ### View Deployment Details
 
-Check the details of a specific deployment:
+Check the details and price of a specific deployment:
 
 ```bash
 varitykit app info my-app
@@ -4647,17 +4578,12 @@ Pointing `myapp.com` at a Varity deployment via DNS is supported. See [App URLs 
 
 ### "Environment variables not found"
 
-Credentials are auto-provided. If you see this error, run `varitykit doctor` to check your setup.
+List the names that are set with `varitykit app env my-app`, then set the missing ones. See [Environment Variables](/deploy/env-variables/).
 
 ### "Deployment timed out"
 
-Check your internet connection:
-
-```bash
-varitykit doctor
-```
-
-If issues persist, you can preview what would deploy without deploying:
+Read why with `varitykit app logs my-app`. To check the repository and the price
+without deploying:
 
 ```bash
 varitykit app deploy --dry-run
@@ -4670,10 +4596,12 @@ varitykit app deploy --dry-run
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` (auto picks based on your project) |
-| `--name` | from `package.json` | App name (and URL) for this deployment |
-| `--path` | `.` | Project directory |
-| `--repo-url` | None | Deploy directly from a GitHub repo URL instead of a local path |
-| `--dry-run` | off | Simulate the deploy: show what would deploy without deploying (not supported with `--image`) |
+| `--name` | repository name | App name (and URL) for this deployment |
+| `--path` | `.` | Project directory whose Git remote is deployed |
+| `--repo-url` | None | GitHub repo URL to deploy instead |
+| `--ref` | default branch | Branch, tag or commit to build |
+| `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
+| `--dry-run` | off | Check the repository and the price without deploying |
 
 ### Deploy a prebuilt Docker image
 
@@ -4707,10 +4635,10 @@ Always read what Varity reports before guessing at a cause.
 
 ### From the CLI
 
-`varitykit app deploy` prints no build output while it waits. When it finishes it prints the final status and a `varitykit app status <run id>` command; run that command to see the outcome of the run. To check what would deploy before shipping, use `--dry-run`:
+`varitykit app deploy` prints each stage while it waits, but no build output. When a deploy fails, it prints the reason and a `varitykit app status <run id>` command. To check the repository and the price before shipping, use `--dry-run`:
 
 ```bash
-varitykit app deploy --dry-run   # preview without deploying
+varitykit app deploy --dry-run   # check without deploying
 ```
 
 ### From a past deployment
@@ -4776,23 +4704,14 @@ The build command (`npm run build`) failed.
 
 ---
 
-### "Upload failed" / "Network timeout"
+### "Varity did not confirm this deploy, but it may be running"
 
-The build succeeded but the upload to Varity's infrastructure timed out or was interrupted.
-
-**This is usually transient.** Re-try the deployment:
-
-```bash
-varitykit app deploy
-```
-
-If it fails repeatedly:
+The connection dropped before Varity answered. Look before you deploy again,
+because a second deploy can be a second app:
 
 ```bash
-varitykit doctor
+varitykit app list
 ```
-
-This checks connectivity to Varity's services and reports any reachability issues.
 
 ---
 
@@ -4872,13 +4791,7 @@ The deployment didn't become healthy within the expected window.
 
 The container deployment configuration has a structural problem.
 
-This error is rare and typically means an internal configuration was generated incorrectly. Run:
-
-```bash
-varitykit doctor
-```
-
-If `doctor` passes, re-deploy. If the error recurs, report it to [support@varity.so](mailto:support@varity.so) with the full output of `varitykit app info <deployment-id>`.
+This error is rare and typically means an internal configuration was generated incorrectly. Deploy again. If the error recurs, report it to [support@varity.so](mailto:support@varity.so) with the full output of `varitykit app info <deployment-id>`.
 
 ---
 
@@ -4923,22 +4836,13 @@ See the full [Recover a Previous Version](/deploy/rollback) guide for the step-b
 
 ---
 
-## Environment Check
-
-Before chasing logs, run a full environment diagnostic:
+## Check Your Sign-in
 
 ```bash
 varitykit doctor
 ```
 
-This checks:
-
-| Check | What it verifies |
-|-------|-----------------|
-| CLI installed | `varitykit` is on PATH and up to date |
-| Authentication | You're logged in with valid credentials |
-| Network | Varity services are reachable |
-| Project structure | `package.json` and build config exist |
+This checks that you are signed in, that Varity accepts your key, and that Git is installed.
 
 ---
 
@@ -4953,7 +4857,7 @@ If you're still stuck after reading logs and running diagnostics:
 When reporting an issue, include:
 - Full output of `varitykit app info <deployment-id>`
 - Output of `varitykit doctor`
-- Your OS, Node.js version, and Python version
+- Your OS and the output of `varitykit --version`
 
 ## Related
 
@@ -4980,36 +4884,30 @@ injects that service's reserved connection variables. See
 
 ## Add Custom Variables
 
-Create `.env.varity` in the project root and add it to `.gitignore`:
-
-```bash title=".env.varity"
-OPENAI_API_KEY=sk-...
-STRIPE_SECRET_KEY=sk_live_...
-MY_CUSTOM_VAR=some-value
-```
-
-Then deploy:
+Name each variable when you deploy with the CLI:
 
 ```bash
-varitykit app deploy
+varitykit app deploy --env OPENAI_API_KEY="$OPENAI_API_KEY" --env MY_CUSTOM_VAR=some-value
 ```
 
-The CLI uses the first file it finds in this precedence order:
+The CLI does not read `.env` files. A deploy sets exactly the variables you pass:
+when you deploy again under the same name, pass each one again. The CLI names
+the ones that would be lost before it asks.
 
-1. `.env.varity`
-2. `.env.local`
-3. `.env`
+To change variables without deploying new code, use:
 
-It validates names, filters reserved platform keys, and sends the remaining
-values as write-only deployment input. Your application reads them through its
-normal process environment.
+```bash
+varitykit app env my-app OPENAI_API_KEY="$OPENAI_API_KEY"
+varitykit app env my-app        # list the names that are set
+```
+
+You can also set them on the deploy page of the developer portal, or from an AI
+editor with [`varity_set_env`](/ai-tools/mcp-server-spec/). Values are write-only.
+Your application reads them through its normal process environment.
 
 ```js
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 ```
-
-Only one environment file is loaded. Values from lower-precedence files are not
-merged into the selected file.
 
 ## Reserved Runtime Variables
 
@@ -5077,13 +4975,13 @@ Changing environment variables restarts an existing dynamic app. Attached databa
 
 If a variable is absent after deploy:
 
-1. Confirm the file name and precedence order above.
+1. List the names that are set with `varitykit app env <name>`.
 2. Confirm the variable name is a valid shell identifier and is not reserved.
 3. Redeploy, then follow the returned operation to a terminal state.
 4. Check runtime logs for the variable name only; never print its value.
 
-Use `varitykit doctor` for local tool and connectivity checks. It does not prove
-that an application secret was created for you or that a deployed service is
+`varitykit doctor` checks only that you can deploy from this computer. It does
+not prove that an application secret was set or that a deployed service is
 healthy.
 
 ---
@@ -5139,7 +5037,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 |---------|-------------------|-------|
 | App name | `--name <name>` or dashboard field | Controls the Varity app URL |
 | Hosting mode | `--hosting auto`, `static`, or `dynamic` | Leave as `auto` unless you need to force the mode |
-| Environment variables | `.env.varity`, `.env.local`, `.env`, CLI, dashboard, or MCP | Varity filters known platform leftovers from other hosts |
+| Environment variables | CLI (`--env`), dashboard, or MCP | Varity filters known platform leftovers from other hosts |
 | Port | CLI, dashboard, or MCP image deploy input | Required for some Docker images |
 | Docker credentials | Dashboard or MCP deploy input | Used for private registry images |
 | Image reference | `--image <ref>` or dashboard image field | Must be a runnable HTTP service image |
@@ -5253,7 +5151,7 @@ API key, or a doctor command that retrieves shared credentials.
 
 After deployment, follow the returned operation to a terminal result and check
 application logs for connection success. Do not print secret values. A
-successful local `varitykit doctor` run proves local prerequisites only; it does
+successful `varitykit doctor` run proves only that you are signed in; it does
 not prove attached-service provisioning or runtime health.
 
 ---
@@ -5656,9 +5554,9 @@ varitykit app deploy --hosting dynamic
 ## Migrate from Vercel to Varity
 
 URL: https://docs.varity.so/deploy/vercel-migration/
-Description: Move your existing Vercel app to Varity. The CLI and MCP tools handle code transforms, dependency cleanup, and deployment automatically.
+Description: Move your existing Vercel app to Varity. The CLI and MCP tools handle code transforms and dependency cleanup, then you push and deploy.
 
-Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code, installs Varity packages, and deploys your app automatically.
+Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code and checks that the project still builds. You then push the change and deploy it.
 
 ## What gets migrated automatically
 
@@ -5710,7 +5608,9 @@ To apply the migration and deploy, use the CLI below.
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repo, applies codemods, and deploys to Varity. Your app will be live at a `varity.app` URL.
+   This clones your repo and changes the files. Varity builds from GitHub, so the last step prints the commands that commit the changed files, push them on the branch `varity-migration`, and deploy that branch. Run them in the folder it names.
+
+   A project that needed no change, with everything committed and pushed, is deployed right away.
 
 ## Advanced: step-by-step control
 
@@ -5723,8 +5623,8 @@ varitykit migrate analyze ./my-app
 # 2. Apply codemods but don't deploy
 varitykit migrate apply ./my-app
 
-# 3. Deploy when ready
-varitykit app deploy --path ./my-app
+# 3. Commit and push the changed files, then deploy that branch
+varitykit app deploy --path ./my-app --ref varity-migration
 
 # Undo all codemods if something goes wrong
 varitykit migrate rollback ./my-app
@@ -5733,7 +5633,7 @@ varitykit migrate rollback ./my-app
 ## After migration
 
 - Your app runs on Varity infrastructure; an attached database adds only its persistent storage to the price
-- Environment variables are managed automatically. No manual configuration needed
+- Pass the environment variables your app needs with `--env KEY=VALUE`. The CLI does not read `.env` files
 - Review any warnings from the migration output and fix manually if needed
 - Set a custom subdomain or check the cost of your new deployment
 
@@ -6132,21 +6032,19 @@ The CLI is a Python package called `varitykit`. If you are a JavaScript develope
    pip install varitykit
    ```
 
-2. **Verify installation**
+2. **Sign in**
+
+   ```bash
+   varitykit login
+   ```
+
+   This opens your browser. Check the code, approve, and return to the terminal. There is no key to copy. On a machine without a browser, use `varitykit login --device`.
+
+3. **Check that you can deploy**
 
    ```bash
    varitykit doctor
    ```
-
-   You should see all checks passing. The doctor also checks free disk space and fails below 5 GB.
-
-3. **Log in**
-
-   ```bash
-   varitykit auth login
-   ```
-
-   This opens the developer portal in your browser. Copy your deploy key and paste it back into the terminal when prompted.
 
 If `varitykit` is not found after installing with `pip` on Windows, your Python Scripts folder may not be in your PATH. Using `pipx install varitykit` avoids this issue entirely.
 
@@ -6184,7 +6082,7 @@ pipx install varitykit
 
 ### Node.js version errors
 
-The MCP server needs Node.js 22.11 or later. The CLI needs Node.js 20 or later to build JavaScript projects. Check your version:
+The MCP server needs Node.js 22.11 or later. The CLI does not need Node.js: Varity builds your app on its own servers. Check your version:
 
 ```bash
 node --version
@@ -6216,10 +6114,11 @@ shipped developer interfaces and current limits.
 
     [Set up MCP](/ai-tools/mcp-server-spec/)
 
-    Install `varitykit` and deploy from a supported project folder.
+    Install `varitykit` and deploy the GitHub repository you are in.
 
     ```bash
     pipx install varitykit
+    varitykit login
     varitykit app deploy
     ```
 
@@ -6364,7 +6263,7 @@ Deploy an existing Python web app to Varity in one command. Varity detects your 
      flask run
      ```
 
-4. **Deploy to Varity**
+4. **Push to GitHub and deploy**
 
    ```bash
    varitykit app deploy
@@ -6429,15 +6328,15 @@ If you already have a Next.js, React, Vue, Node.js, Python, Astro, Qwik, or Vite
    varitykit login
    ```
 
-2. **Migrate and deploy**
+2. **Convert, push, and deploy**
 
    ```bash
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repository, removes any platform-specific code, and deploys your app to Varity. `migrate` always deploys with `--hosting dynamic`, so your app is live at `https://my-app.varity.app/` when done. (Static-only projects deployed with `varitykit app deploy` live at `https://varity.app/<name>/` instead.)
+   This clones your repository, removes platform-specific code, and checks that the project still builds. Varity builds from GitHub, so when files changed the last step prints the commands that push them on a branch and deploy that branch. A project that needed no change is deployed right away.
 
-3. **Preview before deploying** (optional)
+3. **Preview first** (optional)
 
    ```bash
    varitykit migrate --url https://github.com/username/my-app --dry-run
@@ -7038,21 +6937,16 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
 
     Python 3.11 or later is required.
 
-    **Step 2. Open your app directory**
+    **Step 2. Sign in**
+
+    ```bash
+    varitykit login
+    ```
+
+    **Step 3. Push your app to GitHub, then deploy it**
 
     ```bash
     cd my-app
-    ```
-
-    **Step 3. Install dependencies**
-
-    ```bash
-    npm install
-    ```
-
-    **Step 4. Deploy**
-
-    ```bash
     varitykit app deploy
     ```
 
@@ -7073,13 +6967,12 @@ No environment variables to copy, no credential files to manage. The auto-wired 
 
 ## Full walkthrough: scaffold to live
 
-1. **Verify your environment**
+1. **Check that you can deploy**
 
    ```bash
+   varitykit login
    varitykit doctor
    ```
-
-   This checks Node.js, Python, CLI, and authentication status. Fix anything it flags before proceeding.
 
 2. **Open your app and install dependencies**
 
@@ -7104,20 +6997,17 @@ No environment variables to copy, no credential files to manage. The auto-wired 
 
    Fix any TypeScript or lint errors before deploying.
 
-5. **Deploy**
+5. **Push and deploy**
 
    ```bash
+   git push
    varitykit app deploy
    ```
 
    Output when done:
 
    ```
-   Detecting framework...   Next.js (App Router)
-   Building app...          Done in 42s
-   Deploying...             Done in 18s
-
-   Live at: https://my-nextjs-app.varity.app/
+   ✓ Live: https://my-nextjs-app.varity.app/
    ```
 
 6. **Verify**
@@ -7206,14 +7096,13 @@ Run `npm install` first, then rebuild.
 
 ```bash
 pipx install varitykit
-varitykit doctor
 ```
 
 **Deploy times out**
 
 ```bash
-varitykit doctor
-varitykit --verbose app deploy
+varitykit app logs my-app
+varitykit --debug app deploy   # shows each request to Varity
 ```
 
 **App loads but database is empty**
@@ -7705,7 +7594,10 @@ Varity applies specific controls rather than promising absolute security:
 # Install the CLI
 pipx install varitykit
 
-# Deploy
+# Sign in through your browser
+varitykit login
+
+# Deploy the GitHub repository you are in
 varitykit app deploy
 ```
 
@@ -7774,7 +7666,7 @@ Varity can also auto-wire a database for you when it detects a database client i
 
 ### My deployment failed
 
-1. Run `varitykit doctor` to check your setup
+1. Read why with `varitykit app logs <name>`
 2. Check your build works locally: `npm run build`
 3. See [Troubleshooting](/resources/troubleshooting) for more help
 
@@ -8092,7 +7984,7 @@ npm install
 
 ### "Credentials not found"
 
-Credentials are managed automatically by Varity. Run `varitykit doctor` to verify your setup. See [Managed Credentials](/deploy/managed-credentials).
+Connection variables of attached services are set by Varity; set your own with `varitykit app env <name> KEY=VALUE`. See [Managed Credentials](/deploy/managed-credentials).
 
 ### "Build failed"
 
@@ -8110,17 +8002,6 @@ Credentials are managed automatically by Varity. Run `varitykit doctor` to verif
    ```bash
    npm install
    ```
-
-### "Upload failed"
-
-Possible causes and solutions:
-
-| Cause | Solution |
-|-------|----------|
-| Network timeout | Try again. This is usually a temporary network issue |
-| Large files | Split into smaller chunks |
-| Rate limiting | Wait a few minutes and retry |
-| Credentials issue | Run `varitykit doctor` to verify |
 
 ## Authentication Issues
 
@@ -8165,13 +8046,11 @@ Check that:
 
 ### "Network request failed"
 
-Check network connectivity:
+Check that you are signed in and that Varity can be reached:
 
 ```bash
 varitykit doctor
 ```
-
-This will verify your connection to Varity's infrastructure.
 
 ### "Operation failed"
 
@@ -8198,30 +8077,15 @@ Common causes:
 
 ### "varitykit doctor" shows failures
 
-Run the doctor command to diagnose:
-
-```bash
-varitykit doctor
-```
-
-Common failures and fixes:
-
 | Check | Fix |
 |-------|-----|
-| Environment variables | Create `.env` file with required vars |
-| Network connectivity | Check internet connection |
-| Project structure | Ensure `package.json` exists |
-| Dependencies | Run `npm install` |
+| Varity | Run `varitykit login`. If Varity cannot be reached, check your internet connection |
+| Git (warning) | Install Git to deploy the folder you are in; `--repo-url`, `--image` and `--template` work without it |
 
-### Deployment history not showing
+### A deployment is missing from the list
 
-Deployments are stored locally. Check:
-
-```bash
-ls ~/.varitykit/deployments/
-```
-
-If empty, no deployments have been made from this machine.
+`varitykit app list` shows the 10 newest. Show more with `--limit 50`. If the app
+is still missing, `varitykit auth status` tells whether you are signed in.
 
 ## Getting More Help
 
@@ -8235,7 +8099,7 @@ If you're still stuck:
    - Error message (full stack trace)
    - Steps to reproduce
    - `varitykit doctor` output
-   - OS and Node.js version
+   - Your OS and `varitykit --version`
 
 4. **Email support**: [support@varity.so](mailto:support@varity.so)
 
@@ -8517,8 +8381,6 @@ Description: Step-by-step guide to deploying a Python or Node.js AI agent on Var
 
 Varity automatically detects AI agent apps and configures the right hosting for them. You write the code, run one command, and your agent is live.
 
-If your agent uses a local language model (via the `ollama` package), Varity detects it and auto-provisions a model server alongside your app. No extra setup required.
-
 The examples below point at `https://ai.varity.app/v1`, Varity's OpenAI-compatible endpoint. Model calls use an AI Gateway inference key and are charged to your prepaid Gateway balance; that key is separate from the key your deployment tooling uses, because keys are scoped per product (see [API Reference](/ai-tools/api-reference/)). Any OpenAI-compatible client works by changing `base_url`. See [AI Gateway](/ai-gateway/) for the model catalog, or keep your own provider's key if you prefer.
 
 ## One-Click Agent Templates
@@ -8604,18 +8466,16 @@ This example builds a simple agent endpoint that accepts a prompt and returns a 
 
 3. **Add your API key**
 
-   Create a `.env` file in your project root:
-
-   ```bash title=".env"
-   VARITY_API_KEY=<your Varity API key>
-   ```
-
-   Varity reads this file at deploy time and injects the variable into your app's runtime environment.
-
-4. **Deploy**
+   Set it in your shell. You pass it to the app when you deploy, so it never enters your repository:
 
    ```bash
-   varitykit app deploy
+   export VARITY_API_KEY=<your Varity API key>
+   ```
+
+4. **Push to GitHub and deploy**
+
+   ```bash
+   varitykit app deploy --env VARITY_API_KEY="$VARITY_API_KEY"
    ```
 
    Varity detects FastAPI, configures dynamic compute hosting, and deploys your agent.
@@ -8690,14 +8550,14 @@ This example builds an Express API that wraps the OpenAI API.
 
 3. **Add your API key**
 
-   ```bash title=".env"
-   VARITY_API_KEY=<your Varity API key>
+   ```bash
+   export VARITY_API_KEY=<your Varity API key>
    ```
 
-4. **Deploy**
+4. **Push to GitHub and deploy**
 
    ```bash
-   varitykit app deploy
+   varitykit app deploy --env VARITY_API_KEY="$VARITY_API_KEY"
    ```
 
    Varity detects Express, configures dynamic compute hosting, and deploys your agent.
@@ -8750,7 +8610,7 @@ app.listen(port, '0.0.0.0', () => { ... });
 
 **Environment variables not reaching the app**
 
-Make sure your `.env` file is in the project root (same directory you run `varitykit app deploy` from). Variables prefixed with `VERCEL_`, `RAILWAY_`, or `NETLIFY_` are filtered out automatically.
+Pass each one with `--env KEY=VALUE` when you deploy; the CLI does not read `.env` files. `varitykit app env <name>` lists the names that are set.
 
 ## Related Guides
 

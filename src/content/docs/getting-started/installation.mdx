@@ -124,21 +124,19 @@ The CLI is a Python package called `varitykit`. If you are a JavaScript develope
    pip install varitykit
    ```
 
-2. **Verify installation**
+2. **Sign in**
+
+   ```bash
+   varitykit login
+   ```
+
+   This opens your browser. Check the code, approve, and return to the terminal. There is no key to copy. On a machine without a browser, use `varitykit login --device`.
+
+3. **Check that you can deploy**
 
    ```bash
    varitykit doctor
    ```
-
-   You should see all checks passing. The doctor also checks free disk space and fails below 5 GB.
-
-3. **Log in**
-
-   ```bash
-   varitykit auth login
-   ```
-
-   This opens the developer portal in your browser. Copy your deploy key and paste it back into the terminal when prompted.
 
 </Steps>
 
@@ -180,7 +178,7 @@ pipx install varitykit
 
 ### Node.js version errors
 
-The MCP server needs Node.js 22.11 or later. The CLI needs Node.js 20 or later to build JavaScript projects. Check your version:
+The MCP server needs Node.js 22.11 or later. The CLI does not need Node.js: Varity builds your app on its own servers. Check your version:
 
 ```bash
 node --version

@@ -22,38 +22,30 @@ injects that service's reserved connection variables. See
 
 ## Add Custom Variables
 
-Create `.env.varity` in the project root and add it to `.gitignore`:
-
-```bash title=".env.varity"
-OPENAI_API_KEY=sk-...
-STRIPE_SECRET_KEY=sk_live_...
-MY_CUSTOM_VAR=some-value
-```
-
-Then deploy:
+Name each variable when you deploy with the CLI:
 
 ```bash
-varitykit app deploy
+varitykit app deploy --env OPENAI_API_KEY="$OPENAI_API_KEY" --env MY_CUSTOM_VAR=some-value
 ```
 
-The CLI uses the first file it finds in this precedence order:
+The CLI does not read `.env` files. A deploy sets exactly the variables you pass:
+when you deploy again under the same name, pass each one again. The CLI names
+the ones that would be lost before it asks.
 
-1. `.env.varity`
-2. `.env.local`
-3. `.env`
+To change variables without deploying new code, use:
 
-It validates names, filters reserved platform keys, and sends the remaining
-values as write-only deployment input. Your application reads them through its
-normal process environment.
+```bash
+varitykit app env my-app OPENAI_API_KEY="$OPENAI_API_KEY"
+varitykit app env my-app        # list the names that are set
+```
+
+You can also set them on the deploy page of the developer portal, or from an AI
+editor with [`varity_set_env`](/ai-tools/mcp-server-spec/). Values are write-only.
+Your application reads them through its normal process environment.
 
 ```js
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 ```
-
-<Aside type="note">
-Only one environment file is loaded. Values from lower-precedence files are not
-merged into the selected file.
-</Aside>
 
 ## Reserved Runtime Variables
 
@@ -121,11 +113,11 @@ Changing environment variables restarts an existing dynamic app. Attached databa
 
 If a variable is absent after deploy:
 
-1. Confirm the file name and precedence order above.
+1. List the names that are set with `varitykit app env <name>`.
 2. Confirm the variable name is a valid shell identifier and is not reserved.
 3. Redeploy, then follow the returned operation to a terminal state.
 4. Check runtime logs for the variable name only; never print its value.
 
-Use `varitykit doctor` for local tool and connectivity checks. It does not prove
-that an application secret was created for you or that a deployed service is
+`varitykit doctor` checks only that you can deploy from this computer. It does
+not prove that an application secret was set or that a deployed service is
 healthy.

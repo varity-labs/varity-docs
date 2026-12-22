@@ -20,9 +20,14 @@ Deploy your application to Varity's secure infrastructure.
 varitykit app deploy [OPTIONS]
 ```
 
-Before deploying, the CLI shows the live price estimate when available. In an
-interactive terminal it asks you to confirm, or stops if it cannot get a quote.
-Use `--yes` to skip the prompt. Non-interactive runs proceed without prompting.
+Before anything is deployed, the CLI shows the app's name and its monthly
+maximum. It also says when the deploy updates or replaces a live app of the same
+name, and which of that app's environment variables would not be carried over. In
+an interactive terminal it then asks; `--yes` skips the question, and
+non-interactive runs are never asked.
+
+When Varity cannot quote a price, nothing is deployed, also with `--yes`. To
+deploy anyway, pass `--accept-unknown-price`.
 
 ## Hosting Options
 
@@ -75,10 +80,13 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` |
 | `--path` | `.` | Project directory |
 | `--name` | None | Custom app name. Static apps live at `https://varity.app/<name>/`; dynamic apps live at `https://<name>.varity.app/` |
-| `--repo-url` | None | GitHub repo URL to build from. Auto-detected from `.git/config`; required for source deploys, since nothing is uploaded from your machine |
+| `--repo-url` | None | GitHub repo URL to build from. Auto-detected from the folder's Git remote. A URL that contains a token is refused |
+| `--ref` | default branch | Branch, tag or commit to build |
+| `--git-token` | None | Token that can read a private repository. `VARITY_GIT_TOKEN` does the same and stays out of your shell history |
+| `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
 | `--template` | None | Deploy a certified template by id (`varitykit app templates`). Mutually exclusive with `--repo-url` and `--image` |
 | `--env KEY=VALUE` | None | Set an environment variable on the deployment (repeatable) |
-| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `ollama`, `mongodb`, `mysql`, or `minio` (repeatable) |
+| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable) |
 | `--volume-size` / `--volume-path` | None | Persistent volume in GB and its absolute mount path (both required together) |
 | `--command` / `--arg` / `--health-path` | None | Advanced runtime overrides for image and Dockerfile deploys |
 | `--dockerfile-path` / `--docker-context-path` | None | Advanced build overrides for repo deploys |
@@ -88,8 +96,9 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-username` | None | Username for a private `--image` |
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
-| `--dry-run` | `false` | Preview the deployment without shipping (not compatible with `--image` or `--template`) |
+| `--dry-run` | `false` | Check the repository and the price without deploying. Signed out, nothing is checked, and it says so |
 | `--yes` | `false` | Skip the price confirmation prompt |
+| `--accept-unknown-price` | `false` | Deploy even when Varity cannot quote a price |
 
 ## Basic Deployment
 
@@ -107,20 +116,27 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 
    Outside a Git checkout, pass `--repo-url https://github.com/you/my-app`, `--image <ref>`, or `--template <id>`.
 
+   The repository can be private: set `VARITY_GIT_TOKEN` to a token that can
+   read it. The CLI cannot upload a folder. Without a repository, ask your AI
+   editor with the [MCP server](/ai-tools/mcp-server-spec/), or describe the app
+   in Chat and Build in the developer portal.
+
 3. **View your live app**
 
    ```
-   Deploying via Varity…
+   App: your-app (static site)
+   Price: up to $<amount>/month, prorated by running time
+   Deploying https://github.com/you/your-app (default branch)…
      Run: 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
+     deploying · build
+     live · terminal
 
    ✓ Live: https://varity.app/your-app/
-   Run: 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
-   Final status: live
-   Continue: varitykit app status 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
    ```
 
-   The command waits until the app is live. A dynamic app can take a few
-   minutes, and the CLI prints no progress while it waits.
+   The command waits until the app is live and prints each stage. A dynamic app
+   can take a few minutes. If you stop it, the deploy goes on: follow it with
+   `varitykit app status <run id> --wait`.
 
 </Steps>
 
@@ -142,7 +158,10 @@ The CLI automatically detects your framework:
 
 ## Environment Variables
 
-Storage and service credentials are auto-provided by Varity. No manual credential setup is required. See [Managed Credentials](/deploy/managed-credentials).
+Pass each variable your app needs with `--env KEY=VALUE`. The CLI does not read
+`.env` files. Connection variables of attached services are set by Varity. See
+[Environment Variables](/deploy/env-variables) and
+[Managed Credentials](/deploy/managed-credentials).
 
 ## List Deployments
 
@@ -152,11 +171,7 @@ View all deployments:
 varitykit app list
 ```
 
-Output:
-
-The table has the columns ID, Name, Status, Runtime, URL, Outcome, and
-Updated. In a narrow terminal (80 columns) only ID and Name fit, so widen the
-terminal or use JSON output.
+It prints one block per app with its status, URL and ID.
 
 Pass the global `--json` flag (`varitykit --json app list`) for machine-readable output.
 
@@ -173,8 +188,12 @@ varitykit app info your-app
 Remove a deployment:
 
 ```bash
-varitykit app delete my-app --yes
+varitykit app delete my-app
 ```
+
+It asks first; `--yes` skips the question. Follow it with the
+`varitykit app status <run id> --wait` command it prints: that says "Billing
+stopped" as soon as Varity confirms it.
 
 ## Troubleshooting
 
@@ -190,14 +209,10 @@ varitykit app delete my-app --yes
    npm install
    ```
 
-### "Upload failed"
+### The build fails on Varity only
 
-1. Verify network connectivity:
-   ```bash
-   varitykit doctor
-   ```
-
-2. Check your internet connection and try again
+Read why with `varitykit app logs my-app`. Varity builds what you pushed, so
+check that every file the build needs is committed.
 
 ## Next Steps
 

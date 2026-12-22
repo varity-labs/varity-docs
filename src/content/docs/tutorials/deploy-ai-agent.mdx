@@ -14,10 +14,6 @@ import PageMeta from '../../../components/PageMeta.astro';
 
 Varity automatically detects AI agent apps and configures the right hosting for them. You write the code, run one command, and your agent is live.
 
-<Aside type="tip" icon="approve-check">
-If your agent uses a local language model (via the `ollama` package), Varity detects it and auto-provisions a model server alongside your app. No extra setup required.
-</Aside>
-
 <Aside type="tip" icon="approve-check" title="This uses Varity's own AI Gateway">
 The examples below point at `https://ai.varity.app/v1`, Varity's OpenAI-compatible endpoint. Model calls use an AI Gateway inference key and are charged to your prepaid Gateway balance; that key is separate from the key your deployment tooling uses, because keys are scoped per product (see [API Reference](/ai-tools/api-reference/)). Any OpenAI-compatible client works by changing `base_url`. See [AI Gateway](/ai-gateway/) for the model catalog, or keep your own provider's key if you prefer.
 </Aside>
@@ -112,18 +108,16 @@ This example builds a simple agent endpoint that accepts a prompt and returns a 
 
 3. **Add your API key**
 
-   Create a `.env` file in your project root:
-
-   ```bash title=".env"
-   VARITY_API_KEY=<your Varity API key>
-   ```
-
-   Varity reads this file at deploy time and injects the variable into your app's runtime environment.
-
-4. **Deploy**
+   Set it in your shell. You pass it to the app when you deploy, so it never enters your repository:
 
    ```bash
-   varitykit app deploy
+   export VARITY_API_KEY=<your Varity API key>
+   ```
+
+4. **Push to GitHub and deploy**
+
+   ```bash
+   varitykit app deploy --env VARITY_API_KEY="$VARITY_API_KEY"
    ```
 
    Varity detects FastAPI, configures dynamic compute hosting, and deploys your agent.
@@ -202,14 +196,14 @@ This example builds an Express API that wraps the OpenAI API.
 
 3. **Add your API key**
 
-   ```bash title=".env"
-   VARITY_API_KEY=<your Varity API key>
+   ```bash
+   export VARITY_API_KEY=<your Varity API key>
    ```
 
-4. **Deploy**
+4. **Push to GitHub and deploy**
 
    ```bash
-   varitykit app deploy
+   varitykit app deploy --env VARITY_API_KEY="$VARITY_API_KEY"
    ```
 
    Varity detects Express, configures dynamic compute hosting, and deploys your agent.
@@ -264,7 +258,7 @@ app.listen(port, '0.0.0.0', () => { ... });
 
 **Environment variables not reaching the app**
 
-Make sure your `.env` file is in the project root (same directory you run `varitykit app deploy` from). Variables prefixed with `VERCEL_`, `RAILWAY_`, or `NETLIFY_` are filtered out automatically.
+Pass each one with `--env KEY=VALUE` when you deploy; the CLI does not read `.env` files. `varitykit app env <name>` lists the names that are set.
 
 ## Related Guides
 

@@ -41,15 +41,15 @@ If you already have a Next.js, React, Vue, Node.js, Python, Astro, Qwik, or Vite
    varitykit login
    ```
 
-2. **Migrate and deploy**
+2. **Convert, push, and deploy**
 
    ```bash
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repository, removes any platform-specific code, and deploys your app to Varity. `migrate` always deploys with `--hosting dynamic`, so your app is live at `https://my-app.varity.app/` when done. (Static-only projects deployed with `varitykit app deploy` live at `https://varity.app/<name>/` instead.)
+   This clones your repository, removes platform-specific code, and checks that the project still builds. Varity builds from GitHub, so when files changed the last step prints the commands that push them on a branch and deploy that branch. A project that needed no change is deployed right away.
 
-3. **Preview before deploying** (optional)
+3. **Preview first** (optional)
 
    ```bash
    varitykit migrate --url https://github.com/username/my-app --dry-run
