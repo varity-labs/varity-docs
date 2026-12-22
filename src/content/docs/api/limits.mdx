@@ -12,7 +12,7 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-The Varity platform API (`https://varity.app/api`) has no request budget for deploying and operating apps. Two limits can answer `429` on those routes, and they mean different things. The few routes with a limit of their own are under [Other Limits](#other-limits).
+The Varity platform API (`https://varity.app/api`) has no general request budget for deploying and operating apps. Two limits can answer `429` there, and they mean different things. Custom domains, AI Gateway attachments, GitHub, and a few other routes also have a limit of their own: see [Other Limits](#other-limits).
 
 ## Deployment Queue Backpressure
 
@@ -77,6 +77,9 @@ returns the original result; reusing it with a *different* body returns
 Some limits belong to one route:
 
 - **Source classification**: `POST /api/source-classifications` accepts 60 requests per minute for each account, then answers `429 rate_limited`.
+- **Custom domains**: attaching, removing, and verifying a domain (`PUT`, `DELETE`, and `POST .../verify` on `/api/deployments/{deployment_id}/domain`) share 30 requests per hour for each account. Reading it (`GET`) accepts 120 requests per minute. The `429` of these routes has no JSON body.
+- **AI Gateway attachments**: all requests to `/api/ai-gateway/attachments` and the routes under it share 60 requests per hour for each account, then answer `429 rate_limited`.
+- **GitHub**: requests that change something under `/api/github` share 30 per hour for each account, and reads share 300 per minute. Above that they answer `429 rate_limited`.
 - **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI

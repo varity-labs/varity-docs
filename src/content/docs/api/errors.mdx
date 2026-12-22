@@ -161,9 +161,9 @@ All of these are `retryable: true`. They mean a Varity subsystem or a downstream
 | Code | HTTP | Retryable | Cause |
 |------|------|-----------|-------|
 | <span id="queue_saturated"></span>`queue_saturated` | 429 | yes | The platform-wide deployment queue is full. Nothing was allocated or charged. |
-| <span id="rate_limited"></span>`rate_limited` | 429 | yes | More than 60 `POST /api/source-classifications` requests in a minute. |
+| <span id="rate_limited"></span>`rate_limited` | 429 | yes | Too many requests to a route that has a limit of its own: source classification, AI Gateway attachments, or GitHub. See [Other Limits](/api/limits/#other-limits). |
 
-For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection instead. See [Rate Limits](/api/limits/).
+For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection or from a custom domain route instead. See [Rate Limits](/api/limits/).
 
 ## Responses That Do Not Use The Standard Envelope
 

@@ -300,24 +300,24 @@ Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
 }
 ```
 
+<Aside type="caution">
+Varity sends the last six events in this table when the run's status is read, not on its own. After you start a run, also with the CLI or the MCP server, read `GET /api/deployments/runs/{run_id}` until it ends. For these events `created_at` is the time of that read, not the time the run changed. A failed delivery is tried up to 3 times; the next try happens when you list your webhooks.
+</Aside>
+
 | Event | Sent when | `data` |
 |-------|-----------|--------|
 | `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `app_name`, `status_url` |
 | `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env`, never their values |
-| `deployment.redeploy_requested` | A redeploy or a new commit for a live app is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
-| `deployment.restart_requested` | A restart is accepted | The same fields as `deployment.redeploy_requested` |
+| `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
+| `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
 | `deployment.progress` | The run is still in progress; sent once for each run | `run_id`, `app_name`, `status`, `stage` |
 | `deployment.live` | That deployment is live | The same fields as `deployment.progress` |
 | `deployment.redeploy_completed` | A redeploy, restart, environment change, or new commit is live | The same fields as `deployment.progress` |
 | `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.progress` |
 | `deployment.failed` | The run failed for another reason | The same fields as `deployment.progress` |
-| `deployment.deleted` | The app is deleted | The same fields as `deployment.progress` |
+| `deployment.deleted` | The app is deleted. An older static app that has no run sends it at once, when the delete is accepted | The same fields as `deployment.progress`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
 
-Only the three request events in this table carry `deployment_id`. Use `run_id` to match every other event to the request that started it.
-
-<Aside type="caution">
-Varity sends the last six events in this table when the run's status is read, not on its own. After you start a run, read `GET /api/deployments/runs/{run_id}` until it ends, as the CLI and the MCP server do. A failed delivery is tried up to 3 times; the next try happens when you list your webhooks.
-</Aside>
+Only the three request events, and the `deployment.deleted` of an app without a run, carry `deployment_id`. Use `run_id` to match every other event to the request that started it.
 
 Webhook handlers should be idempotent. Delivery-time DNS/IP revalidation, durable delivery queue hardening, and additional signing-secret custody hardening remain non-blocking v1 follow-ups.
 
