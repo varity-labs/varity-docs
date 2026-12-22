@@ -42,7 +42,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 2. **Classify the app**
 
-   Varity checks framework files, package manifests, Python requirements, Go modules, static build output, Docker image settings, and any deploy flags you supplied.
+   Varity checks framework files, package manifests, Python requirements, a `Dockerfile`, static build output, Docker image settings, and any deploy flags you supplied.
 
 3. **Apply public settings**
 
@@ -81,15 +81,15 @@ Varity detects supported source projects from files already in your repo:
   <Card title="Python" icon="seti:python">
     FastAPI, Django, and Flask are detected from `requirements.txt`, `pyproject.toml`, and app entry files.
   </Card>
-  <Card title="Go" icon="seti:go">
-    Go modules deploy when the project builds to a runnable HTTP service.
+  <Card title="Go and other languages" icon="seti:docker">
+    Varity builds the `Dockerfile` in your repository. It must start an HTTP service.
   </Card>
   <Card title="Static HTML" icon="document">
     Plain static output deploys as static hosting at a `varity.app` path.
   </Card>
 </CardGrid>
 
-Source deployments do not require a local Docker install. Unsupported source languages return a clear unsupported stack error. You can still deploy those workloads by providing a runnable Docker or OCI image.
+Source deployments do not require a local Docker install. A repository in Go or another language Varity has no build for needs a `Dockerfile`; without one it returns a clear error. You can also deploy it as a ready-made Docker or OCI image.
 
 ## Docker Image Defaults
 
