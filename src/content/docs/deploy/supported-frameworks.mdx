@@ -181,7 +181,15 @@ You do not need to tell Varity which framework you are using. It reads your `pac
 
 ## Any Other Language: Add a Dockerfile
 
-Varity has no build for the languages below. Add a `Dockerfile` that starts an HTTP service to your repository and Varity builds and runs that, or deploy a ready-made image. Without a `Dockerfile`, the deploy stops with an error that says what to do.
+Varity has no build for the languages below. Add a `Dockerfile` that starts an HTTP service to your repository and Varity builds and runs that, or deploy a ready-made image.
+
+If the repository also has a `package.json` for its frontend, as Laravel does, deploy with `--hosting dynamic` so Varity builds your `Dockerfile`:
+
+```bash
+varitykit app deploy --hosting dynamic
+```
+
+In the API, send `"hosting": "dynamic"` with `POST /api/deployments`. The Developer Portal and the `varity_deploy` MCP tool have no hosting setting for a repository, so use the CLI or the API for such a repository, or deploy a ready-made image.
 
 | Language / Framework | Built without a Dockerfile | Without changing your repository |
 |----------------------|----------------------------|----------------------------------|
@@ -194,7 +202,7 @@ Varity has no build for the languages below. Add a `Dockerfile` that starts an H
 | PHP / Laravel | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | C# / .NET | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 
-For example, a Go repository without a `Dockerfile` returns:
+For example, a Go repository with no `Dockerfile` and no `package.json` returns:
 
 ```
 Go apps deploy from their own Dockerfile. Add a Dockerfile to the repository (or set dockerfile_path), or deploy a prebuilt image.
@@ -244,7 +252,7 @@ Varity also decides how to host your app based on what it detects:
 | Next.js with server features | Dynamic hosting |
 | Express, Fastify, Koa, Hono, Nest.js | Dynamic hosting |
 | FastAPI, Django, Flask | Dynamic hosting |
-| Go or another language with a `Dockerfile` | Dynamic hosting |
+| Go or another language with a `Dockerfile` and no `package.json` | Dynamic hosting |
 | Plain HTML | Static hosting |
 
 You can override the default with a flag:

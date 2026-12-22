@@ -341,7 +341,8 @@ Create, list, and revoke keys on the **Inference keys** tab.
 - A key can also carry its own `requests_per_minute` and `concurrency_limit`
   (the smaller of the key's and the account's bound applies) and a budget in
   USD, `upstream_budget_usd`. The portal's key form does not offer these three;
-  only [`POST /v1/keys`](#account-routes) sets them. To cap the whole account,
+  only [`POST /v1/keys`](#account-routes) sets them, and it needs a Developer
+  Portal session token, not an API key. To cap the whole account,
   set the monthly spending limit on the **Gateway settings** tab.
 - **A revoked key stops working within 60 seconds.**
 
@@ -536,7 +537,7 @@ Ids are readable human slugs, for example `glm-5-1`, `glm-5-2`,
 
 - **`max_completion_tokens` is per-model and often small.** The ceiling is independent of the context window, so a very large context does not mean a long reply is allowed. Read both fields per model.
 - **Cached-input pricing is per model.** Some models price `cached_input` below `input` and others price them the same. Read `customer_pricing.cached_input` per model.
-- **There is a concurrency bound as well as a rate limit.** Both are per-account tier limits, and a key created with `POST /v1/keys` can carry its own `requests_per_minute`, `concurrency_limit`, and `upstream_budget_usd` (the smaller of the key's and the account's bound applies). The portal's key form does not offer them. See [Rate Limits](/ai-gateway/limits/) and [Billing and Keys](/ai-gateway/billing-and-keys/).
+- **There is a concurrency bound as well as a rate limit.** Both are per-account tier limits, and a key created with `POST /v1/keys` can carry its own `requests_per_minute`, `concurrency_limit`, and `upstream_budget_usd` (the smaller of the key's and the account's bound applies). The portal's key form does not offer them, and `POST /v1/keys` needs a Developer Portal session token, not an API key. See [Rate Limits](/ai-gateway/limits/) and [Billing and Keys](/ai-gateway/billing-and-keys/).
 - **`GET /v1/models` carries no request budget** and returns no `RateLimit-*` headers. The headers live on the inference and inference-read routes, not on catalog discovery.
 
 ## Request Fields
@@ -3829,7 +3830,7 @@ Varity currently auto-detects and deploys the following frameworks:
 | Plain static HTML | Supported | Not applicable |
 | Runnable Docker/OCI HTTP images | Not applicable | Supported |
 
-**Need a Dockerfile:** Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. Without one, these return a clear error. Add a `Dockerfile` to your repository, deploy a runnable Docker/OCI image, or [request source-build support](https://github.com/varity-labs).
+**Need a Dockerfile:** Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. [Add a `Dockerfile` to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile) (if it also has a `package.json`, as Laravel does, use `--hosting dynamic`), deploy a runnable Docker/OCI image, or [request source-build support](https://github.com/varity-labs).
 
 ## Additional Command Details
 
@@ -5160,7 +5161,7 @@ Varity detects supported source projects from files already in your repo:
 
     Plain static output deploys as static hosting at a `varity.app` path.
 
-Source deployments do not require a local Docker install. A repository in Go or another language Varity has no build for needs a `Dockerfile`; without one it returns a clear error. You can also deploy it as a ready-made Docker or OCI image.
+Source deployments do not require a local Docker install. A repository in Go or another language Varity has no build for needs [its own `Dockerfile`](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile). You can also deploy it as a ready-made Docker or OCI image.
 
 ## Docker Image Defaults
 
@@ -5568,7 +5569,15 @@ You do not need to tell Varity which framework you are using. It reads your `pac
 
 ## Any Other Language: Add a Dockerfile
 
-Varity has no build for the languages below. Add a `Dockerfile` that starts an HTTP service to your repository and Varity builds and runs that, or deploy a ready-made image. Without a `Dockerfile`, the deploy stops with an error that says what to do.
+Varity has no build for the languages below. Add a `Dockerfile` that starts an HTTP service to your repository and Varity builds and runs that, or deploy a ready-made image.
+
+If the repository also has a `package.json` for its frontend, as Laravel does, deploy with `--hosting dynamic` so Varity builds your `Dockerfile`:
+
+```bash
+varitykit app deploy --hosting dynamic
+```
+
+In the API, send `"hosting": "dynamic"` with `POST /api/deployments`. The Developer Portal and the `varity_deploy` MCP tool have no hosting setting for a repository, so use the CLI or the API for such a repository, or deploy a ready-made image.
 
 | Language / Framework | Built without a Dockerfile | Without changing your repository |
 |----------------------|----------------------------|----------------------------------|
@@ -5581,7 +5590,7 @@ Varity has no build for the languages below. Add a `Dockerfile` that starts an H
 | PHP / Laravel | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | C# / .NET | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 
-For example, a Go repository without a `Dockerfile` returns:
+For example, a Go repository with no `Dockerfile` and no `package.json` returns:
 
 ```
 Go apps deploy from their own Dockerfile. Add a Dockerfile to the repository (or set dockerfile_path), or deploy a prebuilt image.
@@ -5629,7 +5638,7 @@ Varity also decides how to host your app based on what it detects:
 | Next.js with server features | Dynamic hosting |
 | Express, Fastify, Koa, Hono, Nest.js | Dynamic hosting |
 | FastAPI, Django, Flask | Dynamic hosting |
-| Go or another language with a `Dockerfile` | Dynamic hosting |
+| Go or another language with a `Dockerfile` and no `package.json` | Dynamic hosting |
 | Plain HTML | Static hosting |
 
 You can override the default with a flag:
@@ -5781,7 +5790,7 @@ Varity serves three deployment categories:
 
     Plain HTML and supported static build outputs.
 
-    A repository with its own `Dockerfile` that starts an HTTP service.
+    Repositories with their own `Dockerfile` that starts an HTTP service.
 
     Deploy public or private Docker/OCI images that run an HTTP service.
 
@@ -5813,7 +5822,7 @@ See [GPU machines](/machines/gpu/) for the available cards, or [Deployment categ
 
 Varity has no build for these languages: **Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET.**
 
-Without a `Dockerfile`, such a repository gets a clear error. You can ship any of them today by adding a `Dockerfile` to the repository or by [deploying a prebuilt Docker image](/deploy/deploy-docker-image/).
+You can ship any of them today by [adding a `Dockerfile` to the repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile) or by [deploying a prebuilt Docker image](/deploy/deploy-docker-image/). If the repository also has a `package.json`, as Laravel does, read the first link before you deploy.
 
 ## Not Ready Yet
 
@@ -6221,9 +6230,9 @@ shipped developer interfaces and current limits.
 
 ## What Varity Supports Today
 
-Source deployments support Node, Python, and static projects, and any repository with its own `Dockerfile`. Docker image deployments support public and private Docker or OCI HTTP service images.
+Source deployments support Node, Python, and static projects, and repositories with their own `Dockerfile`. Docker image deployments support public and private Docker or OCI HTTP service images.
 
-**Supported source stacks:** Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono, FastAPI, Django, Flask, and plain static HTML. For Go or any other language, add a `Dockerfile` to your repository.
+**Supported source stacks:** Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono, FastAPI, Django, Flask, and plain static HTML. For Go and other languages, [add a `Dockerfile` to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile).
 
 **Supported services:** Postgres with vector extension support, Redis, MongoDB, MySQL, object storage, and model runtime services when detected from your app.
 
@@ -7686,10 +7695,10 @@ Varity applies specific controls rather than promising absolute security:
 - Node.js backends (Express, Fastify, Nest, Koa, Hono)
 - Python backends (FastAPI, Django, Flask)
 - Plain static HTML
-- Go or any other language, from a `Dockerfile` in your repository
+- Go and other languages, [from a `Dockerfile` in your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile)
 - Prebuilt runnable Docker/OCI HTTP services
 
-**Need a Dockerfile:** Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. Add one to your repository, deploy a prebuilt runnable Docker/OCI HTTP image, or [request source-build support](https://github.com/varity-labs).
+**Need a Dockerfile:** Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. [Add one to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile), deploy a prebuilt runnable Docker/OCI HTTP image, or [request source-build support](https://github.com/varity-labs).
 
 ## Deployment
 
