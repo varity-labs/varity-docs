@@ -28,11 +28,19 @@ varitykit app deploy --dry-run   # preview without deploying
 
 ### From a past deployment
 
-If the app is running, read its runtime logs by name:
+Read the logs by name:
 
 ```bash
 varitykit app logs my-app
 ```
+
+- **The app is running:** you get its recent output. This is a current window,
+  not an archive: lines from before a restart or redeploy may no longer be
+  available.
+- **The app never went live:** you get the build error, or the app's last output
+  if it could be saved. Saving can take a few minutes after the failure, so try
+  again if the reply says the output is still being saved.
+- **A static site:** there are no runtime logs, because nothing is running.
 
 ### From the MCP server
 

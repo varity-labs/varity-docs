@@ -3,7 +3,7 @@
 This repository owns public content and checked-in contract projections. Exact backend source and live responses own shipped behavior.
 
 Use the existing `ARCHITECTURE.md` ownership map and the code routes below.
-Cross-repository decisions: `engineering:architecture/DECISIONS.md`; topology: `engineering:architecture/likec4/`. Resolve repository IDs through `engineering:repos.yaml`.
+Cross-repository decisions: `engineering:docs/adr/`; topology: `engineering:architecture/likec4/`. Resolve repository IDs through `engineering:repos.yaml`.
 
 - `astro.config.mjs`: documentation composition and navigation.
 - `src/content.config.ts`: content schema and loader.
