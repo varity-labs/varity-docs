@@ -97,8 +97,10 @@ Two optional headers:
 
 Disconnecting does not cancel a streamed chat request that has already been
 sent to the provider. Varity reads the answer to its end and charges the tokens
-the provider generated, whether or not they were delivered. To bound that, send
-`X-Varity-Deadline-Ms`.
+the provider generated, whether or not they were delivered. A chat request
+without `stream` or `web_search` works the same way once the provider has
+started answering; if you disconnect before that, Varity cancels it. To bound a
+request, send `X-Varity-Deadline-Ms`.
 
 Streaming is covered on the [overview](/ai-gateway/#streaming).
 
