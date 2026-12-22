@@ -86,6 +86,7 @@ Some limits belong to one route:
   - 30 saves per hour, and 90 write steps per hour. A new copy uses 2 steps; a save uses 3, plus 1 for each binary file.
 
   Above an hourly or daily limit the answer is `429 rate_limited`. `429 hosted_capacity_exhausted` means that Varity is saving many projects for all customers right now. Both carry a `Retry-After` header.
+- **Webhooks**: an account can have 20. One more answers `409 webhook_limit_reached`. See [Webhooks](/ai-tools/api-reference/#webhooks).
 - **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI

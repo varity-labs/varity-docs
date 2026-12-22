@@ -1967,7 +1967,7 @@ curl https://varity.app/api/credits \
 
 ## Webhooks
 
-Create a webhook:
+A webhook sends the events of your deployments to a URL of yours. Create one:
 
 ```bash
 curl -X POST https://varity.app/api/webhooks \
@@ -1979,19 +1979,34 @@ curl -X POST https://varity.app/api/webhooks \
   }'
 ```
 
-The response includes `signing_secret` once. Store it to verify webhook deliveries. Varity signs each delivery with:
+The response includes `signing_secret` once. Store it: you need it to [check the signature](#check-the-signature).
 
-- `X-Varity-Event-Id`
-- `X-Varity-Timestamp`
-- `X-Varity-Signature`
+- The URL must be a public HTTPS URL. Local and private hosts are rejected.
+- Without `events`, the webhook gets the three events of this example. A name that is not in the table below is refused with `400 invalid_webhook_events`.
+- An account can have 20 webhooks. Another one is refused with `409 webhook_limit_reached`: delete one that you no longer use first.
 
-The signature is `v1=` plus an HMAC-SHA256 over `timestamp.body` using the webhook signing secret. Webhook endpoint URLs must be public HTTPS URLs; local and private hosts are rejected.
+### Events
 
-Subscribable event types:
+Varity sends every event by itself. You do not have to read the run.
 
-`deployment.accepted`, `deployment.progress`, `deployment.live`, `deployment.failed`, `deployment.unhealthy`, `deployment.env_updated`, `deployment.redeploy_requested`, `deployment.redeploy_completed`, `deployment.restart_requested`, `deployment.deleted`, `credit.updated`.
+| Event | Sent when | `data` |
+|-------|-----------|--------|
+| `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `app_name`, `status_url` |
+| `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env`, never their values |
+| `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
+| `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
+| `deployment.live` | A created deployment is live, also one that updated an app of the same name | `run_id`, `deployment_id`, `app_name`, `status`, `stage` |
+| `deployment.redeploy_completed` | A redeploy, restart, environment change, or new commit is live | The same fields as `deployment.live` |
+| `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.live` |
+| `deployment.failed` | The run failed for another reason | The same fields as `deployment.live` |
+| `deployment.deleted` | The app is deleted. An older static app that has no run sends it when the delete is accepted | The same fields as `deployment.live`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
 
-You can subscribe to `credit.updated`, but Varity does not send it yet.
+The last five events give the result of a run, and each run has one result. They are also sent for:
+
+- a run that you did not start through the API, for example a push that the GitHub App deploys, or an app that Varity moved to another server;
+- a [machine](#machines) that you create or delete. `app_name` is then the name of the machine.
+
+When an update fails, the previous version can still be live. Read `GET /api/deployments/{deployment_id}` to see what runs now.
 
 Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
 
@@ -2001,6 +2016,7 @@ Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
   "type": "deployment.live",
   "created_at": "2026-12-22T10:00:00.000Z",
   "data": {
+    "deployment_id": "8c1d5e2f-0a3b-4c6d-9e7f-1b2a3c4d5e6f",
     "run_id": "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c",
     "app_name": "my-app",
     "status": "live",
@@ -2009,31 +2025,51 @@ Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
 }
 ```
 
-Varity sends the last six events in this table when the run's status is read, not on its own. After you start a run, also with the CLI or the MCP server, read `GET /api/deployments/runs/{run_id}` until it ends. For these events `created_at` is the time of that read, not the time the run changed. A failed delivery is tried up to 3 times; the next try happens when you list your webhooks.
+Use `run_id` to match a result to the request that started it. There is one exception: when Varity starts your deploy again on another server, that new run has its own `run_id`, and only the new run sends a result. Its `deployment_id` is still the `deployment_id` from the create response.
 
-| Event | Sent when | `data` |
-|-------|-----------|--------|
-| `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `app_name`, `status_url` |
-| `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env`, never their values |
-| `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
-| `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
-| `deployment.progress` | The run is still in progress; sent once for each run | `run_id`, `app_name`, `status`, `stage` |
-| `deployment.live` | That deployment is live | The same fields as `deployment.progress` |
-| `deployment.redeploy_completed` | A redeploy, restart, environment change, or new commit is live | The same fields as `deployment.progress` |
-| `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.progress` |
-| `deployment.failed` | The run failed for another reason | The same fields as `deployment.progress` |
-| `deployment.deleted` | The app is deleted. An older static app that has no run sends it at once, when the delete is accepted | The same fields as `deployment.progress`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
+An app can have two IDs in `data.deployment_id`. In a result it is the `operation_deployment_id` of `GET /api/deployments`; in the other events it is the `id`. Both work in `/api/deployments/{deployment_id}`.
 
-Only the three request events, and the `deployment.deleted` of an app without a run, carry `deployment_id`. Use `run_id` to match every other event to the request that started it.
+### Check the Signature
 
-Webhook handlers should be idempotent. Delivery-time DNS/IP revalidation, durable delivery queue hardening, and additional signing-secret custody hardening remain non-blocking v1 follow-ups.
+Each delivery has three headers:
 
-List webhooks and delivery status:
+| Header | Value |
+|--------|-------|
+| `X-Varity-Event-Id` | The `id` of the event. It is the same in every attempt |
+| `X-Varity-Timestamp` | The time of this attempt, in Unix seconds |
+| `X-Varity-Signature` | `v1=`, then the HMAC-SHA256 of `timestamp.body` in hexadecimal. The key is the whole signing secret, with its `whsec_` |
+
+Use the body exactly as it arrived, before you parse it:
+
+```js
+
+function isFromVarity(headers, rawBody, signingSecret) {
+  const timestamp = headers['x-varity-timestamp'];
+  const expected = Buffer.from(
+    'v1=' + createHmac('sha256', signingSecret).update(`${timestamp}.${rawBody}`).digest('hex'),
+  );
+  const received = Buffer.from(headers['x-varity-signature'] ?? '');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+```
+
+### Retries and Duplicates
+
+Answer with a `2xx` status within 5 seconds, and do longer work after the answer. Any other answer, a redirect, or no answer counts as a failed attempt. Varity tries again about 5 seconds, 5 minutes, 30 minutes, 2 hours, 5 hours, and 10 hours after the attempt before.
+
+A delivery ends as `failed` after 7 attempts, which is after about 18 hours. It also ends as `failed` when you delete the webhook, or when it was not delivered within 2 days.
+
+- **An event can arrive more than once.** Delivery is at least once. Store each `X-Varity-Event-Id` and skip one that you already handled.
+- **The order is not promised.** A result can arrive before the event of its request. Compare `created_at`, or read the run for its current state.
+
+List your webhooks with the status of their deliveries:
 
 ```bash
 curl "https://varity.app/api/webhooks?include_deliveries=true" \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
+
+Each delivery has a `status` (`pending`, `retrying`, `delivered`, or `failed`), the number of `attempts`, the last `status_code` and `last_error`, and `next_retry_at`. The list has your newest 1,000 deliveries. A delivery stays in it for 30 days after it ended.
 
 Delete a webhook:
 
@@ -2968,6 +3004,7 @@ API keys cannot manage other API keys. The `/api/api-keys*` routes are Developer
 | <span id="invalid_idempotency_key"></span>`invalid_idempotency_key` | 400 | no | The key does not satisfy the called route's OpenAPI parameter. Machine operations use `[A-Za-z0-9._:-]{8,128}`; deployment and attachment routes have different bounds. |
 | <span id="invalid_run_id"></span>`invalid_run_id` | 400 | no | Malformed run identifier. |
 | <span id="invalid_webhook_url"></span>`invalid_webhook_url` | 400 | no | The webhook URL is not a public HTTPS URL. |
+| <span id="invalid_webhook_events"></span>`invalid_webhook_events` | 400 | no | `events` names an event that does not exist. See [Webhooks](/ai-tools/api-reference/#events). |
 | <span id="invalid_webhook_id"></span>`invalid_webhook_id` | 400 | no | Malformed webhook identifier. |
 | <span id="invalid_api_key_id"></span>`invalid_api_key_id` | 400 | no | Malformed API key identifier. |
 | <span id="invalid_inference_key_request"></span>`invalid_inference_key_request` | 400 | no | Malformed AI Gateway key request. |
@@ -2995,6 +3032,7 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="deployment_run_not_found"></span>`deployment_run_not_found` | 404 | no | No such deployment run. |
 | <span id="template_not_found"></span>`template_not_found` | 404 | no | No such template. |
 | <span id="webhook_not_found"></span>`webhook_not_found` | 404 | no | No such webhook. |
+| <span id="webhook_limit_reached"></span>`webhook_limit_reached` | 409 | no | The account has 20 webhooks or more. Delete one that you no longer use, then create the new one. |
 | <span id="idempotency_key_reused"></span>`idempotency_key_reused` | 409 | no | The key was reused with a different request body. |
 | <span id="legacy_deployment_retired"></span>`legacy_deployment_retired` | 409 | no | The deployment predates the current runtime contract. |
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
@@ -3229,6 +3267,7 @@ Some limits belong to one route:
   - 30 saves per hour, and 90 write steps per hour. A new copy uses 2 steps; a save uses 3, plus 1 for each binary file.
 
   Above an hourly or daily limit the answer is `429 rate_limited`. `429 hosted_capacity_exhausted` means that Varity is saving many projects for all customers right now. Both carry a `Retry-After` header.
+- **Webhooks**: an account can have 20. One more answers `409 webhook_limit_reached`. See [Webhooks](/ai-tools/api-reference/#webhooks).
 - **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI
