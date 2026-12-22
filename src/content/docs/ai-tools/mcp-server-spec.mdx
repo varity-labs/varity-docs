@@ -141,9 +141,10 @@ Important lifecycle semantics:
   agreed prices that this answer gives (`agreed_monthly_max_usd`,
   `agreed_hourly_usd`, and for `varity_deploy` also `agreed_smallest_plan_usd`).
   `confirm: true` without them creates nothing, so a script or agent that deploys
-  without a person makes two calls: one to get the price, one to agree to it. If
-  the price is higher by then, the tool asks again. If the price cannot be read, nothing is created. In VS Code Autopilot and unattended Claude Code
-  runs the question is cancelled and `confirm: true` does not replace it, so
+  without a person makes two calls: one to get the price, one to agree to it. The
+  amounts must be exactly the prices at that moment: if a price is different by
+  then, higher or lower, the tool asks again. If the price cannot be read,
+  nothing is created. In VS Code Autopilot and unattended Claude Code runs the question is cancelled and `confirm: true` does not replace it, so
   these tools create nothing there unless, in Claude Code, an
   [`Elicitation` hook](https://code.claude.com/docs/en/hooks#elicitation) answers it.
 - An older server, or a hosted one, does this only when its `tools/list` shows a
@@ -151,10 +152,11 @@ Important lifecycle semantics:
   the price first: the call creates the app or machine and billing can start, so
   agree on the cost before you call one.
 - `confirm: true` agrees to the cost of something new. It does not replace an app
-  that is already live: `varity_deploy` asks for that separately. An editor that
-  can show a question always asks you. Any other client needs
-  `confirm_replace: true` and, for a paid app, `agreed_monthly_max_usd` with the
-  app's price from the answer. `confirm_replace: true` does not agree to the cost
+  that is already live: from 2.3.32, `varity_deploy` asks for that separately and
+  names the app's price and the highest plan price that the new code can lead
+  to. An editor that can show a question always asks you. Any other client needs
+  `confirm_replace: true` and `agreed_monthly_max_usd` with the app's exact price
+  from the answer, which is `0` for a free app. `confirm_replace: true` does not agree to the cost
   of a new app.
 - Deletion acceptance is not proof that routing, allocation release, and
   billing closure are all complete. `varity_delete_deployment` returns as soon
