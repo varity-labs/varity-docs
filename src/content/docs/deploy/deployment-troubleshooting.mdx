@@ -20,10 +20,10 @@ Always read what Varity reports before guessing at a cause.
 
 ### From the CLI
 
-`varitykit app deploy` prints no build output while it waits. When it finishes it prints the final status and a `varitykit app status <run id>` command; run that command to see the outcome of the run. To check what would deploy before shipping, use `--dry-run`:
+`varitykit app deploy` prints each stage while it waits, but no build output. When a deploy fails, it prints the reason and a `varitykit app status <run id>` command. To check the repository and the price before shipping, use `--dry-run`:
 
 ```bash
-varitykit app deploy --dry-run   # preview without deploying
+varitykit app deploy --dry-run   # check without deploying
 ```
 
 ### From a past deployment
@@ -95,23 +95,17 @@ The build command (`npm run build`) failed.
 
 ---
 
-### "Upload failed" / "Network timeout"
+### "Varity did not confirm this deploy, but it may be running"
 
-The build succeeded but the upload to Varity's infrastructure timed out or was interrupted.
-
-**This is usually transient.** Re-try the deployment:
+Varity's answer was lost or incomplete. Look first:
 
 ```bash
-varitykit app deploy
+varitykit app list
 ```
 
-If it fails repeatedly:
-
-```bash
-varitykit doctor
-```
-
-This checks connectivity to Varity's services and reports any reachability issues.
+If the app is not there, deploy again under the same name. That never makes a
+second app: it updates the one with that name, or Varity refuses while the first
+deploy is still running.
 
 ---
 
@@ -191,13 +185,7 @@ The deployment didn't become healthy within the expected window.
 
 The container deployment configuration has a structural problem.
 
-This error is rare and typically means an internal configuration was generated incorrectly. Run:
-
-```bash
-varitykit doctor
-```
-
-If `doctor` passes, re-deploy. If the error recurs, report it to [support@varity.so](mailto:support@varity.so) with the full output of `varitykit app info <deployment-id>`.
+This error is rare and typically means an internal configuration was generated incorrectly. Deploy again. If the error recurs, report it to [support@varity.so](mailto:support@varity.so) with the full output of `varitykit app info <deployment-id>`.
 
 ---
 
@@ -246,22 +234,13 @@ See the full [Recover a Previous Version](/deploy/rollback) guide for the step-b
 
 ---
 
-## Environment Check
-
-Before chasing logs, run a full environment diagnostic:
+## Check Your Sign-in
 
 ```bash
 varitykit doctor
 ```
 
-This checks:
-
-| Check | What it verifies |
-|-------|-----------------|
-| CLI installed | `varitykit` is on PATH and up to date |
-| Authentication | You're logged in with valid credentials |
-| Network | Varity services are reachable |
-| Project structure | `package.json` and build config exist |
+This checks that you are signed in, that Varity accepts your key, and that Git is installed.
 
 ---
 
@@ -276,7 +255,7 @@ If you're still stuck after reading logs and running diagnostics:
 When reporting an issue, include:
 - Full output of `varitykit app info <deployment-id>`
 - Output of `varitykit doctor`
-- Your OS, Node.js version, and Python version
+- Your OS and the output of `varitykit --version`
 
 ## Related
 

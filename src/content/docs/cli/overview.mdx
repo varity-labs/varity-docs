@@ -21,13 +21,13 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
     Deploy supported Node, Python, static, and Docker workloads with one command.
   </Card>
   <Card title="Migrate from Vercel" icon="seti:config">
-    Move an existing Vercel app to Varity in one step: analyze, transform, and deploy.
+    Convert an existing Vercel project: preview, change, push, and deploy.
   </Card>
   <Card title="Manage Deployments" icon="list-format">
-    List deployments, view status and runtime logs, and redeploy or restart an app on the same URL.
+    List deployments, view status, price and logs, and redeploy or restart an app on the same URL.
   </Card>
   <Card title="Validate Setup" icon="approve-check">
-    Run diagnostics to ensure your development environment is ready.
+    Check that you are signed in and ready to deploy.
   </Card>
 </CardGrid>
 
@@ -37,17 +37,16 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 
 | Command | Description |
 |---------|-------------|
-| [`varitykit login`](/cli/commands/auth) | Log in with your deploy key from the developer portal |
-| [`varitykit doctor`](/cli/commands/doctor) | Validate your development environment |
+| [`varitykit login`](/cli/commands/auth) | Sign in through your browser |
+| [`varitykit doctor`](/cli/commands/doctor) | Check that you are signed in and ready to deploy |
 | [`varitykit completions`](#completions) | Set up shell completions (bash, zsh, fish) |
-| `varitykit bootstrap` | Install a cloned project's npm and pip dependencies (`--skip-npm`, `--skip-pip`, `--skip-docker`) |
 
 ### Authentication
 
 | Command | Description |
 |---------|-------------|
-| [`varitykit auth login`](/cli/commands/auth) | Log in with your deploy key |
-| [`varitykit auth logout`](/cli/commands/auth#logout) | Remove saved credentials |
+| [`varitykit auth login`](/cli/commands/auth) | Sign in through your browser |
+| [`varitykit auth logout`](/cli/commands/auth#logout) | Revoke this computer's deploy key and remove it |
 | [`varitykit auth status`](/cli/commands/auth#status) | Show current login status |
 
 ### App Deployment
@@ -56,21 +55,23 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 |---------|-------------|
 | [`varitykit app deploy`](/cli/commands/deploy) | Deploy your application |
 | `varitykit app list` | List all deployments |
-| `varitykit app info` | Show deployment details |
-| `varitykit app delete --yes` | Delete a deployment |
-| `varitykit app status [RUN_ID]` | Show one deployment operation or your most recent deployment |
+| `varitykit app info NAME` | Show deployment details and price |
+| `varitykit app delete NAME` | Delete a deployment and stop its billing |
+| `varitykit app status [RUN_ID_OR_NAME]` | Show one deployment operation, one app, or your most recent deployment. `--wait` follows an operation to its end |
 | `varitykit app templates` | List certified templates (`--json` for the raw catalog) |
-| `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live app, then redeploy in place (`--replace` overwrites the set) |
-| `varitykit app redeploy NAME` | Reapply the saved configuration on the same URL |
+| `varitykit app env NAME` | List the names of a web app's environment variables. Values are never shown |
+| `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live web app, then redeploy in place (`--replace` overwrites the set) |
+| `varitykit app domain NAME [HOSTNAME]` | Serve an app at your own domain, or check its DNS records (`--remove` stops it) |
+| `varitykit app redeploy NAME` | Reapply a web app's saved configuration on the same URL. To change a static site, deploy it again |
 | `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
-| `varitykit app logs NAME` | Show the runtime logs of a dynamic app (static sites have no runtime logs) |
+| `varitykit app logs NAME` | Show the logs of a running web app, or why a build failed (`--limit 1000` for more lines). Static sites have no runtime logs |
 
 ### Machines (CPU and GPU virtual machines)
 
 | Command | Description |
 |---------|-------------|
 | `varitykit machines profiles` | List CPU machine profiles and OS images. Add `--gpu` for GPU profiles. |
-| `varitykit machines list` | List your machines |
+| `varitykit machines list` | List your running machines (`--all` includes stopped ones) |
 | `varitykit machines create` | Quote, create, and wait for SSH access. Add `--gpu` to create a GPU machine. |
 | `varitykit machines delete` | Delete a machine and wait until billing stops |
 
@@ -80,10 +81,10 @@ See [Machines](/machines/) for setup and pricing.
 
 | Command | Description |
 |---------|-------------|
-| `varitykit migrate --url <github-url>` | Clone a GitHub repo and migrate it to Varity (analyze + transform + deploy) |
-| `varitykit migrate --path <path>` | Migrate a local Vercel project directory |
+| `varitykit migrate --url <github-url>` | Clone a GitHub repo and convert it, then print the commands that push and deploy it |
+| `varitykit migrate --path <path>` | Convert a local Vercel project directory |
 | `varitykit migrate --dry-run` | Preview what would change without modifying files |
-| `varitykit migrate --no-deploy` | Apply codemods only, skip deployment |
+| `varitykit migrate --no-deploy` | Change the files, skip the build check and the deploy |
 | `varitykit migrate analyze <path>` | Scan for Vercel artifacts (read-only preview) |
 | `varitykit migrate apply <path>` | Apply codemods without deploying |
 | `varitykit migrate rollback <path>` | Restore files from `.vercel-migration-backup/` |
@@ -94,11 +95,11 @@ See [Machines](/machines/) for setup and pricing.
 # Install the CLI
 pipx install varitykit
 
-# Check your environment
-varitykit doctor
-
-# Log in with your developer portal deploy key
+# Sign in through your browser
 varitykit login
+
+# Check that you are ready to deploy
+varitykit doctor
 
 # Deploy from the GitHub repo of the current checkout (auto-detects static vs dynamic)
 varitykit app deploy
@@ -122,22 +123,24 @@ varitykit [OPTIONS] COMMAND [ARGS]...
 
 Options:
   --version        Show the CLI version
-  -v, --verbose    Enable verbose output
-  --debug          Enable debug output
+  -v, --verbose    Same as --debug
+  --debug          Show each request to Varity
   --json           Output in JSON format
   --help           Show help message
 ```
 
-`--json` is not honoured by every command yet: `varitykit --json app list`
-prints JSON, but `varitykit --json app status` still prints a formatted panel.
+Use `--json` in scripts: `varitykit --json app list` prints one JSON document,
+and errors are JSON too.
 
 ## Requirements
 
 - **Python**: 3.11 or higher
-- **Node.js**: 20+ (for building JavaScript projects)
+- **Git**: only to deploy the repository you are in
+
+Varity builds your app on its own servers, so the CLI needs no Node.js.
 
 <Aside type="tip" icon="approve-check">
-Run `varitykit doctor` to automatically check all requirements and get installation guidance for missing dependencies.
+Run `varitykit doctor` to check that you can deploy from this computer.
 </Aside>
 
 ## Hosting Options

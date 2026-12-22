@@ -44,11 +44,9 @@ The rest of this page covers the first path: deploying your own project.
    varitykit login
    ```
 
-2. **Build your project**
+2. **Push your project to GitHub**
 
-   ```bash
-   npm run build
-   ```
+   Varity builds what you pushed, on its own servers. The repository can be private: set `VARITY_GIT_TOKEN` to a [token that can only read that repository](https://github.com/settings/personal-access-tokens/new) (Contents: Read-only).
 
 3. **Deploy**
 
@@ -61,10 +59,7 @@ The rest of this page covers the first path: deploying your own project.
    Varity will output your live URL:
 
    ```
-   ✓ Deployed successfully!
-   ✓ URL: https://your-app.varity.app
-   ✓ Build time: 1m 23s
-   ✓ Status: Live
+   ✓ Live: https://your-app.varity.app/
    ```
 
 </Steps>
@@ -73,11 +68,10 @@ The rest of this page covers the first path: deploying your own project.
 
 When you run `varitykit app deploy`:
 
-1. **Detects your framework:** automatically identifies Next.js, React, Vue, etc.
-2. **Builds your app:** runs your build command (`npm run build`)
-3. **Uploads your files:** stores them securely
-4. **Makes your app live:** generates a public URL
-5. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
+1. **Reads your repository:** finds the framework, static or dynamic hosting, and any database your code uses
+2. **Shows the price:** the monthly maximum, and whether a live app is updated or replaced. In a terminal it asks first
+3. **Builds your app** on Varity's servers
+4. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
 
 All of this happens automatically.
 
@@ -147,7 +141,7 @@ View your deployment history:
 varitykit app list
 ```
 
-The table has the columns ID, Name, Status, Runtime, URL, Outcome, and Updated. In a narrow terminal (80 columns) only ID and Name fit, so widen the terminal or use `varitykit --json app list`.
+It prints one block per app with its status, URL and ID. For scripts, use `varitykit --json app list`.
 
 ### Recover a Known-Good Version
 
@@ -155,7 +149,7 @@ To recover after a bad deploy, revert the bad commit, push it to your repository
 
 ### View Deployment Details
 
-Check the details of a specific deployment:
+Check the details and price of a specific deployment:
 
 ```bash
 varitykit app info my-app
@@ -201,17 +195,12 @@ Pointing `myapp.com` at a Varity deployment via DNS is supported. See [App URLs 
 
 ### "Environment variables not found"
 
-Credentials are auto-provided. If you see this error, run `varitykit doctor` to check your setup.
+List the names that are set with `varitykit app env my-app`, then set the missing ones. See [Environment Variables](/deploy/env-variables/).
 
 ### "Deployment timed out"
 
-Check your internet connection:
-
-```bash
-varitykit doctor
-```
-
-If issues persist, you can preview what would deploy without deploying:
+Read why with `varitykit app logs my-app`. To check the repository and the price
+without deploying:
 
 ```bash
 varitykit app deploy --dry-run
@@ -224,10 +213,12 @@ varitykit app deploy --dry-run
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` (auto picks based on your project) |
-| `--name` | from `package.json` | App name (and URL) for this deployment |
-| `--path` | `.` | Project directory |
-| `--repo-url` | None | Deploy directly from a GitHub repo URL instead of a local path |
-| `--dry-run` | off | Simulate the deploy: show what would deploy without deploying (not supported with `--image`) |
+| `--name` | repository name | App name (and URL) for this deployment |
+| `--path` | `.` | Project directory whose Git remote is deployed |
+| `--repo-url` | None | GitHub repo URL to deploy instead |
+| `--ref` | default branch | Branch, tag or commit to build |
+| `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
+| `--dry-run` | off | Check the repository and the price without deploying |
 
 ### Deploy a prebuilt Docker image
 
