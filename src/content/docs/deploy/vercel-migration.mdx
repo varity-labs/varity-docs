@@ -1,6 +1,6 @@
 ---
 title: Migrate from Vercel to Varity
-description: Move your existing Vercel app to Varity. The CLI and MCP tools handle code transforms, dependency cleanup, and deployment automatically.
+description: Move your existing Vercel app to Varity. The CLI and MCP tools handle code transforms and dependency cleanup, then you push and deploy.
 ---
 
 import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
@@ -12,7 +12,7 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code, installs Varity packages, and deploys your app automatically.
+Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code and checks that the project still builds. You then push the change and deploy it.
 
 ## What gets migrated automatically
 
@@ -68,7 +68,9 @@ To apply the migration and deploy, use the CLI below.
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repo, applies codemods, and deploys to Varity. Your app will be live at a `varity.app` URL.
+   This clones your repo and changes the files. Varity builds from GitHub, so the last step prints the commands that commit the changed files, push them on the branch `varity-migration`, and deploy that branch. Run them in the folder it names.
+
+   A project that needed no change, with everything committed and pushed, is deployed right away.
 
 </Steps>
 
@@ -83,8 +85,8 @@ varitykit migrate analyze ./my-app
 # 2. Apply codemods but don't deploy
 varitykit migrate apply ./my-app
 
-# 3. Deploy when ready
-varitykit app deploy --path ./my-app
+# 3. Commit and push the changed files, then deploy that branch
+varitykit app deploy --path ./my-app --ref varity-migration
 
 # Undo all codemods if something goes wrong
 varitykit migrate rollback ./my-app
@@ -93,7 +95,7 @@ varitykit migrate rollback ./my-app
 ## After migration
 
 - Your app runs on Varity infrastructure; an attached database adds only its persistent storage to the price
-- Environment variables are managed automatically. No manual configuration needed
+- Pass the environment variables your app needs with `--env KEY=VALUE`. The CLI does not read `.env` files
 - Review any warnings from the migration output and fix manually if needed
 - Set a custom subdomain or check the cost of your new deployment
 

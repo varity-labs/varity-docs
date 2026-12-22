@@ -20,7 +20,7 @@
       "get": {
         "operationId": "getDeploymentProfiles",
         "summary": "Get normalized deployment profiles",
-        "description": "Returns customer-facing profiles, prices, and aggregate availability without exposing supplier identity or native inventory.",
+        "description": "Returns customer-facing profiles, prices, and aggregate availability.",
         "parameters": [
           {
             "name": "workload",
@@ -219,7 +219,7 @@
       "post": {
         "operationId": "createMachine",
         "summary": "Create a self-managed machine",
-        "description": "Accepts a Varity profile, normalized OS image, and SSH public key. Supplier identity and native infrastructure identifiers are never public.",
+        "description": "Accepts a Varity profile, normalized OS image, and SSH public key. Native infrastructure identifiers are never public.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -556,6 +556,97 @@
         }
       }
     },
+    "/source-classifications": {
+      "post": {
+        "operationId": "classifySource",
+        "summary": "Classify a repository before deploying it",
+        "description": "Answers what a create of this repository would build, with the same classifier the create runs. Nothing is created or stored. Limited to 60 requests per minute for each account. 422 with retryable false is a final answer about the repository: source_repository_unreadable (it does not exist, or Varity cannot read it), source_ref_not_found or source_url_rejected.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "repo_url"
+                ],
+                "properties": {
+                  "repo_url": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "description": "Repository URL, such as https://github.com/owner/name."
+                  },
+                  "commit": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "default": "HEAD",
+                    "description": "Commit, branch or tag."
+                  },
+                  "git_token": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "writeOnly": true,
+                    "description": "Read token for a private repository. API keys only; ignored for a Developer Portal session."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Classification of one exact commit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "commit",
+                    "hosting",
+                    "framework",
+                    "services"
+                  ],
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit that was classified."
+                    },
+                    "hosting": {
+                      "enum": [
+                        "static",
+                        "dynamic"
+                      ]
+                    },
+                    "framework": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Databases the create would attach; empty for a static site."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "429": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
     "/deployments/runs/{run_id}": {
       "get": {
         "operationId": "getDeploymentRun",
@@ -601,7 +692,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The run's sealed build output",
+            "description": "The run's saved build error, or one sentence when Varity failed to build or publish it",
             "content": {
               "application/json": {
                 "schema": {
@@ -1175,8 +1266,8 @@
     "/deployments/{deployment_id}/restart": {
       "post": {
         "operationId": "restartDeployment",
-        "summary": "Restart a deployment as a verified replacement",
-        "description": "Provisions a fresh verified replacement from the saved deployment configuration: the current version keeps serving until the replacement passes health and routing checks, then traffic switches atomically. Deployments that cannot be reconstructed from saved configuration answer 409; where the platform cannot restart at all it answers 501.",
+        "summary": "Restart a deployment",
+        "description": "Restarts the app from its saved deployment configuration. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A deployment that has no restart answers 409 restart_unavailable: a static site has no running process (deploy again with the same name to change it), and some apps cannot be reconstructed from saved configuration.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -1210,9 +1301,6 @@
             }
           },
           "409": {
-            "$ref": "#/components/responses/PublicError"
-          },
-          "501": {
             "$ref": "#/components/responses/PublicError"
           },
           "default": {
@@ -1495,6 +1583,7 @@
       "patch": {
         "operationId": "patchDeploymentEnv",
         "summary": "Update environment variables",
+        "description": "Restarts a dynamic app with the new values. The app stops for a short time while it restarts, and data in its attached services is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -1773,6 +1862,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreditState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
+    "/pricing/deployment-quote": {
+      "post": {
+        "operationId": "quoteDeploymentStart",
+        "summary": "Read what a deployment holds before starting it",
+        "description": "Takes the body of POST /deployments (image, repository, upload or template) and returns the prepaid amount that starting it holds next to what the account can spend. Reserves and creates nothing. Advisory: the balance can change, and the create decides. null means not known before the deploy: do not block on it; block only when can_start is false. GPU and machine deployments have their own quotes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeploymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Amount held and amount spendable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentStartQuote"
                 }
               }
             }
@@ -3905,6 +4026,20 @@
             "type": "boolean",
             "description": "Whether this machine kind can open a browser console for this caller now. False is definitive. True does not say the machine is ready, and consoles open only from the signed-in Portal. Absent from a backend that predates the field."
           },
+          "supplier_stop": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "since"
+            ],
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "Present while a CPU VM is stopped by our infrastructure provider, not by you; since is when it stopped. It says nothing about charges: billing.state does."
+          },
           "degradation_reason": {
             "type": "string",
             "enum": [
@@ -4012,8 +4147,10 @@
             "enum": [
               "pending",
               "active",
+              "paused",
               "stopped"
-            ]
+            ],
+            "description": "paused: the machine is not running but has not ended. stopped: the machine has ended."
           },
           "customer_price": {
             "$ref": "#/components/schemas/MachineHourlyPrice"
@@ -5511,7 +5648,18 @@
               "string",
               "null"
             ],
-            "description": "Deterministic failure sentence (closed vocabulary keyed by the sealed outcome code)."
+            "description": "What went wrong and what to do next, ready to show. When `failure` is present on an automatic retry, it describes the first run's failure."
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was observed on the run that failed. Null when nothing was recorded: show `error_message` alone."
           },
           "url": {
             "type": [
@@ -5563,7 +5711,7 @@
               "string",
               "null"
             ],
-            "description": "Closed failure-cause code for a failed run; null otherwise."
+            "description": "Closed failure-cause code for a failed run; null otherwise. When `failure` is present on an automatic retry, it is the first run's cause."
           },
           "retryable": {
             "type": [
@@ -5629,7 +5777,7 @@
           },
           "retryable": {
             "type": "boolean",
-            "description": "A partial saved runtime snapshot is final and has retryable set to false."
+            "description": "Partial saved output, a build error or a runtime snapshot, is final and has retryable set to false."
           },
           "log_scope": {
             "type": "string",
@@ -7055,7 +7203,7 @@
           "verified": {
             "type": "string",
             "format": "date",
-            "description": "Date the supplier prices behind this estimate were last verified."
+            "description": "Date the prices behind this estimate were last verified."
           },
           "currency": {
             "type": "string"
@@ -7076,6 +7224,101 @@
           "pricing_policy_version": {
             "type": "string"
           }
+        }
+      },
+      "DeploymentStartQuote": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "basis",
+          "plan",
+          "required_e8",
+          "spendable_e8",
+          "shortfall_e8",
+          "can_start",
+          "blocked_by"
+        ],
+        "properties": {
+          "basis": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "prepaid_balance",
+              "free_allowance",
+              "free_static_site",
+              null
+            ],
+            "description": "What the deployment starts on. null when only the deploy can tell."
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "starter",
+              "growth",
+              "scale",
+              "pro",
+              "static",
+              null
+            ],
+            "description": "null when the size is read from the image or the code during the deploy."
+          },
+          "required_e8": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$",
+            "description": "Amount held at the start: the full monthly maximum including storage, \"0\" when free. USD x 1e8 as a decimal string."
+          },
+          "spendable_e8": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$",
+            "description": "Most this account can hold now, after open holds, debt and the monthly limit. null when it could not be read. USD x 1e8 as a decimal string."
+          },
+          "shortfall_e8": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$",
+            "description": "required_e8 minus spendable_e8, never below \"0\"."
+          },
+          "can_start": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false: the deploy would be declined. null: not known; let the customer deploy."
+          },
+          "blocked_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "insufficient_balance",
+              "balance_frozen",
+              null
+            ],
+            "description": "Set only when can_start is false. insufficient_balance also covers a monthly spending limit: spendable_e8 is what the limit leaves."
+          }
+        },
+        "example": {
+          "basis": "prepaid_balance",
+          "plan": "growth",
+          "required_e8": "1560000000",
+          "spendable_e8": "500000000",
+          "shortfall_e8": "1060000000",
+          "can_start": false,
+          "blocked_by": "insufficient_balance"
         }
       },
       "CreditBalance": {
@@ -7589,7 +7832,7 @@
       },
       "WebhookEventType": {
         "type": "string",
-        "description": "deployment.restart_requested is accepted only for backward-compatible subscription storage; it is not emitted while verified restart is unavailable.",
+        "description": "deployment.restart_requested is sent when a restart is accepted.",
         "enum": [
           "deployment.accepted",
           "deployment.progress",
@@ -7757,6 +8000,94 @@
             "writeOnly": true,
             "description": "Shown once. Store it to verify X-Varity-Signature."
           }
+        }
+      },
+      "DeploymentFailure": {
+        "type": "object",
+        "required": [
+          "code",
+          "cause_run_id",
+          "port",
+          "health_path",
+          "http_status",
+          "waited_seconds",
+          "last_output",
+          "no_other_provider"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "container_not_answering",
+              "app_not_answering",
+              "health_path_not_found",
+              "health_check_unclear",
+              "health_check_http_error",
+              "no_answer",
+              "unknown"
+            ],
+            "description": "container_not_answering: the container never became ready. app_not_answering: it runs but the app is silent. health_path_not_found: the app itself returned 404. health_check_unclear: a 404 that could not be attributed. health_check_http_error: the health check got another HTTP error, which can come from the network in front of the app. no_answer: no health check got a working answer. unknown: the cause was not identified."
+          },
+          "cause_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run these facts are about. Differs from the run being read when that run is an automatic retry."
+          },
+          "port": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 65535,
+            "description": "Port the health check used. Null when not observed."
+          },
+          "health_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path the health check requested. Null when not observed."
+          },
+          "http_status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 400,
+            "maximum": 599,
+            "description": "HTTP error status the health check received. Null when not observed."
+          },
+          "waited_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "How long the app was given to answer. Null when not observed."
+          },
+          "last_output": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "description": "Last line the container printed, with secrets redacted. Null when not observed."
+          },
+          "no_other_provider": {
+            "type": "boolean",
+            "description": "true when a retry found no other suitable server."
+          }
+        },
+        "example": {
+          "code": "container_not_answering",
+          "cause_run_id": "0f6f0b7e-8a52-4d5e-9a3e-5a1c2f0e7d11",
+          "port": 3000,
+          "health_path": "/",
+          "http_status": 503,
+          "waited_seconds": 600,
+          "last_output": "Error: connect ECONNREFUSED 127.0.0.1:5432",
+          "no_other_provider": true
         }
       }
     }

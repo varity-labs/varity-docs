@@ -1,9 +1,8 @@
 ---
 title: varitykit doctor command
-description: "Run varitykit doctor to validate your development environment. Checks required tools (Node.js, npm, git), system resources, project config, and network."
+description: "Run varitykit doctor to check that you can deploy from this computer: your sign-in and Git."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
 import PageMeta from '../../../../components/PageMeta.astro';
 
 <PageMeta
@@ -12,135 +11,48 @@ import PageMeta from '../../../../components/PageMeta.astro';
   stability="stable"
 />
 
-Validate your development environment and identify any issues.
+Check that you can deploy from this computer.
 
 ## Usage
 
 ```bash
-varitykit doctor [OPTIONS]
+varitykit doctor
 ```
 
 ## What It Checks
 
-The doctor command runs 8 checks across 4 categories:
+| Check | What it means |
+|-------|---------------|
+| Varity | You are signed in and Varity accepts your deploy key |
+| Git | Git is installed. You need it only to deploy the folder you are in; `--repo-url`, `--image` and `--template` work without it |
 
-### Required Tools
-
-| Check | Requirement |
-|-------|-------------|
-| Node.js | >= 20.0.0 |
-| npm | Any version |
-| git | Any version |
-
-### System Resources
-
-| Check | Requirement |
-|-------|-------------|
-| Disk Space | 5GB free |
-| Memory | 3GB available |
-
-<Aside type="note">
-The Memory check requires 3GB available RAM. On WSL, CI machines, or low-memory VMs this check will often fail. It is a warning. Your deploy will still succeed as long as builds complete locally.
-</Aside>
-
-### Project Configuration
-
-| Check | Requirement |
-|-------|-------------|
-| `varity.config.json` | Present (warns if missing, not required for all deploy paths) |
-| `.env` file | Present (optional, warns if absent) |
-
-### Network
-
-| Check | Requirement |
-|-------|-------------|
-| Internet | Reachable |
+Varity builds your app on its own servers, so your Node.js version, disk and
+memory do not matter.
 
 ## Example Output
 
 ```
 $ varitykit doctor
+✓ Varity: Signed in; your deploy key works.
+✓ Git: Installed.
 
-╭──────────────────────────────────────╮
-│ Varity Environment Check             │
-│ Validating your development setup... │
-╰──────────────────────────────────────╯
-
-                           Environment Check Results
-╭────────────────────────┬────────────────────────┬──────────────┬─────────────────────────╮
-│ Category               │ Check                  │ Status       │ Details                 │
-├────────────────────────┼────────────────────────┼──────────────┼─────────────────────────┤
-│ Required Tools         │ node                   │ ✓ PASS       │ v22.0.0 (Required: 20+) │
-│ Required Tools         │ npm                    │ ✓ PASS       │ 10.9.2                  │
-│ Required Tools         │ git                    │ ✓ PASS       │ 2.43.0                  │
-│ System                 │ Disk Space             │ ✓ PASS       │ 50GB available          │
-│ System                 │ Memory                 │ ✓ PASS       │ 8GB available           │
-│ Project                │ varity.config.json     │ ⚠ WARN       │ Not found (optional)    │
-│ Project                │ .env File              │ ⚠ WARN       │ Optional                │
-│ Network                │ Internet               │ ✓ PASS       │ Connected               │
-╰────────────────────────┴────────────────────────┴──────────────┴─────────────────────────╯
-
-Total: 8 checks (6 pass, 2 warn)
-
-╭───────────────────────────────────────────────────────────────────────────╮
-│ Environment is ready. Run varitykit app deploy to deploy your app.        │
-╰───────────────────────────────────────────────────────────────────────────╯
+Ready to deploy. Run: varitykit app deploy
 ```
 
-## Options
-
-| Option | Description |
-|--------|-------------|
-| `--fix` | Attempt to auto-fix common issues |
-| `--full` | Run full diagnostics including all infrastructure checks |
-
-<Aside type="note">
-`--verbose` is a global option available on all `varitykit` commands.
-</Aside>
+`varitykit --json doctor` prints the same as JSON.
 
 ## Exit Codes
 
 | Code | Meaning |
 |------|---------|
-| 0 | All checks passed |
-| 1 | Some checks failed |
-| 2 | Critical failure (cannot proceed) |
+| 0 | You can deploy. Missing Git is only a warning |
+| 1 | You are signed out, your key was refused, or Varity cannot be reached |
 
 ## Fixing Common Issues
 
-### Missing Node.js
-
-```bash
-# macOS
-brew install node
-
-# Ubuntu
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-
-# Windows
-# Download from nodejs.org
-```
-
-### Low Memory Warning
-
-If the Memory check reports a warning (requires 3GB available), you can safely continue. The warning means builds may be slower on this machine, but deployments still work.
-
-On WSL, run `wsl --shutdown` and reopen to reclaim memory from the host OS if needed.
-
-<Aside type="tip" icon="approve-check">
-Run `varitykit doctor --fix` to automatically fix common issues like missing directories or configuration files.
-</Aside>
-
-## Verbose Output
-
-For more detailed diagnostics:
-
-```bash
-varitykit doctor --full
-```
-
-This runs all infrastructure checks in addition to the standard environment checks.
+- **Not signed in, or the key is refused:** run `varitykit login`. In CI, set `VARITY_DEPLOY_KEY`.
+- **Varity cannot be reached:** check your internet connection, then try again.
+- **Git is missing:** install it from [git-scm.com](https://git-scm.com/downloads).
 
 ## Next Steps
 

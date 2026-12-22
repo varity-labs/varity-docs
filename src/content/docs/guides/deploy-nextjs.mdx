@@ -96,21 +96,16 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
 
     Python 3.11 or later is required.
 
-    **Step 2. Open your app directory**
+    **Step 2. Sign in**
+
+    ```bash
+    varitykit login
+    ```
+
+    **Step 3. Push your app to GitHub, then deploy it**
 
     ```bash
     cd my-app
-    ```
-
-    **Step 3. Install dependencies**
-
-    ```bash
-    npm install
-    ```
-
-    **Step 4. Deploy**
-
-    ```bash
     varitykit app deploy
     ```
 
@@ -124,7 +119,7 @@ When you deploy a Next.js app with Varity, these services are wired automaticall
 
 | Service | What Varity does |
 |---|---|
-| Database (Postgres) | Provisions a dedicated schema, injects connection credentials at deploy time |
+| Database | Provisions Postgres, MySQL, or MongoDB when your dependencies include its driver, and injects the connection details |
 | Hosting | Detects SSR vs. static and picks the right compute type |
 | SSL | HTTPS is on by default. No certificate setup needed |
 | Custom URL | Your app gets a live public URL at `https://your-app.varity.app/` |
@@ -135,13 +130,12 @@ No environment variables to copy, no credential files to manage. The auto-wired 
 
 <Steps>
 
-1. **Verify your environment**
+1. **Check that you can deploy**
 
    ```bash
+   varitykit login
    varitykit doctor
    ```
-
-   This checks Node.js, Python, CLI, and authentication status. Fix anything it flags before proceeding.
 
 2. **Open your app and install dependencies**
 
@@ -166,20 +160,17 @@ No environment variables to copy, no credential files to manage. The auto-wired 
 
    Fix any TypeScript or lint errors before deploying.
 
-5. **Deploy**
+5. **Push and deploy**
 
    ```bash
+   git push
    varitykit app deploy
    ```
 
    Output when done:
 
    ```
-   Detecting framework...   Next.js (App Router)
-   Building app...          Done in 42s
-   Deploying...             Done in 18s
-   
-   Live at: https://my-nextjs-app.varity.app/
+   ✓ Live: https://my-nextjs-app.varity.app/
    ```
 
 6. **Verify**
@@ -240,13 +231,15 @@ git push
 varitykit app deploy
 ```
 
+If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself).
+
 Or from your AI editor:
 
 ```
 Push my changes to GitHub and deploy them to Varity with the same app name
 ```
 
-Your AI editor runs `varity_deploy` with the same app name, which builds the pushed code and updates the app at the same URL. `varity_redeploy` does not ship new code: it only restarts the last successful release.
+Your AI editor runs `varity_deploy` with the same app name, which builds the pushed code and updates the app at the same URL. It cannot name services, so use the CLI for an app with services you named. `varity_redeploy` does not ship new code: it only restarts the last successful release.
 
 ## Cost
 
@@ -272,14 +265,13 @@ Run `npm install` first, then rebuild.
 
 ```bash
 pipx install varitykit
-varitykit doctor
 ```
 
 **Deploy times out**
 
 ```bash
-varitykit doctor
-varitykit --verbose app deploy
+varitykit app logs my-app
+varitykit --debug app deploy   # shows each request to Varity
 ```
 
 **App loads but database is empty**

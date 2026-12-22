@@ -12,7 +12,7 @@ import PageMeta from '../../../../components/PageMeta.astro';
   stability="stable"
 />
 
-Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Authentication is required for deploying apps and managing domains.
+Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Every command that reads or changes your apps needs it. You do not need a payment card to sign in.
 
 ## Usage
 
@@ -81,7 +81,7 @@ varitykit auth status
 Example output when logged in:
 
 ```
-  Logged in (key: vk_...7f2a)
+  Logged in (key: vk_...7f2a, verified with Varity)
 ```
 
 Example output when not logged in:
@@ -112,12 +112,12 @@ The config file holds one credential:
 |---------|---------------|
 | `varitykit app deploy` | Yes |
 | `varitykit app list` | Yes |
-| `varitykit migrate` | Yes |
-| `varitykit doctor` | No |
+| `varitykit migrate` | Only to deploy |
+| `varitykit doctor` | Yes: without a sign-in it says so and exits 1 |
 
 ## Troubleshooting
 
-### "Not logged in" when deploying
+### "You are not signed in" when deploying
 
 Run `varitykit login` and confirm in the browser tab. In CI, pass a deploy key with `varitykit login --key <key>` or set `VARITY_DEPLOY_KEY`.
 

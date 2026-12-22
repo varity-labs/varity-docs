@@ -175,8 +175,8 @@ key id (`vki_…`). The same key format is used across the
 Varity [public API](/ai-tools/api-reference/). A revoked key stops working
 within 60 seconds. See [Billing and Keys](/ai-gateway/billing-and-keys/).
 
-Inference is prepaid: add funds on the **Gateway billing** tab before your
-first request. Each request is charged according to the live model catalog;
+Inference is prepaid: add funds on the Developer Portal's **Billing** page
+before your first request; see [Top-Ups](/resources/billing/#top-ups). Each request is charged according to the live model catalog;
 funding terms come from the live OpenAPI commercial-contract block.
 
 Auth is enforced on every inference route. A request with no `Authorization`
@@ -337,9 +337,13 @@ Create, list, and revoke keys on the **Inference keys** tab.
 - A key has a privacy floor, `anonymized`, `private`, or `tee`. An
   `anonymized` key requires the account itself to allow anonymized processing
   first. A `tee` key requires confidential model serving.
-- A key can carry its own `requests_per_minute` and `concurrency_limit` (the
-  smaller of the key's and the account's bound applies), a spending budget, and
-  an expiry.
+- A key can have an expiry.
+- A key can also carry its own `requests_per_minute` and `concurrency_limit`
+  (the smaller of the key's and the account's bound applies) and a budget in
+  USD, `upstream_budget_usd`. The portal's key form does not offer these three;
+  only [`POST /v1/keys`](#account-routes) sets them, and it needs a Developer
+  Portal session token, not an API key. To cap the whole account,
+  set the monthly spending limit on the **Gateway settings** tab.
 - **A revoked key stops working within 60 seconds.**
 
 Send the key as a bearer credential on every inference request:
@@ -350,6 +354,27 @@ Authorization: Bearer $VARITY_API_KEY
 
 An app deployed with the [AI Gateway add-on](/deploy/env-variables/#ai-gateway-add-on)
 already has a key in `VARITY_AI_API_KEY`.
+
+## Budgets For Your End Users
+
+If many people use your app through one key, you can limit what each of them
+spends. Send two headers from your server on an inference request:
+
+| Header | Value |
+|--------|-------|
+| `X-Varity-End-User` | Your id for the person: 1 to 64 printable ASCII characters. Use a stable pseudonym, not an email address. Without this header the gateway reads `safety_identifier` from the body, then `user`. |
+| `X-Varity-End-User-Budget-Usd` | The spending limit for this person in the current calendar month (UTC), in USD, from 0 to 10000. |
+
+The budget counts what you are charged: the charge of each finished request plus
+the amount held for each request still running. It counts every request this
+person made in the month, also those sent without the budget header. A key's
+`upstream_budget_usd` counts spend in the same way.
+
+Before a model runs, Varity holds the most it expects the request to cost. If
+that amount would take the person over the budget, the request is refused with
+`429 budget_exceeded`. A running request can end up costing more than was held,
+so the final total can pass the budget; after that, new requests are refused.
+A budget header without an end-user id is refused with `400 invalid_request`.
 
 ## Account Routes
 
@@ -533,7 +558,7 @@ Ids are readable human slugs, for example `glm-5-1`, `glm-5-2`,
 
 - **`max_completion_tokens` is per-model and often small.** The ceiling is independent of the context window, so a very large context does not mean a long reply is allowed. Read both fields per model.
 - **Cached-input pricing is per model.** Some models price `cached_input` below `input` and others price them the same. Read `customer_pricing.cached_input` per model.
-- **There is a concurrency bound as well as a rate limit.** Both are per-account tier limits, and a key can carry its own `requests_per_minute`, `concurrency_limit`, and spending budget (the smaller of the key's and the account's bound applies). See [Rate Limits](/ai-gateway/limits/) and [Billing and Keys](/ai-gateway/billing-and-keys/).
+- **There is a concurrency bound as well as a rate limit.** Both are per-account tier limits, and a key created with `POST /v1/keys` can carry its own `requests_per_minute`, `concurrency_limit`, and `upstream_budget_usd` (the smaller of the key's and the account's bound applies). The portal's key form does not offer them, and `POST /v1/keys` needs a Developer Portal session token, not an API key. See [Rate Limits](/ai-gateway/limits/) and [Billing and Keys](/ai-gateway/billing-and-keys/).
 - **`GET /v1/models` carries no request budget** and returns no `RateLimit-*` headers. The headers live on the inference and inference-read routes, not on catalog discovery.
 
 ## Request Fields
@@ -543,7 +568,7 @@ field it rejects returns `400` naming that field.
 
 | Field | Behavior |
 |-------|----------|
-| `user` | Accepted and dropped; end-user ids never leave Varity |
+| `user` | Names your end user for usage records and for a [budget per end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users). Never sent to a model provider |
 | `developer` role | Treated as `system` |
 | `response_format.json_schema.description` | Accepted and forwarded |
 | `n` | `1` only; any other value returns `400` |
@@ -606,7 +631,7 @@ that response; the column below is what the gateway publishes today.
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes. Closing the connection does not cancel a streamed chat request that has already been sent to the model: Varity reads the answer to its end and charges the tokens the model generated, delivered or not. Set `max_tokens` to bound that cost. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
 | `rate_limit_exceeded` | `429` | yes | The account's requests-per-minute budget, or the key's own `requests_per_minute`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `concurrency_limit_exceeded` | `429` | yes | The account's in-flight bound, or the key's own `concurrency_limit`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
-| `budget_exceeded` | `429` | yes | The account's inference budget, or the key's own spending budget, is exhausted. See [Billing and Keys](/ai-gateway/billing-and-keys/). |
+| `budget_exceeded` | `429` | yes | The account's inference budget, the [key's own spending budget](/ai-gateway/billing-and-keys/#inference-keys), or the [budget you set for an end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users) is exhausted. |
 | `internal_error` | `500`, `503` | `500`: no; `503`: yes | `500`: an unclassified gateway failure. Quote `request_id`. `503`: the request could not be started; nothing reached a model and nothing is charged. Retry with the same `Idempotency-Key`. If that retry returns `409 duplicate_request`, the failure could not be recorded and the key stays retired: send the request again with a new key. |
 
 Billing refusals (`402`) and billing outages (`503`) use the codes listed in
@@ -622,14 +647,8 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 | `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
-| `upstream_balance_exhausted` | varies | no | Provider funding is exhausted. Varity's problem, not yours; pick another model. |
 | `upstream_timeout` | varies | yes | The provider did not answer in time. Retry only if the request is known not to have taken effect. |
 | `stream_terminated` | — | no | A stream ended mid-flight. Do not replay an ambiguously chargeable stream; inspect the correlated request instead. |
-
-`upstream_authentication_failed` exists in the gateway's internal vocabulary but
-never reaches you. A refused Varity provider credential is something only Varity
-can fix, so it is published as `model_unavailable` — the one thing a caller can
-act on — and the real cause stays in the operator record.
 
 Authentication is evaluated **before** request-body validation, so an
 unauthenticated request with an invalid `model` returns the authentication
@@ -1861,8 +1880,10 @@ A static site has no runtime, so it has no runtime logs. `GET
 /api/deployments/{id}/logs` answers it with a non-retryable `409`
 `runtime_not_started` ("This is a static site: it is served as files and has no
 runtime, so there are no runtime logs."), not with an incomplete window to
-retry. Its build and publish steps are the deployment run's events: read
-`run_id` from `GET /api/deployments/{id}`, then `GET /api/deployments/runs/{run_id}`.
+retry. To see how its last deployment went, open it in the developer portal or
+run `varitykit app status` with its name. With the API, read `run_id` from
+`GET /api/deployments/{id}`, then the build and publish steps in the `events` of
+`GET /api/deployments/runs/{run_id}`.
 A machine, or a failed deployment with no saved output, gets the same `409` with
 "No runtime logs: this deployment did not start a runtime."
 
@@ -1872,8 +1893,9 @@ copy what you need first, or send logs to your own log service.
 
 When a new deployment fails, the same route returns the output that was saved:
 
-- `source: "build"`: the build error lines, with the failing `stage`. A saved
-  build error is final, even when `complete` is `false`.
+- `source: "build"`: the build error lines, with the failing `stage`. When
+  the build or publishing failed on Varity's side, it is one sentence that says
+  so. A saved build error is final, even when `complete` is `false`.
 - `source: "runtime_snapshot"`: the app's last output, saved when it stopped.
   With `log_scope: "latest_restart"`, only the output of its latest restart was
   saved. A saved snapshot is final: when it is partial, `retryable` is `false`.
@@ -1906,7 +1928,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables and redeploy in place:
+Update environment variables. The app restarts with the new values at the same URL and stops for a short time; data in its attached databases is kept. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
@@ -1915,7 +1937,7 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -d '{ "env": { "FEATURE_FLAG": "on" } }'
 ```
 
-Redeploy, restart, or delete. A redeploy restarts the last successful release; it does not build new commits. To ship pushed code, create the deployment again with the same name:
+Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
 
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \
@@ -1969,7 +1991,40 @@ Subscribable event types:
 
 `deployment.accepted`, `deployment.progress`, `deployment.live`, `deployment.failed`, `deployment.unhealthy`, `deployment.env_updated`, `deployment.redeploy_requested`, `deployment.redeploy_completed`, `deployment.restart_requested`, `deployment.deleted`, `credit.updated`.
 
-`deployment.restart_requested` is accepted for backward-compatible subscription storage only. It is not emitted while verified restart is unavailable.
+You can subscribe to `credit.updated`, but Varity does not send it yet.
+
+Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
+
+```json
+{
+  "id": "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c:deployment.live",
+  "type": "deployment.live",
+  "created_at": "2026-12-22T10:00:00.000Z",
+  "data": {
+    "run_id": "3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c",
+    "app_name": "my-app",
+    "status": "live",
+    "stage": "terminal"
+  }
+}
+```
+
+Varity sends the last six events in this table when the run's status is read, not on its own. After you start a run, also with the CLI or the MCP server, read `GET /api/deployments/runs/{run_id}` until it ends. For these events `created_at` is the time of that read, not the time the run changed. A failed delivery is tried up to 3 times; the next try happens when you list your webhooks.
+
+| Event | Sent when | `data` |
+|-------|-----------|--------|
+| `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `app_name`, `status_url` |
+| `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env`, never their values |
+| `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
+| `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
+| `deployment.progress` | The run is still in progress; sent once for each run | `run_id`, `app_name`, `status`, `stage` |
+| `deployment.live` | That deployment is live | The same fields as `deployment.progress` |
+| `deployment.redeploy_completed` | A redeploy, restart, environment change, or new commit is live | The same fields as `deployment.progress` |
+| `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.progress` |
+| `deployment.failed` | The run failed for another reason | The same fields as `deployment.progress` |
+| `deployment.deleted` | The app is deleted. An older static app that has no run sends it at once, when the delete is accepted | The same fields as `deployment.progress`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
+
+Only the three request events, and the `deployment.deleted` of an app without a run, carry `deployment_id`. Use `run_id` to match every other event to the request that started it.
 
 Webhook handlers should be idempotent. Delivery-time DNS/IP revalidation, durable delivery queue hardening, and additional signing-secret custody hardening remain non-blocking v1 follow-ups.
 
@@ -2087,7 +2142,7 @@ Every platform-API error returns the same envelope:
 
 Branch on `code` and `retryable`, never on `message`. Send an `X-Request-Id` header and it comes back as `correlation_id`; include it in support requests.
 
-There are no per-route request budgets. A full deployment queue answers a
+Deploying and operating apps has no request budget. A full deployment queue answers a
 create with `429 queue_saturated` (retry with the same `Idempotency-Key`), and
 the edge's per-client abuse limit answers a runaway client with a plain-text
 `429`.
@@ -2102,6 +2157,7 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 
 | Methods | Path | Purpose |
 |---------|------|---------|
+| `POST` | `/api/source-classifications` | See what a repository would build, before you deploy it |
 | `GET`, `POST` | `/api/deployments` | List or create deployments |
 | `GET` | `/api/deployments/runs/{run_id}` | Get deployment run status |
 | `GET`, `DELETE` | `/api/deployments/{deployment_id}` | Read or delete a deployment |
@@ -2110,8 +2166,8 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 | `GET` | `/api/deployments/{deployment_id}/events` | Read deployment events |
 | `GET` | `/api/deployments/{deployment_id}/health-history` | Read durable runtime and route health history |
 | `GET`, `PATCH` | `/api/deployments/{deployment_id}/env` | List environment variable keys or update values |
-| `POST` | `/api/deployments/{deployment_id}/redeploy` | Redeploy in place |
-| `POST` | `/api/deployments/{deployment_id}/restart` | Restart as a verified replacement |
+| `POST` | `/api/deployments/{deployment_id}/redeploy` | Start the last successful release again |
+| `POST` | `/api/deployments/{deployment_id}/restart` | Restart; the same operation as redeploy |
 | `GET`, `PUT`, `DELETE` | `/api/deployments/{deployment_id}/domain` | Read, attach, or remove a custom domain |
 | `POST` | `/api/deployments/{deployment_id}/domain/verify` | Observe DNS and verify HTTPS serving |
 
@@ -2401,7 +2457,9 @@ Important lifecycle semantics:
 - A redeploy request reapplies saved configuration and can be a no-op. Do not
   describe it as a verified restart or image refresh without runtime evidence.
   It never builds newly pushed code: to ship pushed changes, call
-  `varity_deploy` again with the same `app_name`.
+  `varity_deploy` again with the same `app_name`. Do not do this for an app with
+  [services you named](/deploy/auto-wired-services/#name-services-yourself): this tool
+  cannot name them.
 - The deployment-log tool returns recent runtime logs of a live app. When a
   build fails, `varity_deploy_status` for that deployment returns the last lines
   of the build error in `build_error.lines`.
@@ -2665,7 +2723,7 @@ When you point an AI tool at Varity's LLM-optimized docs, it learns to use devel
 - "Sign in" (the user sees a normal login screen)
 - "Your backend is configured automatically" (no infrastructure jargon)
 
-It also learns the real deploy flow: detect the framework, choose the hosting mode, auto-wire any databases or caches your app needs, and return a live URL, all without changing your code.
+It also learns the real deploy flow: detect the framework, choose the hosting mode, add the Postgres, MySQL, or MongoDB database whose driver your app uses, and return a live URL, all without changing your code.
 
 ## Supported AI Tools
 
@@ -2842,8 +2900,7 @@ it will cost per month.
 ## Deploy an AI agent or LLM app
 
 ```text
-Deploy this AI agent to Varity. Auto-configure whatever it needs (a database
-or Redis), deploy it, and give me the live URL.
+Deploy this AI agent to Varity. Set up the database it uses, deploy it, and give me the live URL.
 ```
 
 ## Check a deployment
@@ -2953,6 +3010,9 @@ API keys cannot manage other API keys. The `/api/api-keys*` routes are Developer
 | <span id="deployment_profile_scope_invalid"></span>`deployment_profile_scope_invalid` | 422 | no | `workload` and `execution_class` do not form a valid scope. |
 | <span id="deployment_profile_contract_invalid"></span>`deployment_profile_contract_invalid` | 422 | no | The requested profile contract version is not valid. |
 | <span id="unsupported_deployment_request"></span>`unsupported_deployment_request` | 400/422 | no | The deployment request shape is not supported. |
+| <span id="source_repository_unreadable"></span>`source_repository_unreadable` | 422 | no | The repository does not exist, or Varity cannot read it. |
+| <span id="source_ref_not_found"></span>`source_ref_not_found` | 422 | no | The repository has no such commit, branch, or tag. |
+| <span id="source_url_rejected"></span>`source_url_rejected` | 422 | no | The repository URL is not accepted. |
 
 Validation errors may carry a `field` naming the offending property.
 
@@ -2968,7 +3028,10 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="idempotency_key_reused"></span>`idempotency_key_reused` | 409 | no | The key was reused with a different request body. |
 | <span id="legacy_deployment_retired"></span>`legacy_deployment_retired` | 409 | no | The deployment predates the current runtime contract. |
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
-| <span id="restart_unavailable"></span>`restart_unavailable` | 409/501/503 | varies | Restart is not possible for this deployment. `503` is retryable; `409` and `501` are not. |
+| <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume keeps running unchanged. `503`: the restart could not be accepted right now, and is retryable. |
+| <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the running app is unchanged. `5xx` is retryable. |
+| <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. `5xx` is retryable. |
+| <span id="hosted_repository_limit"></span>`hosted_repository_limit` | 409 | no | Your deploy keys already hold 10 private copies of projects. Delete a deployment that you no longer need, then deploy again. See [Other Limits](/api/limits/#other-limits). |
 | <span id="template_not_certified"></span>`template_not_certified` | 409/503 | varies | The template is not certified, or certification could not be checked. `503` is retryable; `409` is not. |
 
 `idempotency_key_reused` is a `409` that is **not** retryable. It means you sent a key you already used with a *different* body. Change the key or send the original body. Replaying the identical body with the same key returns the original result, not this error.
@@ -2980,7 +3043,7 @@ Billing refusals are `402` and a billing outage is `503`. These codes are the co
 | Code | HTTP | Retryable | Meaning |
 | --- | --- | --- | --- |
 | `insufficient_credits` | 402 | no | Your balance cannot cover the action. Add funds or change plan. Replaces the AI Gateway code `insufficient_gateway_balance`; handle both while it is retired. |
-| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. |
+| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. A request that can cost more than the whole daily limit gets this code every day: choose a lower-cost model, make the request smaller, or add funds. |
 | `spending_limit_reached` | 402 | no | The monthly spending limit you set is reached. Raise the limit or wait for the next month. Replaces the AI Gateway code `gateway_monthly_limit_exceeded`; handle both while it is retired. |
 | `subscription_required` | 402 | no | The action needs a paid balance from a subscription or top-up, for example an AI Gateway API key request on Free plan usage only. |
 | `wallet_frozen` | 402 | no | Paid usage on this account is paused, for example while a refund or dispute leaves a balance owed. New funding repays it first. |
@@ -3012,17 +3075,18 @@ All of these are `retryable: true`. They mean a Varity subsystem or a downstream
 | <span id="idempotency_unavailable"></span>`idempotency_unavailable` | 503 | The idempotency store could not be reached. |
 | <span id="api_key_management_unavailable"></span>`api_key_management_unavailable` | 502/503 | Key management could not be reached. |
 | <span id="ai_attachment_unavailable"></span>`ai_attachment_unavailable` | 502 | AI Gateway attachment state could not be read. |
-| <span id="env_update_failed"></span>`env_update_failed` | 5xx (varies) | The environment update did not apply. |
-| <span id="redeploy_failed"></span>`redeploy_failed` | 5xx (varies) | The redeploy did not start. |
 | <span id="deployment_delete_failed"></span>`deployment_delete_failed` | 5xx (varies) | The delete did not complete. |
+| <span id="internal_error"></span>`internal_error` | 500 | Varity could not process a create or a start quote. When a create answers this, retry it with the `Idempotency-Key` from the response header, so a second deployment is never created. |
 
-### Queue Backpressure
+### Queue Backpressure And Request Limits
 
 | Code | HTTP | Retryable | Cause |
 |------|------|-----------|-------|
 | <span id="queue_saturated"></span>`queue_saturated` | 429 | yes | The platform-wide deployment queue is full. Nothing was allocated or charged. |
+| <span id="rate_limited"></span>`rate_limited` | 429 | yes | Too many requests to a route that has a limit of its own: source classification, AI Gateway attachments, or GitHub. See [Other Limits](/api/limits/#other-limits). |
+| <span id="hosted_capacity_exhausted"></span>`hosted_capacity_exhausted` | 429/503 | yes | Varity cannot save another private copy of a project right now. `429`: many projects are being saved; wait for the time in `Retry-After`. `503`: all space for private copies is in use; retry later. |
 
-Wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection instead. See [Rate Limits](/api/limits/).
+For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection or from a custom domain route instead. See [Rate Limits](/api/limits/).
 
 ## Responses That Do Not Use The Standard Envelope
 
@@ -3121,7 +3185,7 @@ The envelope covers routes in the published contract. A request to a path that i
 URL: https://docs.varity.so/api/limits/
 Description: The two limits the Varity public API can answer with 429 (deployment queue backpressure and edge abuse protection) and how to retry creates safely.
 
-The Varity platform API (`https://varity.app/api`) has no per-route request budgets. Two limits can answer `429`, and they mean different things.
+The Varity platform API (`https://varity.app/api`) has no general request budget for deploying and operating apps. Two limits can answer `429` there, and they mean different things. Custom domains, AI Gateway attachments, GitHub, and a few other routes also have a limit of their own: see [Other Limits](#other-limits).
 
 ## Deployment Queue Backpressure
 
@@ -3183,8 +3247,19 @@ returns the original result; reusing it with a *different* body returns
 
 ## Other Limits
 
-Some limits are enforced by the resource contract rather than by a request budget:
+Some limits belong to one route:
 
+- **Source classification**: `POST /api/source-classifications` accepts 60 requests per minute for each account, then answers `429 rate_limited`.
+- **Custom domains**: attaching, removing, and verifying a domain (`PUT`, `DELETE`, and `POST .../verify` on `/api/deployments/{deployment_id}/domain`) share 30 requests per hour for each account. Reading it (`GET`) accepts 120 requests per minute. The `429` of these routes has no JSON body.
+- **AI Gateway attachments**: all requests to `/api/ai-gateway/attachments` and the routes under it share 60 requests per hour for each account, then answer `429 rate_limited`.
+- **GitHub**: requests that change something under `/api/github` share 30 per hour for each account, and reads share 300 per minute. Above that they answer `429 rate_limited`.
+- **Private copies made with a deploy key**: when the MCP server or your own code saves a project to a private repository that Varity keeps for you (`/api/github/hosted-repositories`), these limits also apply to all deploy keys of the account together:
+  - 10 private copies at a time. One more answers `409 hosted_repository_limit`: delete a deployment you no longer need first.
+  - 5 new copies per hour and 20 per day.
+  - 30 saves per hour, and 90 write steps per hour. A new copy uses 2 steps; a save uses 3, plus 1 for each binary file.
+
+  Above an hourly or daily limit the answer is `429 rate_limited`. `429 hosted_capacity_exhausted` means that Varity is saving many projects for all customers right now. Both carry a `Retry-After` header.
+- **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI
   parameter on the route you are calling. Records are retained for 24 hours.
@@ -3215,7 +3290,7 @@ Description: Use the Varity CLI for command line app deploys, setup checks, and 
 URL: https://docs.varity.so/cli/commands/auth/
 Description: Log in to Varity from the CLI with varitykit login. Signs in through your browser; deploy keys from the developer portal are for CI and agents.
 
-Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Authentication is required for deploying apps and managing domains.
+Log in to Varity from the CLI. `varitykit login` opens your browser: confirm there and the CLI saves a deploy key for this machine. There is no key to copy. Every command that reads or changes your apps needs it. You do not need a payment card to sign in.
 
 ## Usage
 
@@ -3280,7 +3355,7 @@ varitykit auth status
 Example output when logged in:
 
 ```
-  Logged in (key: vk_...7f2a)
+  Logged in (key: vk_...7f2a, verified with Varity)
 ```
 
 Example output when not logged in:
@@ -3311,12 +3386,12 @@ The config file holds one credential:
 |---------|---------------|
 | `varitykit app deploy` | Yes |
 | `varitykit app list` | Yes |
-| `varitykit migrate` | Yes |
-| `varitykit doctor` | No |
+| `varitykit migrate` | Only to deploy |
+| `varitykit doctor` | Yes: without a sign-in it says so and exits 1 |
 
 ## Troubleshooting
 
-### "Not logged in" when deploying
+### "You are not signed in" when deploying
 
 Run `varitykit login` and confirm in the browser tab. In CI, pass a deploy key with `varitykit login --key <key>` or set `VARITY_DEPLOY_KEY`.
 
@@ -3360,9 +3435,14 @@ Deploy your application to Varity's secure infrastructure.
 varitykit app deploy [OPTIONS]
 ```
 
-Before deploying, the CLI shows the live price estimate when available. In an
-interactive terminal it asks you to confirm, or stops if it cannot get a quote.
-Use `--yes` to skip the prompt. Non-interactive runs proceed without prompting.
+Before anything is deployed, the CLI shows the app's name and its monthly
+maximum. It also says when the deploy updates or replaces a live app of the same
+name, and which of that app's environment variables would not be carried over. In
+an interactive terminal it then asks; `--yes` skips the question, and
+non-interactive runs are never asked.
+
+When Varity cannot quote a price, nothing is deployed, also with `--yes`. To
+deploy anyway, pass `--accept-unknown-price`.
 
 ## Hosting Options
 
@@ -3413,10 +3493,13 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` |
 | `--path` | `.` | Project directory |
 | `--name` | None | Custom app name. Static apps live at `https://varity.app/<name>/`; dynamic apps live at `https://<name>.varity.app/` |
-| `--repo-url` | None | GitHub repo URL to build from. Auto-detected from `.git/config`; required for source deploys, since nothing is uploaded from your machine |
+| `--repo-url` | None | GitHub repo URL to build from. Auto-detected from the folder's Git remote. A URL that contains a token is refused |
+| `--ref` | default branch | Branch, tag or commit to build |
+| `--git-token` | None | Token that can read a private repository. `VARITY_GIT_TOKEN` does the same and stays out of your shell history |
+| `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
 | `--template` | None | Deploy a certified template by id (`varitykit app templates`). Mutually exclusive with `--repo-url` and `--image` |
 | `--env KEY=VALUE` | None | Set an environment variable on the deployment (repeatable) |
-| `--service` | None | Attach an auto-wired service: `postgres`, `redis`, `ollama`, `mongodb`, `mysql`, or `minio` (repeatable) |
+| `--service` | None | Attach a service: `postgres`, `redis`, `mongodb`, `mysql`, or `minio` (repeatable). Without it, Varity adds the database that it finds in your code. When you name one service, name all of them, [again for every new version](/deploy/auto-wired-services/#name-services-yourself) |
 | `--volume-size` / `--volume-path` | None | Persistent volume in GB and its absolute mount path (both required together) |
 | `--command` / `--arg` / `--health-path` | None | Advanced runtime overrides for image and Dockerfile deploys |
 | `--dockerfile-path` / `--docker-context-path` | None | Advanced build overrides for repo deploys |
@@ -3426,8 +3509,9 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-username` | None | Username for a private `--image` |
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
-| `--dry-run` | `false` | Preview the deployment without shipping (not compatible with `--image` or `--template`) |
+| `--dry-run` | `false` | Check the repository and the price without deploying. Exits 1 when the deploy would stop, for example when you are signed out or no price is available |
 | `--yes` | `false` | Skip the price confirmation prompt |
+| `--accept-unknown-price` | `false` | Deploy even when Varity cannot quote a price |
 
 ## Basic Deployment
 
@@ -3443,20 +3527,28 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 
    Outside a Git checkout, pass `--repo-url https://github.com/you/my-app`, `--image <ref>`, or `--template <id>`.
 
+   The repository can be private: set `VARITY_GIT_TOKEN` to a
+   [token that can only read that repository](https://github.com/settings/personal-access-tokens/new)
+   (Contents: Read-only). The CLI cannot upload a folder. Without a repository, ask your AI
+   editor with the [MCP server](/ai-tools/mcp-server-spec/), or describe the app
+   in Chat and Build in the developer portal.
+
 3. **View your live app**
 
    ```
-   Deploying via Varity…
+   App: your-app (static site)
+   Price: up to $<amount>/month, prorated by running time
+   Deploying https://github.com/you/your-app (default branch)…
      Run: 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
+     deploying · build
+     live · terminal
 
    ✓ Live: https://varity.app/your-app/
-   Run: 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
-   Final status: live
-   Continue: varitykit app status 3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c
    ```
 
-   The command waits until the app is live. A dynamic app can take a few
-   minutes, and the CLI prints no progress while it waits.
+   The command waits until the app is live and prints each stage. A dynamic app
+   can take a few minutes. If you stop it, the deploy goes on: follow it with
+   `varitykit app status <run id> --wait`.
 
 Static apps live at a path: `https://varity.app/<name>/`. Dynamic apps get their own subdomain: `https://<name>.varity.app/` (the apex path redirects to the subdomain).
 
@@ -3474,7 +3566,10 @@ The CLI automatically detects your framework:
 
 ## Environment Variables
 
-Storage and service credentials are auto-provided by Varity. No manual credential setup is required. See [Managed Credentials](/deploy/managed-credentials).
+Pass each variable your app needs with `--env KEY=VALUE`. The CLI does not read
+`.env` files. Connection variables of attached services are set by Varity. See
+[Environment Variables](/deploy/env-variables) and
+[Managed Credentials](/deploy/managed-credentials).
 
 ## List Deployments
 
@@ -3484,11 +3579,7 @@ View all deployments:
 varitykit app list
 ```
 
-Output:
-
-The table has the columns ID, Name, Status, Runtime, URL, Outcome, and
-Updated. In a narrow terminal (80 columns) only ID and Name fit, so widen the
-terminal or use JSON output.
+It prints one block per app with its status, URL and ID.
 
 Pass the global `--json` flag (`varitykit --json app list`) for machine-readable output.
 
@@ -3505,8 +3596,12 @@ varitykit app info your-app
 Remove a deployment:
 
 ```bash
-varitykit app delete my-app --yes
+varitykit app delete my-app
 ```
+
+It asks first; `--yes` skips the question. Follow it with the
+`varitykit app status <run id> --wait` command it prints: that says "Billing
+stopped" as soon as Varity confirms it.
 
 ## Troubleshooting
 
@@ -3522,14 +3617,10 @@ varitykit app delete my-app --yes
    npm install
    ```
 
-### "Upload failed"
+### The build fails on Varity only
 
-1. Verify network connectivity:
-   ```bash
-   varitykit doctor
-   ```
-
-2. Check your internet connection and try again
+Read why with `varitykit app logs my-app`. Varity builds what you pushed, so
+check that every file the build needs is committed.
 
 ## Next Steps
 
@@ -3541,138 +3632,57 @@ varitykit app delete my-app --yes
 
 - [Quick Start](/getting-started/quickstart): Complete tutorial
 - [Troubleshooting](/resources/troubleshooting): Fix common issues
-- [Auto-wired Services](/deploy/auto-wired-services): Databases and caches configured automatically
+- [Auto-wired Services](/deploy/auto-wired-services): Which databases Varity adds, and how to name Redis and object storage
 
 ---
 
 ## varitykit doctor command
 
 URL: https://docs.varity.so/cli/commands/doctor/
-Description: Run varitykit doctor to validate your development environment. Checks required tools (Node.js, npm, git), system resources, project config, and network.
+Description: Run varitykit doctor to check that you can deploy from this computer: your sign-in and Git.
 
-Validate your development environment and identify any issues.
+Check that you can deploy from this computer.
 
 ## Usage
 
 ```bash
-varitykit doctor [OPTIONS]
+varitykit doctor
 ```
 
 ## What It Checks
 
-The doctor command runs 8 checks across 4 categories:
+| Check | What it means |
+|-------|---------------|
+| Varity | You are signed in and Varity accepts your deploy key |
+| Git | Git is installed. You need it only to deploy the folder you are in; `--repo-url`, `--image` and `--template` work without it |
 
-### Required Tools
-
-| Check | Requirement |
-|-------|-------------|
-| Node.js | >= 20.0.0 |
-| npm | Any version |
-| git | Any version |
-
-### System Resources
-
-| Check | Requirement |
-|-------|-------------|
-| Disk Space | 5GB free |
-| Memory | 3GB available |
-
-The Memory check requires 3GB available RAM. On WSL, CI machines, or low-memory VMs this check will often fail. It is a warning. Your deploy will still succeed as long as builds complete locally.
-
-### Project Configuration
-
-| Check | Requirement |
-|-------|-------------|
-| `varity.config.json` | Present (warns if missing, not required for all deploy paths) |
-| `.env` file | Present (optional, warns if absent) |
-
-### Network
-
-| Check | Requirement |
-|-------|-------------|
-| Internet | Reachable |
+Varity builds your app on its own servers, so your Node.js version, disk and
+memory do not matter.
 
 ## Example Output
 
 ```
 $ varitykit doctor
+✓ Varity: Signed in; your deploy key works.
+✓ Git: Installed.
 
-╭──────────────────────────────────────╮
-│ Varity Environment Check             │
-│ Validating your development setup... │
-╰──────────────────────────────────────╯
-
-                           Environment Check Results
-╭────────────────────────┬────────────────────────┬──────────────┬─────────────────────────╮
-│ Category               │ Check                  │ Status       │ Details                 │
-├────────────────────────┼────────────────────────┼──────────────┼─────────────────────────┤
-│ Required Tools         │ node                   │ ✓ PASS       │ v22.0.0 (Required: 20+) │
-│ Required Tools         │ npm                    │ ✓ PASS       │ 10.9.2                  │
-│ Required Tools         │ git                    │ ✓ PASS       │ 2.43.0                  │
-│ System                 │ Disk Space             │ ✓ PASS       │ 50GB available          │
-│ System                 │ Memory                 │ ✓ PASS       │ 8GB available           │
-│ Project                │ varity.config.json     │ ⚠ WARN       │ Not found (optional)    │
-│ Project                │ .env File              │ ⚠ WARN       │ Optional                │
-│ Network                │ Internet               │ ✓ PASS       │ Connected               │
-╰────────────────────────┴────────────────────────┴──────────────┴─────────────────────────╯
-
-Total: 8 checks (6 pass, 2 warn)
-
-╭───────────────────────────────────────────────────────────────────────────╮
-│ Environment is ready. Run varitykit app deploy to deploy your app.        │
-╰───────────────────────────────────────────────────────────────────────────╯
+Ready to deploy. Run: varitykit app deploy
 ```
 
-## Options
-
-| Option | Description |
-|--------|-------------|
-| `--fix` | Attempt to auto-fix common issues |
-| `--full` | Run full diagnostics including all infrastructure checks |
-
-`--verbose` is a global option available on all `varitykit` commands.
+`varitykit --json doctor` prints the same as JSON.
 
 ## Exit Codes
 
 | Code | Meaning |
 |------|---------|
-| 0 | All checks passed |
-| 1 | Some checks failed |
-| 2 | Critical failure (cannot proceed) |
+| 0 | You can deploy. Missing Git is only a warning |
+| 1 | You are signed out, your key was refused, or Varity cannot be reached |
 
 ## Fixing Common Issues
 
-### Missing Node.js
-
-```bash
-# macOS
-brew install node
-
-# Ubuntu
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
-
-# Windows
-# Download from nodejs.org
-```
-
-### Low Memory Warning
-
-If the Memory check reports a warning (requires 3GB available), you can safely continue. The warning means builds may be slower on this machine, but deployments still work.
-
-On WSL, run `wsl --shutdown` and reopen to reclaim memory from the host OS if needed.
-
-Run `varitykit doctor --fix` to automatically fix common issues like missing directories or configuration files.
-
-## Verbose Output
-
-For more detailed diagnostics:
-
-```bash
-varitykit doctor --full
-```
-
-This runs all infrastructure checks in addition to the standard environment checks.
+- **Not signed in, or the key is refused:** run `varitykit login`. In CI, set `VARITY_DEPLOY_KEY`.
+- **Varity cannot be reached:** check your internet connection, then try again.
+- **Git is missing:** install it from [git-scm.com](https://git-scm.com/downloads).
 
 ## Next Steps
 
@@ -3696,13 +3706,13 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 
 ## What You Can Do
 
-    Deploy supported Node, Python, Go, static, and Docker workloads with one command.
+    Deploy supported Node, Python, static, and Docker workloads with one command.
 
-    Move an existing Vercel app to Varity in one step: analyze, transform, and deploy.
+    Convert an existing Vercel project: preview, change, push, and deploy.
 
-    List deployments, view status and runtime logs, and redeploy or restart an app on the same URL.
+    List deployments, view status, price and logs, and redeploy or restart an app on the same URL.
 
-    Run diagnostics to ensure your development environment is ready.
+    Check that you are signed in and ready to deploy.
 
 ## Commands at a Glance
 
@@ -3710,17 +3720,16 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 
 | Command | Description |
 |---------|-------------|
-| [`varitykit login`](/cli/commands/auth) | Log in with your deploy key from the developer portal |
-| [`varitykit doctor`](/cli/commands/doctor) | Validate your development environment |
+| [`varitykit login`](/cli/commands/auth) | Sign in through your browser |
+| [`varitykit doctor`](/cli/commands/doctor) | Check that you are signed in and ready to deploy |
 | [`varitykit completions`](#completions) | Set up shell completions (bash, zsh, fish) |
-| `varitykit bootstrap` | Install a cloned project's npm and pip dependencies (`--skip-npm`, `--skip-pip`, `--skip-docker`) |
 
 ### Authentication
 
 | Command | Description |
 |---------|-------------|
-| [`varitykit auth login`](/cli/commands/auth) | Log in with your deploy key |
-| [`varitykit auth logout`](/cli/commands/auth#logout) | Remove saved credentials |
+| [`varitykit auth login`](/cli/commands/auth) | Sign in through your browser |
+| [`varitykit auth logout`](/cli/commands/auth#logout) | Revoke this computer's deploy key and remove it |
 | [`varitykit auth status`](/cli/commands/auth#status) | Show current login status |
 
 ### App Deployment
@@ -3729,21 +3738,23 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 |---------|-------------|
 | [`varitykit app deploy`](/cli/commands/deploy) | Deploy your application |
 | `varitykit app list` | List all deployments |
-| `varitykit app info` | Show deployment details |
-| `varitykit app delete --yes` | Delete a deployment |
-| `varitykit app status [RUN_ID]` | Show one deployment operation or your most recent deployment |
+| `varitykit app info NAME` | Show deployment details and price |
+| `varitykit app delete NAME` | Delete a deployment and stop its billing |
+| `varitykit app status [RUN_ID_OR_NAME]` | Show one deployment operation, one app, or your most recent deployment. `--wait` follows an operation to its end |
 | `varitykit app templates` | List certified templates (`--json` for the raw catalog) |
-| `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live app, then redeploy in place (`--replace` overwrites the set) |
-| `varitykit app redeploy NAME` | Reapply the saved configuration on the same URL |
+| `varitykit app env NAME` | List the names of a web app's environment variables. Values are never shown |
+| `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live web app, then redeploy in place (`--replace` overwrites the set) |
+| `varitykit app domain NAME [HOSTNAME]` | Serve an app at your own domain, or check its DNS records (`--remove` stops it) |
+| `varitykit app redeploy NAME` | Reapply a web app's saved configuration on the same URL. To change a static site, deploy it again |
 | `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
-| `varitykit app logs NAME` | Show the runtime logs of a dynamic app (static sites have no runtime logs) |
+| `varitykit app logs NAME` | Show the logs of a running web app, or why a build failed (`--limit 1000` for more lines). Static sites have no runtime logs |
 
 ### Machines (CPU and GPU virtual machines)
 
 | Command | Description |
 |---------|-------------|
 | `varitykit machines profiles` | List CPU machine profiles and OS images. Add `--gpu` for GPU profiles. |
-| `varitykit machines list` | List your machines |
+| `varitykit machines list` | List your running machines (`--all` includes stopped ones) |
 | `varitykit machines create` | Quote, create, and wait for SSH access. Add `--gpu` to create a GPU machine. |
 | `varitykit machines delete` | Delete a machine and wait until billing stops |
 
@@ -3753,10 +3764,10 @@ See [Machines](/machines/) for setup and pricing.
 
 | Command | Description |
 |---------|-------------|
-| `varitykit migrate --url <github-url>` | Clone a GitHub repo and migrate it to Varity (analyze + transform + deploy) |
-| `varitykit migrate --path <path>` | Migrate a local Vercel project directory |
+| `varitykit migrate --url <github-url>` | Clone a GitHub repo and convert it, then print the commands that push and deploy it |
+| `varitykit migrate --path <path>` | Convert a local Vercel project directory |
 | `varitykit migrate --dry-run` | Preview what would change without modifying files |
-| `varitykit migrate --no-deploy` | Apply codemods only, skip deployment |
+| `varitykit migrate --no-deploy` | Change the files, skip the build check and the deploy |
 | `varitykit migrate analyze <path>` | Scan for Vercel artifacts (read-only preview) |
 | `varitykit migrate apply <path>` | Apply codemods without deploying |
 | `varitykit migrate rollback <path>` | Restore files from `.vercel-migration-backup/` |
@@ -3767,11 +3778,11 @@ See [Machines](/machines/) for setup and pricing.
 # Install the CLI
 pipx install varitykit
 
-# Check your environment
-varitykit doctor
-
-# Log in with your developer portal deploy key
+# Sign in through your browser
 varitykit login
+
+# Check that you are ready to deploy
+varitykit doctor
 
 # Deploy from the GitHub repo of the current checkout (auto-detects static vs dynamic)
 varitykit app deploy
@@ -3795,21 +3806,23 @@ varitykit [OPTIONS] COMMAND [ARGS]...
 
 Options:
   --version        Show the CLI version
-  -v, --verbose    Enable verbose output
-  --debug          Enable debug output
+  -v, --verbose    Same as --debug
+  --debug          Show each request to Varity
   --json           Output in JSON format
   --help           Show help message
 ```
 
-`--json` is not honoured by every command yet: `varitykit --json app list`
-prints JSON, but `varitykit --json app status` still prints a formatted panel.
+Use `--json` in scripts: `varitykit --json app list` prints one JSON document,
+and errors are JSON too.
 
 ## Requirements
 
 - **Python**: 3.11 or higher
-- **Node.js**: 20+ (for building JavaScript projects)
+- **Git**: only to deploy the repository you are in
 
-Run `varitykit doctor` to automatically check all requirements and get installation guidance for missing dependencies.
+Varity builds your app on its own servers, so the CLI needs no Node.js.
+
+Run `varitykit doctor` to check that you can deploy from this computer.
 
 ## Hosting Options
 
@@ -3852,11 +3865,11 @@ Varity currently auto-detects and deploys the following frameworks:
 | Vue 3+ | Supported | Supported |
 | Express, Fastify, Nest, Koa, Hono | Not applicable | Supported |
 | FastAPI, Django, Flask | Not applicable | Supported |
-| Go modules | Not applicable | Supported |
+| Go or another language with a `Dockerfile` | Not applicable | Supported |
 | Plain static HTML | Supported | Not applicable |
 | Runnable Docker/OCI HTTP images | Not applicable | Supported |
 
-**Not yet source-built:** Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. These return a clean unsupported-stack error as source projects. Deploy them today with a runnable Docker/OCI image, or [request source-build support](https://github.com/varity-labs).
+**Need a Dockerfile:** Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. [Add a `Dockerfile` to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile) (if it also has a `package.json`, as Laravel does, use `--hosting dynamic`), deploy a runnable Docker/OCI image, or [request source-build support](https://github.com/varity-labs).
 
 ## Additional Command Details
 
@@ -3894,64 +3907,56 @@ Description: Deploy supported source projects, AI agent apps, and prebuilt Docke
 ## Auto Wired Services on Varity
 
 URL: https://docs.varity.so/deploy/auto-wired-services/
-Description: Varity reads your dependencies and automatically provisions the databases and services your app needs. No configuration required.
+Description: Varity finds Postgres, MySQL, and MongoDB drivers in your dependencies and adds the database. Name Redis or object storage yourself.
 
-When you deploy with Varity, the platform reads your `package.json` or `requirements.txt` and automatically provisions the databases and services your app depends on. You do not write any configuration files.
+When you deploy a server app, Varity reads its dependencies and adds the database that its driver connects to: Postgres, MySQL, or MongoDB. You do not write any configuration files.
 
-The services start alongside your app when you deploy. No extra steps needed.
+Redis and object storage are never added from your dependencies. You name them when you deploy.
 
 ## How It Works
 
-Varity scans your dependency files for known packages and maps them to services:
-
-1. You add a database library to your project (for example, `pg` or `mongoose`)
-2. You deploy with `varitykit app deploy`
-3. Varity detects the library and starts the matching service automatically
+1. You add a database driver to your project (for example, `pg` or `mongoose`)
+2. You deploy from your repository or project folder
+3. Varity finds the driver and starts the matching database with your app
 4. Your app receives the connection URL as an environment variable
 
 You do not configure ports, credentials, or connection strings. Varity handles all of that.
 
 ## Detection Table
 
-### JavaScript and TypeScript (package.json)
+Varity reads `package.json`, `requirements.txt`, and `pyproject.toml`:
 
-| Dependency | Service Provisioned | Environment Variable Injected |
-|------------|--------------------|-----------------------------|
-| `pg` | Postgres database | `DATABASE_URL` |
-| `@prisma/client` | Postgres database | `DATABASE_URL` |
-| `drizzle-orm` | Postgres database | `DATABASE_URL` |
-| `postgres` | Postgres database | `DATABASE_URL` |
-| `ioredis` | Redis cache | `REDIS_URL` |
-| `redis` | Redis cache | `REDIS_URL` |
-| `@vercel/kv` | Redis cache | `REDIS_URL` |
-| `mongoose` | MongoDB database | `MONGODB_URI` |
-| `mongodb` | MongoDB database | `MONGODB_URI` |
-| `mysql` | MySQL database | `MYSQL_URL` |
-| `mysql2` | MySQL database | `MYSQL_URL` |
-| `@aws-sdk/client-s3` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+| Database | JavaScript and TypeScript | Python | Variables injected |
+|----------|---------------------------|--------|--------------------|
+| Postgres | `pg`, `postgres` | `psycopg`, `psycopg-binary`, `psycopg2`, `psycopg2-binary`, `asyncpg` | `DATABASE_URL` |
+| MySQL | `mysql`, `mysql2` | `pymysql`, `mysqlclient`, `mysql-connector-python`, `aiomysql` | `DATABASE_URL`, `MYSQL_URL` |
+| MongoDB | `mongodb`, `mongoose` | `pymongo`, `motor` | `MONGODB_URI` |
 
-### Python (requirements.txt)
+Varity does not add a database when:
 
-| Dependency | Service Provisioned | Environment Variable Injected |
-|------------|--------------------|-----------------------------|
-| `psycopg` | Postgres database | `DATABASE_URL` |
-| `psycopg2` | Postgres database | `DATABASE_URL` |
-| `psycopg2-binary` | Postgres database | `DATABASE_URL` |
-| `asyncpg` | Postgres database | `DATABASE_URL` |
-| `redis` | Redis cache | `REDIS_URL` |
-| `pymongo` | MongoDB database | `MONGODB_URI` |
-| `pymysql` | MySQL database | `MYSQL_URL` |
-| `boto3` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
-| `minio` | Object storage (S3-compatible) | `MINIO_URL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` |
+- Only an ORM is listed, such as Prisma, Drizzle, or SQLAlchemy. It can use more than one database, so name the database or add its driver.
+- You set `DATABASE_URL` (Postgres, MySQL) or `MONGODB_URI` (MongoDB) yourself. Your app then uses your own database.
+- Both a Postgres and a MySQL driver are listed. Name the one you want.
+- You name any service yourself. Varity then adds only the services you name.
+- You deploy a Docker image or a static site.
 
-### Prisma Schema Detection
+## Name Services Yourself
 
-If your project includes a `prisma/schema.prisma` file, Varity reads the `datasource` block to confirm which database to provision:
+When you name one service, name all of them, including the database:
 
-| `provider` value | Service Provisioned |
-|------------------|---------------------|
-| `postgresql` | Postgres database |
-| `mongodb` | MongoDB database |
+| Where you deploy | How to name services |
+|------------------|----------------------|
+| CLI | `--service`, once for each: `varitykit app deploy --service postgres --service redis` |
+| Developer portal, Deploy page | The Add-ons step. It starts with the databases Varity found. |
+| API | `services` on `POST /api/deployments`, for example `["postgres", "minio"]`. An empty list adds nothing. |
+| Chat and Build | For an app it builds, Varity adds Redis when the server code reads `REDIS_URL`, and object storage when it reads `MINIO_URL`. An app from a public GitHub link that you paste in the chat gets no services, not even a database. |
+| MCP server | Not available. Varity adds only the database it finds. For Redis or object storage, use one of the others. |
+
+A template comes with the services it needs.
+
+When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name the same services again. If you leave out Redis, object storage, or a database that Varity does not find in your code, the new version runs without it, and the data stored in that database or object storage can be deleted.
+
+The MCP server cannot name services. If you named services for an app, do not deploy its new versions with `varity_deploy`.
 
 ## What Each Service Provides
 
@@ -3959,25 +3964,23 @@ If your project includes a `prisma/schema.prisma` file, Varity reads the `dataso
 
     Your app receives `DATABASE_URL` automatically.
 
-    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries.
+    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries. Add it with `--service redis`.
 
-    Your app receives `REDIS_URL` automatically.
+    Your app then receives `REDIS_URL`.
 
     A document database for flexible, schema-optional data. Good for apps where data shape varies across records.
 
     Your app receives `MONGODB_URI` automatically.
 
-    A relational database for apps and frameworks that expect MySQL. Auto-provisioned alongside your app when a MySQL client is in your dependencies.
+    A relational database for apps and frameworks that expect MySQL.
 
-    Your app receives `MYSQL_URL` automatically.
+    Your app receives `DATABASE_URL` and `MYSQL_URL` automatically.
 
-    Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. No separate bucket to provision. Auto-wired when your dependencies include an S3 client (`@aws-sdk/client-s3`, `boto3`, or `minio`).
+    Object storage for files, uploads, and assets. Use it with an S3-compatible SDK or MinIO client. Add it with `--service minio`.
 
-    Your app receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY` automatically.
+    Your app then receives `MINIO_URL`, `MINIO_ACCESS_KEY`, and `MINIO_SECRET_KEY`.
 
 Auto-provisioned databases are in beta. They are great for getting an app running end-to-end without standing up a separate database service; bring your own managed database (via [environment variables](/deploy/env-variables)) for workloads that need durability guarantees.
-
-The services start automatically when you deploy. No configuration needed.
 
 ## Example: Next.js App with Postgres
 
@@ -3987,7 +3990,7 @@ If your `package.json` contains:
 {
   "dependencies": {
     "next": "^14.0.0",
-    "@prisma/client": "^5.0.0"
+    "pg": "^8.0.0"
   }
 }
 ```
@@ -3995,11 +3998,11 @@ If your `package.json` contains:
 Running `varitykit app deploy` will:
 
 1. Detect Next.js as the framework
-2. Detect `@prisma/client` and provision a Postgres database
+2. Detect `pg` and provision a Postgres database
 3. Inject `DATABASE_URL` into your app's runtime environment
 4. Start both your app and the database together
 
-Your Prisma client will connect automatically using the injected URL.
+With Prisma and no `pg`, name the database: `varitykit app deploy --service postgres`.
 
 ## Example: FastAPI App with Redis and MongoDB
 
@@ -4011,12 +4014,13 @@ redis
 pymongo
 ```
 
-Running `varitykit app deploy` will:
+Varity finds MongoDB from `pymongo`, but does not add Redis. Name both:
 
-1. Detect FastAPI as the framework
-2. Detect `redis` and provision a Redis cache
-3. Detect `pymongo` and provision a MongoDB database
-4. Inject `REDIS_URL` and `MONGODB_URI` into your runtime environment
+```bash
+varitykit app deploy --service mongodb --service redis
+```
+
+Your app receives `MONGODB_URI` and `REDIS_URL`.
 
 ## Using the Injected Variables
 
@@ -4243,6 +4247,8 @@ varitykit app deploy --name my-app
 varitykit app deploy --name my-app
 ```
 
+If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself).
+
 An attached custom domain survives a redeploy. You do not need to re-create the DNS records.
 
 ## SSL / HTTPS
@@ -4262,11 +4268,11 @@ All `varity.app` subdomains are served over HTTPS automatically, and certificate
 URL: https://docs.varity.so/deploy/databases/
 Description: Deploy an app with Postgres, Redis, MongoDB, or MySQL on Varity, including injected connection details and beta durability boundaries.
 
-When your code needs a database, Varity provisions one in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
+When your code uses a Postgres, MySQL, or MongoDB driver, Varity provisions the database in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
 
 ## What Gets Provisioned
 
-Varity detects these from your dependencies and provisions them alongside your app:
+Varity finds Postgres, MySQL, and MongoDB from the drivers in your dependencies. You name Redis yourself, for example with `--service redis`. Each one runs alongside your app:
 
     Relational database, with `pgvector` for embeddings. Injected as `DATABASE_URL`.
 
@@ -4276,9 +4282,9 @@ Varity detects these from your dependencies and provisions them alongside your a
 
     Relational database. Injected as `MYSQL_URL`.
 
-Varity also provisions an **S3-compatible object store** (`MINIO_URL`,
-`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) when the current detection contract
-matches. Detection and the full env-var list are covered in
+You can also add an **S3-compatible object store** (`MINIO_URL`,
+`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`): name it yourself, for example with
+`--service minio`. Detection and the full env-var list are covered in
 [Auto-wired Services](/deploy/auto-wired-services/).
 
 Your app reads these from its environment. No connection strings to manage:
@@ -4290,7 +4296,9 @@ const db = process.env.DATABASE_URL;
 
 ## Updates and Persistent Data
 
-For a dynamic app with an attached database or other persistent storage, supported redeploys, source-code updates, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply the update while keeping it, the update is refused.
+For a dynamic app with an attached database or other persistent storage, supported restarts, redeploys, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply such a change while keeping it, the change is refused.
+
+When you deploy new code or a new image, include the same services and the same persistent volume. If the new version leaves one out, its stored data can be deleted. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
 
 Updates can interrupt the app while a version starts. This protection does not undo changes your code makes to database data or schema. Files on temporary container disk may not survive an update.
 
@@ -4527,11 +4535,9 @@ The rest of this page covers the first path: deploying your own project.
    varitykit login
    ```
 
-2. **Build your project**
+2. **Push your project to GitHub**
 
-   ```bash
-   npm run build
-   ```
+   Varity builds what you pushed, on its own servers. The repository can be private: set `VARITY_GIT_TOKEN` to a [token that can only read that repository](https://github.com/settings/personal-access-tokens/new) (Contents: Read-only).
 
 3. **Deploy**
 
@@ -4544,21 +4550,17 @@ The rest of this page covers the first path: deploying your own project.
    Varity will output your live URL:
 
    ```
-   ✓ Deployed successfully!
-   ✓ URL: https://your-app.varity.app
-   ✓ Build time: 1m 23s
-   ✓ Status: Live
+   ✓ Live: https://your-app.varity.app/
    ```
 
 ## What Happens During Deployment
 
 When you run `varitykit app deploy`:
 
-1. **Detects your framework:** automatically identifies Next.js, React, Vue, etc.
-2. **Builds your app:** runs your build command (`npm run build`)
-3. **Uploads your files:** stores them securely
-4. **Makes your app live:** generates a public URL
-5. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
+1. **Reads your repository:** finds the framework, static or dynamic hosting, and any database your code uses
+2. **Shows the price:** the monthly maximum, and whether a live app is updated or replaced. In a terminal it asks first
+3. **Builds your app** on Varity's servers
+4. **Returns a live URL:** static apps use `https://varity.app/<name>/`; dynamic apps use `https://<name>.varity.app/`
 
 All of this happens automatically.
 
@@ -4623,15 +4625,15 @@ View your deployment history:
 varitykit app list
 ```
 
-The table has the columns ID, Name, Status, Runtime, URL, Outcome, and Updated. In a narrow terminal (80 columns) only ID and Name fit, so widen the terminal or use `varitykit --json app list`.
+It prints one block per app with its status, URL and ID. For scripts, use `varitykit --json app list`.
 
 ### Recover a Known-Good Version
 
-To recover after a bad deploy, revert the bad commit, push it to your repository's default branch, and run `varitykit app deploy` again under the same `--name`; Varity builds from the repository, not your local checkout. The app at that URL is updated when the deployment operation succeeds. See [updates and persistent data](/deploy/databases/#updates-and-persistent-data) for the storage protection and database-migration limits.
+To recover after a bad deploy, revert the bad commit, push it to your repository's default branch, and run `varitykit app deploy` again under the same `--name`; Varity builds from the repository, not your local checkout. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself). The app at that URL is updated when the deployment operation succeeds. See [updates and persistent data](/deploy/databases/#updates-and-persistent-data) for what happens to stored data and for database-migration limits.
 
 ### View Deployment Details
 
-Check the details of a specific deployment:
+Check the details and price of a specific deployment:
 
 ```bash
 varitykit app info my-app
@@ -4677,17 +4679,12 @@ Pointing `myapp.com` at a Varity deployment via DNS is supported. See [App URLs 
 
 ### "Environment variables not found"
 
-Credentials are auto-provided. If you see this error, run `varitykit doctor` to check your setup.
+List the names that are set with `varitykit app env my-app`, then set the missing ones. See [Environment Variables](/deploy/env-variables/).
 
 ### "Deployment timed out"
 
-Check your internet connection:
-
-```bash
-varitykit doctor
-```
-
-If issues persist, you can preview what would deploy without deploying:
+Read why with `varitykit app logs my-app`. To check the repository and the price
+without deploying:
 
 ```bash
 varitykit app deploy --dry-run
@@ -4700,10 +4697,12 @@ varitykit app deploy --dry-run
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--hosting` | `auto` | Hosting type: `auto`, `static`, or `dynamic` (auto picks based on your project) |
-| `--name` | from `package.json` | App name (and URL) for this deployment |
-| `--path` | `.` | Project directory |
-| `--repo-url` | None | Deploy directly from a GitHub repo URL instead of a local path |
-| `--dry-run` | off | Simulate the deploy: show what would deploy without deploying (not supported with `--image`) |
+| `--name` | repository name | App name (and URL) for this deployment |
+| `--path` | `.` | Project directory whose Git remote is deployed |
+| `--repo-url` | None | GitHub repo URL to deploy instead |
+| `--ref` | default branch | Branch, tag or commit to build |
+| `--plan` | None | Size of a web app: `starter`, `growth`, `scale` or `pro` |
+| `--dry-run` | off | Check the repository and the price without deploying |
 
 ### Deploy a prebuilt Docker image
 
@@ -4737,10 +4736,10 @@ Always read what Varity reports before guessing at a cause.
 
 ### From the CLI
 
-`varitykit app deploy` prints no build output while it waits. When it finishes it prints the final status and a `varitykit app status <run id>` command; run that command to see the outcome of the run. To check what would deploy before shipping, use `--dry-run`:
+`varitykit app deploy` prints each stage while it waits, but no build output. When a deploy fails, it prints the reason and a `varitykit app status <run id>` command. To check the repository and the price before shipping, use `--dry-run`:
 
 ```bash
-varitykit app deploy --dry-run   # preview without deploying
+varitykit app deploy --dry-run   # check without deploying
 ```
 
 ### From a past deployment
@@ -4799,30 +4798,24 @@ The build command (`npm run build`) failed.
    npm install
    ```
 
-4. Re-deploy:
+4. Re-deploy. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself):
    ```bash
    varitykit app deploy
    ```
 
 ---
 
-### "Upload failed" / "Network timeout"
+### "Varity did not confirm this deploy, but it may be running"
 
-The build succeeded but the upload to Varity's infrastructure timed out or was interrupted.
-
-**This is usually transient.** Re-try the deployment:
+Varity's answer was lost or incomplete. Look first:
 
 ```bash
-varitykit app deploy
+varitykit app list
 ```
 
-If it fails repeatedly:
-
-```bash
-varitykit doctor
-```
-
-This checks connectivity to Varity's services and reports any reachability issues.
+If the app is not there, deploy again under the same name. That never makes a
+second app: it updates the one with that name, or Varity refuses while the first
+deploy is still running.
 
 ---
 
@@ -4902,13 +4895,7 @@ The deployment didn't become healthy within the expected window.
 
 The container deployment configuration has a structural problem.
 
-This error is rare and typically means an internal configuration was generated incorrectly. Run:
-
-```bash
-varitykit doctor
-```
-
-If `doctor` passes, re-deploy. If the error recurs, report it to [support@varity.so](mailto:support@varity.so) with the full output of `varitykit app info <deployment-id>`.
+This error is rare and typically means an internal configuration was generated incorrectly. Deploy again. If the error recurs, report it to [support@varity.so](mailto:support@varity.so) with the full output of `varitykit app info <deployment-id>`.
 
 ---
 
@@ -4929,7 +4916,7 @@ The deployment succeeded from Varity's perspective but the app isn't serving cor
 
 3. For Next.js static export, ensure `output: 'export'` is set in `next.config.js`
 
-4. Re-deploy after verifying the output:
+4. Re-deploy after verifying the output. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself):
    ```bash
    varitykit app deploy
    ```
@@ -4949,26 +4936,19 @@ git push
 varitykit app deploy --name my-app
 ```
 
+If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself).
+
 See the full [Recover a Previous Version](/deploy/rollback) guide for the step-by-step flow and caveats with environment variables and database state.
 
 ---
 
-## Environment Check
-
-Before chasing logs, run a full environment diagnostic:
+## Check Your Sign-in
 
 ```bash
 varitykit doctor
 ```
 
-This checks:
-
-| Check | What it verifies |
-|-------|-----------------|
-| CLI installed | `varitykit` is on PATH and up to date |
-| Authentication | You're logged in with valid credentials |
-| Network | Varity services are reachable |
-| Project structure | `package.json` and build config exist |
+This checks that you are signed in, that Varity accepts your key, and that Git is installed.
 
 ---
 
@@ -4983,7 +4963,7 @@ If you're still stuck after reading logs and running diagnostics:
 When reporting an issue, include:
 - Full output of `varitykit app info <deployment-id>`
 - Output of `varitykit doctor`
-- Your OS, Node.js version, and Python version
+- Your OS and the output of `varitykit --version`
 
 ## Related
 
@@ -5010,36 +4990,30 @@ injects that service's reserved connection variables. See
 
 ## Add Custom Variables
 
-Create `.env.varity` in the project root and add it to `.gitignore`:
-
-```bash title=".env.varity"
-OPENAI_API_KEY=sk-...
-STRIPE_SECRET_KEY=sk_live_...
-MY_CUSTOM_VAR=some-value
-```
-
-Then deploy:
+Name each variable when you deploy with the CLI:
 
 ```bash
-varitykit app deploy
+varitykit app deploy --env OPENAI_API_KEY="$OPENAI_API_KEY" --env MY_CUSTOM_VAR=some-value
 ```
 
-The CLI uses the first file it finds in this precedence order:
+The CLI does not read `.env` files. A deploy sets exactly the variables you pass:
+when you deploy again under the same name, pass each one again. The CLI names
+the ones that would be lost before it asks. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself) too.
 
-1. `.env.varity`
-2. `.env.local`
-3. `.env`
+To change variables without deploying new code, use:
 
-It validates names, filters reserved platform keys, and sends the remaining
-values as write-only deployment input. Your application reads them through its
-normal process environment.
+```bash
+varitykit app env my-app OPENAI_API_KEY="$OPENAI_API_KEY"
+varitykit app env my-app        # list the names that are set
+```
+
+You can also set them on the deploy page of the developer portal, or from an AI
+editor with [`varity_set_env`](/ai-tools/mcp-server-spec/). Values are write-only.
+Your application reads them through its normal process environment.
 
 ```js
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 ```
-
-Only one environment file is loaded. Values from lower-precedence files are not
-merged into the selected file.
 
 ## Reserved Runtime Variables
 
@@ -5107,13 +5081,13 @@ Changing environment variables restarts an existing dynamic app. Attached databa
 
 If a variable is absent after deploy:
 
-1. Confirm the file name and precedence order above.
+1. List the names that are set with `varitykit app env <name>`.
 2. Confirm the variable name is a valid shell identifier and is not reserved.
 3. Redeploy, then follow the returned operation to a terminal state.
 4. Check runtime logs for the variable name only; never print its value.
 
-Use `varitykit doctor` for local tool and connectivity checks. It does not prove
-that an application secret was created for you or that a deployed service is
+`varitykit doctor` checks only that you can deploy from this computer. It does
+not prove that an application secret was set or that a deployed service is
 healthy.
 
 ---
@@ -5137,7 +5111,7 @@ When you deploy, Varity applies defaults across five areas:
 | Hosting mode | Static for static output, dynamic for servers, APIs, SSR apps, and images |
 | Build process | Framework specific build defaults for supported source projects |
 | Runtime settings | App name, URL shape, exposed port, environment variables, and health checks |
-| Services | Databases, cache, object storage, and model runtime when detected |
+| Services | Postgres, MySQL, and MongoDB when detected; Redis and object storage when you name them |
 
 For supported source projects, Varity handles the build and runtime setup. For Docker image deploys, you provide an image that already runs an HTTP service.
 
@@ -5149,7 +5123,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 2. **Classify the app**
 
-   Varity checks framework files, package manifests, Python requirements, Go modules, static build output, Docker image settings, and any deploy flags you supplied.
+   Varity checks framework files, package manifests, Python requirements, a `Dockerfile`, static build output, Docker image settings, and any deploy flags you supplied.
 
 3. **Apply public settings**
 
@@ -5157,7 +5131,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 
 4. **Attach detected services**
 
-   If your dependencies indicate Postgres, Redis, MongoDB, MySQL, object storage, or a model runtime, Varity starts the matching service and injects the runtime URL.
+   If your dependencies include a Postgres, MySQL, or MongoDB driver, Varity starts the matching database and injects its URL. It starts Redis or object storage when you name it.
 
 5. **Launch and return status**
 
@@ -5169,11 +5143,11 @@ For supported source projects, Varity handles the build and runtime setup. For D
 |---------|-------------------|-------|
 | App name | `--name <name>` or dashboard field | Controls the Varity app URL |
 | Hosting mode | `--hosting auto`, `static`, or `dynamic` | Leave as `auto` unless you need to force the mode |
-| Environment variables | `.env.varity`, `.env.local`, `.env`, CLI, dashboard, or MCP | Varity filters known platform leftovers from other hosts |
+| Environment variables | CLI (`--env`), dashboard, or MCP | Varity filters known platform leftovers from other hosts |
 | Port | CLI, dashboard, or MCP image deploy input | Required for some Docker images |
 | Docker credentials | Dashboard or MCP deploy input | Used for private registry images |
 | Image reference | `--image <ref>` or dashboard image field | Must be a runnable HTTP service image |
-| Shipping new code | Push to GitHub, then `varitykit app deploy` or `varity_deploy` with the same app name | Builds the pushed code and updates the app at the same URL. `varity_redeploy` only restarts the last successful release |
+| Shipping new code | Push to GitHub, then `varitykit app deploy` or `varity_deploy` with the same app name | Builds the pushed code and updates the app at the same URL. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself) with the CLI; `varity_deploy` cannot, and stored data can be deleted. `varity_redeploy` only restarts the last successful release |
 
 ## Source Project Defaults
 
@@ -5183,11 +5157,11 @@ Varity detects supported source projects from files already in your repo:
 
     FastAPI, Django, and Flask are detected from `requirements.txt`, `pyproject.toml`, and app entry files.
 
-    Go modules deploy when the project builds to a runnable HTTP service.
+    Varity builds the `Dockerfile` in your repository. It must start an HTTP service.
 
     Plain static output deploys as static hosting at a `varity.app` path.
 
-Source deployments do not require a local Docker install. Unsupported source languages return a clear unsupported stack error. You can still deploy those workloads by providing a runnable Docker or OCI image.
+Source deployments do not require a local Docker install. A repository in Go or another language Varity has no build for needs [its own `Dockerfile`](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile). You can also deploy it as a ready-made Docker or OCI image.
 
 ## Docker Image Defaults
 
@@ -5202,9 +5176,9 @@ Use [Deploy a Docker Image](/deploy/deploy-docker-image/) for image examples, pr
 
 ## Service Defaults
 
-Varity starts supported services when your dependencies indicate they are needed:
+Varity starts a database when your dependencies include its driver, and Redis or object storage when you name it:
 
-| Detected need | Runtime variable |
+| Service | Runtime variable |
 |---------------|------------------|
 | Postgres | `DATABASE_URL` |
 | Redis | `REDIS_URL` |
@@ -5260,8 +5234,8 @@ as a payment processor, email provider, or external AI API. Varity does not
 create those third-party accounts, and it does not provide shared development
 credentials.
 
-Use [Environment Variables](/deploy/env-variables/) for file precedence,
-reserved names, and secret-handling rules.
+Use [Environment Variables](/deploy/env-variables/) for how to set
+them, reserved names, and secret-handling rules.
 
 ## Attached-service Connection Variables
 
@@ -5283,7 +5257,7 @@ API key, or a doctor command that retrieves shared credentials.
 
 After deployment, follow the returned operation to a terminal result and check
 application logs for connection success. Do not print secret values. A
-successful local `varitykit doctor` run proves local prerequisites only; it does
+successful `varitykit doctor` run proves only that you are signed in; it does
 not prove attached-service provisioning or runtime health.
 
 ---
@@ -5406,6 +5380,8 @@ The reliable recovery path is to put the working code back on your repository's 
    varitykit app deploy --name my-app
    ```
 
+   If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself).
+
    Your app at `https://varity.app/my-app/` (static) or `https://my-app.varity.app/` (dynamic) serves the reverted code when the deployment operation succeeds. `varitykit app redeploy` and `varity_redeploy` do not ship code: they restart the last successful release.
 
 ## See What's Currently Deployed
@@ -5438,7 +5414,7 @@ If the broken deployment introduced new environment variables that your code now
 
 ### Database schema changes
 
-Redeploying an earlier version follows the [same persistent-storage protection](/deploy/databases/#updates-and-persistent-data). The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
+Deploying an earlier version keeps stored data only when that version has [the same services and volume](/deploy/databases/#updates-and-persistent-data). The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
 
 ## Verify the Recovery Worked
 
@@ -5582,15 +5558,6 @@ The following frameworks work today. Varity detects them from your project files
     varitykit app deploy
     ```
 
-### Go
-
-    Go projects with a `go.mod` file are supported.
-
-    ```bash
-    pipx install varitykit
-    varitykit app deploy
-    ```
-
 ### Static
 
     Static sites with an `index.html` file are supported.
@@ -5602,12 +5569,21 @@ The following frameworks work today. Varity detects them from your project files
 
 You do not need to tell Varity which framework you are using. It reads your `package.json`, `requirements.txt`, or project structure and figures it out.
 
-## Not Yet Supported
+## Any Other Language: Add a Dockerfile
 
-The following languages and frameworks are not auto-detected in the current beta. Deploying them from a repository will fail with a clear error message that includes a link to request support.
+Varity has no build for the languages below. Add a `Dockerfile` that starts an HTTP service to your repository and Varity builds and runs that, or deploy a ready-made image.
 
-| Language / Framework | Repo auto-detection | Workaround |
-|----------------------|---------------------|------------|
+If the repository also has a `package.json` for its frontend, as Laravel does, deploy with `--hosting dynamic` so Varity builds your `Dockerfile`:
+
+```bash
+varitykit app deploy --hosting dynamic
+```
+
+In the API, send `"hosting": "dynamic"` with `POST /api/deployments`. The Developer Portal and the `varity_deploy` MCP tool have no hosting setting for a repository, so use the CLI or the API for such a repository, or deploy a ready-made image.
+
+| Language / Framework | Built without a Dockerfile | Without changing your repository |
+|----------------------|----------------------------|----------------------------------|
+| Go | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | Rust | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | Ruby / Rails | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | Elixir / Phoenix | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
@@ -5616,17 +5592,15 @@ The following languages and frameworks are not auto-detected in the current beta
 | PHP / Laravel | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | C# / .NET | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 
+For example, a Go repository with no `Dockerfile` and no `package.json` returns:
+
+```
+Go apps deploy from their own Dockerfile. Add a Dockerfile to the repository (or set dockerfile_path), or deploy a prebuilt image.
+```
+
+No app is started and no charges are incurred.
+
 Varity also does not yet offer cron jobs, multi-region deployments, an edge runtime, or preview deploys.
-
-If your framework is in this list, `varitykit app deploy` will return an error like:
-
-```
-ProjectDetectionError: Found Cargo.toml - Rust deployments are not yet supported.
-Varity currently supports: Next.js, Astro, React, Vue, Qwik, Vite SPA, Node.js (Express/Fastify/NestJS/Koa/Hono), Python (FastAPI/Django/Flask), Go modules, and plain HTML.
-Request Rust support at https://github.com/varity-labs
-```
-
-No deployment is started and no charges are incurred.
 
 Don't see your framework? The Varity team is actively expanding support. [Open a request on GitHub](https://github.com/varity-labs) to let us know what you need.
 
@@ -5648,9 +5622,10 @@ When you run `varitykit app deploy`, Varity scans your project directory for the
 | `package.json` with `koa` | Koa |
 | `package.json` with `hono` | Hono |
 | `requirements.txt` or `pyproject.toml` | Python project |
-| `go.mod` | Go modules |
+| `go.mod` with a `Dockerfile` | Your Dockerfile |
 | `index.html` with no app framework | Plain HTML |
 | `package.json` with `scripts.start` and no known framework | Node.js |
+| A `Dockerfile` and none of the files above | Your Dockerfile |
 
 Detection happens in under a second and requires no configuration from you.
 
@@ -5665,7 +5640,7 @@ Varity also decides how to host your app based on what it detects:
 | Next.js with server features | Dynamic hosting |
 | Express, Fastify, Koa, Hono, Nest.js | Dynamic hosting |
 | FastAPI, Django, Flask | Dynamic hosting |
-| Go modules | Dynamic hosting |
+| Go or another language with a `Dockerfile` and no `package.json` | Dynamic hosting |
 | Plain HTML | Static hosting |
 
 You can override the default with a flag:
@@ -5686,9 +5661,9 @@ varitykit app deploy --hosting dynamic
 ## Migrate from Vercel to Varity
 
 URL: https://docs.varity.so/deploy/vercel-migration/
-Description: Move your existing Vercel app to Varity. The CLI and MCP tools handle code transforms, dependency cleanup, and deployment automatically.
+Description: Move your existing Vercel app to Varity. The CLI and MCP tools handle code transforms and dependency cleanup, then you push and deploy.
 
-Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code, installs Varity packages, and deploys your app automatically.
+Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code and checks that the project still builds. You then push the change and deploy it.
 
 ## What gets migrated automatically
 
@@ -5740,7 +5715,9 @@ To apply the migration and deploy, use the CLI below.
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repo, applies codemods, and deploys to Varity. Your app will be live at a `varity.app` URL.
+   This clones your repo and changes the files. Varity builds from GitHub, so the last step prints the commands that commit the changed files, push them on the branch `varity-migration`, and deploy that branch. Run them in the folder it names.
+
+   A project that needed no change, with everything committed and pushed, is deployed right away.
 
 ## Advanced: step-by-step control
 
@@ -5753,8 +5730,8 @@ varitykit migrate analyze ./my-app
 # 2. Apply codemods but don't deploy
 varitykit migrate apply ./my-app
 
-# 3. Deploy when ready
-varitykit app deploy --path ./my-app
+# 3. Commit and push the changed files, then deploy that branch
+varitykit app deploy --path ./my-app --ref varity-migration
 
 # Undo all codemods if something goes wrong
 varitykit migrate rollback ./my-app
@@ -5763,7 +5740,7 @@ varitykit migrate rollback ./my-app
 ## After migration
 
 - Your app runs on Varity infrastructure; an attached database adds only its persistent storage to the price
-- Environment variables are managed automatically. No manual configuration needed
+- Pass the environment variables your app needs with `--env KEY=VALUE`. The CLI does not read `.env` files
 - Review any warnings from the migration output and fix manually if needed
 - Set a custom subdomain or check the cost of your new deployment
 
@@ -5817,13 +5794,13 @@ Varity serves three deployment categories:
 
     Plain HTML and supported static build outputs.
 
-    Go modules with a runnable HTTP service.
+    Repositories with their own `Dockerfile` that starts an HTTP service.
 
     Deploy public or private Docker/OCI images that run an HTTP service.
 
 See [Supported Frameworks](/deploy/supported-frameworks/) for the full detection matrix.
 
-**Auto-wired services** (provisioned in the same deployment when your code needs them): Postgres (with pgvector), Redis, MongoDB, MySQL, and object storage. See [Auto-wired Services](/deploy/auto-wired-services/).
+**Attached services** (provisioned in the same deployment): Postgres (with pgvector), MongoDB, and MySQL when your code uses their drivers; Redis and object storage when you name them. See [Auto-wired Services](/deploy/auto-wired-services/).
 
 **Where your app lives:**
 - Static sites → `https://varity.app/<your-app>/`
@@ -5847,9 +5824,9 @@ See [GPU machines](/machines/gpu/) for the available cards, or [Deployment categ
 
 ## Not Auto-Built From Source Yet
 
-Varity does not build these languages from source yet: **Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET.**
+Varity has no build for these languages: **Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET.**
 
-If you try one of those as a source project, you get a clear unsupported-stack error. You can still ship any of them today by [deploying a prebuilt Docker image](/deploy/deploy-docker-image/).
+You can ship any of them today by [adding a `Dockerfile` to the repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile) or by [deploying a prebuilt Docker image](/deploy/deploy-docker-image/). If the repository also has a `package.json`, as Laravel does, read the first link before you deploy.
 
 ## Not Ready Yet
 
@@ -6000,15 +5977,15 @@ For the exact framework matrix, use [Supported Frameworks](/deploy/supported-fra
 
 5. **Operate the app**
 
-   Check status and logs, update environment variables, deploy pushed changes again under the same app name, or get support if the workload needs manual review.
+   Check status and logs, update environment variables, deploy pushed changes again under the same app name, or get support if the workload needs manual review. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself) for every new version.
 
 ## What Varity Reads
 
-    Package manifests, Python requirements, Go modules, framework config, build output, and Docker image settings.
+    Package manifests, Python requirements, a `Dockerfile`, framework config, build output, and Docker image settings.
 
     App name, hosting mode, port, environment variables, image reference, and registry credentials when supplied.
 
-    Database, cache, object storage, and model runtime dependencies that map to supported services.
+    Postgres, MySQL, and MongoDB drivers in your dependencies.
 
     CLI flags, dashboard fields, or MCP tool arguments passed by your AI coding tool.
 
@@ -6037,7 +6014,7 @@ Varity chooses the default based on the app type. You can force the mode with `-
 
 Varity is in guided beta. Use it freely for demos, side projects, AI agent apps, and apps that tolerate beta limits. Bring your own external database for business critical data until managed database durability, backups, and restore are shipped.
 
-Varity serves three deployment categories: applications (Node, Python, Go, static projects, and Docker or OCI HTTP service images), [CPU VMs](/machines/cpu-vms/), and [GPU workloads](/machines/gpu/) (VMs and bare metal). Varity also runs an [OpenAI-compatible AI Gateway](/ai-gateway/) you can call without deploying anything. Cron jobs, preview deployments, and one click rollback are not shipped yet.
+Varity serves three deployment categories: applications (Node, Python, static projects, repositories with a `Dockerfile`, and Docker or OCI HTTP service images), [CPU VMs](/machines/cpu-vms/), and [GPU workloads](/machines/gpu/) (VMs and bare metal). Varity also runs an [OpenAI-compatible AI Gateway](/ai-gateway/) you can call without deploying anything. Cron jobs, preview deployments, and one click rollback are not shipped yet.
 
 ## Next Steps
 
@@ -6162,21 +6139,19 @@ The CLI is a Python package called `varitykit`. If you are a JavaScript develope
    pip install varitykit
    ```
 
-2. **Verify installation**
+2. **Sign in**
+
+   ```bash
+   varitykit login
+   ```
+
+   This opens your browser. Check the code, approve, and return to the terminal. There is no key to copy. On a machine without a browser, use `varitykit login --device`.
+
+3. **Check that you can deploy**
 
    ```bash
    varitykit doctor
    ```
-
-   You should see all checks passing. The doctor also checks free disk space and fails below 5 GB.
-
-3. **Log in**
-
-   ```bash
-   varitykit auth login
-   ```
-
-   This opens the developer portal in your browser. Copy your deploy key and paste it back into the terminal when prompted.
 
 If `varitykit` is not found after installing with `pip` on Windows, your Python Scripts folder may not be in your PATH. Using `pipx install varitykit` avoids this issue entirely.
 
@@ -6214,7 +6189,7 @@ pipx install varitykit
 
 ### Node.js version errors
 
-The MCP server needs Node.js 22.11 or later. The CLI needs Node.js 20 or later to build JavaScript projects. Check your version:
+The MCP server needs Node.js 22.11 or later. The CLI does not need Node.js: Varity builds your app on its own servers. Check your version:
 
 ```bash
 node --version
@@ -6246,10 +6221,11 @@ shipped developer interfaces and current limits.
 
     [Set up MCP](/ai-tools/mcp-server-spec/)
 
-    Install `varitykit` and deploy from a supported project folder.
+    Install `varitykit` and deploy the GitHub repository you are in.
 
     ```bash
     pipx install varitykit
+    varitykit login
     varitykit app deploy
     ```
 
@@ -6257,11 +6233,11 @@ shipped developer interfaces and current limits.
 
 ## What Varity Supports Today
 
-Source deployments support Node, Python, Go, and static projects. Docker image deployments support public and private Docker or OCI HTTP service images.
+Source deployments support Node, Python, and static projects, and repositories with their own `Dockerfile`. Docker image deployments support public and private Docker or OCI HTTP service images.
 
-**Supported source stacks:** Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono, FastAPI, Django, Flask, Go modules, and plain static HTML.
+**Supported source stacks:** Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono, FastAPI, Django, Flask, and plain static HTML. For Go and other languages, [add a `Dockerfile` to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile).
 
-**Supported services:** Postgres with vector extension support, Redis, MongoDB, MySQL, object storage, and model runtime services when detected from your app.
+**Supported services:** Postgres with vector extension support, MongoDB, and MySQL, added when your app uses their drivers; Redis and object storage, added when you name them.
 
 **Not shipped yet:** cron jobs, preview deployments, one click rollback, and managed database backups and restore.
 
@@ -6330,7 +6306,7 @@ Deploy an existing Next.js app to Varity in one command. Varity detects your fra
 You do not import an SDK or change your code. When Varity deploys a Next.js project, it configures the backend automatically:
 
 - **Hosting mode:** static export vs dynamic runtime is detected from your `next.config.js`.
-- **Databases and caches:** if Varity detects a database client in your dependencies (for example Prisma, `pg`, `mongoose`, or `redis`), it provisions the matching service and injects the connection details into your app's environment at runtime.
+- **Databases:** if Varity detects a database driver in your dependencies (for example `pg`, `mysql2`, or `mongoose`), it provisions the matching database and injects the connection details into your app's environment at runtime. Prisma alone does not name a database, and Redis is not added by itself: name those, for example with `--service postgres --service redis`.
 - **Environment variables:** any variables you set are injected into the deployed container. See [Environment Variables](/deploy/env-variables).
 - **Live URL:** `https://varity.app/<app-name>/` for a static export, or `https://<app-name>.varity.app/` for a dynamic runtime, with HTTPS handled for you.
 
@@ -6341,7 +6317,7 @@ You do not need to wire up connection details for auto-wired services. Varity in
 ## Next Steps
 
 - [Supported Frameworks](/deploy/supported-frameworks): Everything Varity can detect and deploy
-- [Auto-wired Services](/deploy/auto-wired-services): How databases and caches are provisioned
+- [Auto-wired Services](/deploy/auto-wired-services): How databases and other services are provisioned
 - [Migrate from Vercel](/deploy/vercel-migration): Move an existing Vercel app in one command
 - [Deploy your app](/deploy/deploy-your-app): Full deploy reference
 
@@ -6394,7 +6370,7 @@ Deploy an existing Python web app to Varity in one command. Varity detects your 
      flask run
      ```
 
-4. **Deploy to Varity**
+4. **Push to GitHub and deploy**
 
    ```bash
    varitykit app deploy
@@ -6416,7 +6392,7 @@ Make sure your app binds to the host and port Varity provides (read the `PORT` e
 
 You do not import an SDK or change your code. When Varity deploys a Python app, it configures the backend automatically:
 
-- **Databases and caches:** if Varity detects a database client in your dependencies (for example `psycopg`, `SQLAlchemy`, `pymongo`, `redis`, or `mysqlclient`), it provisions the matching service and injects the connection details into your app's environment at runtime (`DATABASE_URL`, `REDIS_URL`, `MONGODB_URI`, `MYSQL_URL`).
+- **Databases:** if Varity detects a database driver in your dependencies (for example `psycopg`, `pymongo`, or `mysqlclient`), it provisions the matching database and injects the connection details into your app's environment at runtime (`DATABASE_URL`, `MONGODB_URI`, `MYSQL_URL`). SQLAlchemy alone does not name a database, and Redis is not added by itself: name those, for example with `--service postgres --service redis`.
 - **Environment variables:** any variables you set are injected into the deployed container. See [Environment Variables](/deploy/env-variables/).
 - **Live URL:** `https://<app-name>.varity.app/`, with HTTPS handled for you.
 
@@ -6427,7 +6403,7 @@ You do not need to wire up connection details for auto-wired services. Varity in
 ## Next Steps
 
 - [Supported Frameworks](/deploy/supported-frameworks/): Everything Varity can detect and deploy
-- [Auto-wired Services](/deploy/auto-wired-services/): How databases and caches are provisioned
+- [Auto-wired Services](/deploy/auto-wired-services/): How databases and other services are provisioned
 - [Databases & Data](/deploy/databases/): Durability expectations in beta
 - [Deploy your app](/deploy/deploy-your-app/): Full deploy reference
 
@@ -6459,15 +6435,15 @@ If you already have a Next.js, React, Vue, Node.js, Python, Astro, Qwik, or Vite
    varitykit login
    ```
 
-2. **Migrate and deploy**
+2. **Convert, push, and deploy**
 
    ```bash
    varitykit migrate --url https://github.com/username/my-app
    ```
 
-   This clones your repository, removes any platform-specific code, and deploys your app to Varity. `migrate` always deploys with `--hosting dynamic`, so your app is live at `https://my-app.varity.app/` when done. (Static-only projects deployed with `varitykit app deploy` live at `https://varity.app/<name>/` instead.)
+   This clones your repository, removes platform-specific code, and checks that the project still builds. Varity builds from GitHub, so when files changed the last step prints the commands that push them on a branch and deploy that branch. A project that needed no change is deployed right away.
 
-3. **Preview before deploying** (optional)
+3. **Preview first** (optional)
 
    ```bash
    varitykit migrate --url https://github.com/username/my-app --dry-run
@@ -6632,7 +6608,7 @@ Use [Pricing and Costs](/resources/pricing/) for the current pricing workflow an
 - You are deploying an app from an AI coding tool and want the deploy flow in the same workspace
 - You have a runnable Docker or OCI HTTP service image
 - You want the bill to be based on the app profile instead of usage meters
-- You are building with supported services such as Postgres, Redis, MongoDB, MySQL, object storage, or model runtime support
+- You are building with supported services such as Postgres, Redis, MongoDB, MySQL, or object storage
 
 ## When to Pause
 
@@ -6809,11 +6785,11 @@ The local Varity MCP package gives your AI editor 30 tools. Your installed serve
 | `varity_open_browser` | "Open the deployed app in my browser" |
 | `varity_build` | "Build this project for production" |
 | `varity_create_repo` | "Create a GitHub repo and push this project" |
-| `varity_deploy` | "Deploy this to Varity" (states the price and asks you before it creates a new app) |
+| `varity_deploy` | "Deploy this to Varity" (states the price and asks you before it creates a new app; it cannot name services, so do not use it for a new version of an app with [services you named](/deploy/auto-wired-services/#name-services-yourself)) |
 | `varity_deploy_status` | "Show me my deployment status" (includes the build error if a build failed) |
 | `varity_deploy_logs` | "Show me the runtime logs" (dynamic apps only; static sites have no runtime logs) |
 | `varity_set_env` | "Set OPENAI_API_KEY on my app from my .env file" (names only, from a project folder your editor has open; you confirm the restart and the balance hold before it sends, values stay on your computer, and the app restarts) |
-| `varity_redeploy` | "Restart this app's last release" (does not ship new code; to ship pushed changes, ask to deploy again with the same app name) |
+| `varity_redeploy` | "Restart this app's last release" (does not ship new code; to ship pushed changes, ask to deploy again with the same app name, but see `varity_deploy` above if you named services) |
 | `varity_delete_deployment` | "Tear down this deployment" (returns once accepted; check `varity_deploy_status` until billing reads stopped) |
 | `varity_migrate` | "Preview migrating my Vercel app to Varity" |
 | `varity_cost_calculator` | "How much does the web-app profile cost?" |
@@ -7069,21 +7045,16 @@ You can deploy from your AI editor using the Varity MCP server (the fastest path
 
     Python 3.11 or later is required.
 
-    **Step 2. Open your app directory**
+    **Step 2. Sign in**
+
+    ```bash
+    varitykit login
+    ```
+
+    **Step 3. Push your app to GitHub, then deploy it**
 
     ```bash
     cd my-app
-    ```
-
-    **Step 3. Install dependencies**
-
-    ```bash
-    npm install
-    ```
-
-    **Step 4. Deploy**
-
-    ```bash
     varitykit app deploy
     ```
 
@@ -7095,7 +7066,7 @@ When you deploy a Next.js app with Varity, these services are wired automaticall
 
 | Service | What Varity does |
 |---|---|
-| Database (Postgres) | Provisions a dedicated schema, injects connection credentials at deploy time |
+| Database | Provisions Postgres, MySQL, or MongoDB when your dependencies include its driver, and injects the connection details |
 | Hosting | Detects SSR vs. static and picks the right compute type |
 | SSL | HTTPS is on by default. No certificate setup needed |
 | Custom URL | Your app gets a live public URL at `https://your-app.varity.app/` |
@@ -7104,13 +7075,12 @@ No environment variables to copy, no credential files to manage. The auto-wired 
 
 ## Full walkthrough: scaffold to live
 
-1. **Verify your environment**
+1. **Check that you can deploy**
 
    ```bash
+   varitykit login
    varitykit doctor
    ```
-
-   This checks Node.js, Python, CLI, and authentication status. Fix anything it flags before proceeding.
 
 2. **Open your app and install dependencies**
 
@@ -7135,20 +7105,17 @@ No environment variables to copy, no credential files to manage. The auto-wired 
 
    Fix any TypeScript or lint errors before deploying.
 
-5. **Deploy**
+5. **Push and deploy**
 
    ```bash
+   git push
    varitykit app deploy
    ```
 
    Output when done:
 
    ```
-   Detecting framework...   Next.js (App Router)
-   Building app...          Done in 42s
-   Deploying...             Done in 18s
-
-   Live at: https://my-nextjs-app.varity.app/
+   ✓ Live: https://my-nextjs-app.varity.app/
    ```
 
 6. **Verify**
@@ -7207,13 +7174,15 @@ git push
 varitykit app deploy
 ```
 
+If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself).
+
 Or from your AI editor:
 
 ```
 Push my changes to GitHub and deploy them to Varity with the same app name
 ```
 
-Your AI editor runs `varity_deploy` with the same app name, which builds the pushed code and updates the app at the same URL. `varity_redeploy` does not ship new code: it only restarts the last successful release.
+Your AI editor runs `varity_deploy` with the same app name, which builds the pushed code and updates the app at the same URL. It cannot name services, so use the CLI for an app with services you named. `varity_redeploy` does not ship new code: it only restarts the last successful release.
 
 ## Cost
 
@@ -7237,14 +7206,13 @@ Run `npm install` first, then rebuild.
 
 ```bash
 pipx install varitykit
-varitykit doctor
 ```
 
 **Deploy times out**
 
 ```bash
-varitykit doctor
-varitykit --verbose app deploy
+varitykit app logs my-app
+varitykit --debug app deploy   # shows each request to Varity
 ```
 
 **App loads but database is empty**
@@ -7701,7 +7669,7 @@ access. `varitykit`, the Developer Portal, the public API, and
 | Feature | Usage-metered hosting | Varity |
 |---------|-----------------------|--------|
 | Pricing | Billed by usage meters (requests, bandwidth, invocations) | Up to a fixed monthly maximum per app, prorated by running time |
-| Backend services | Separate add-ons, separate bills | Auto-wired in the same deploy |
+| Backend services | Separate add-ons, separate bills | Run in the same deploy |
 | Auth | Configure separately | Configure separately. Varity does not manage end-user identity |
 | Setup | Build config and env wiring | Zero config, one command |
 
@@ -7722,11 +7690,11 @@ Varity applies specific controls rather than promising absolute security:
 - Vite SPA
 - Node.js backends (Express, Fastify, Nest, Koa, Hono)
 - Python backends (FastAPI, Django, Flask)
-- Go modules
 - Plain static HTML
+- Go and other languages, [from a `Dockerfile` in your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile)
 - Prebuilt runnable Docker/OCI HTTP services
 
-**Not yet source-built:** Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. Deploy these today with a prebuilt runnable Docker/OCI HTTP image, or [request source-build support](https://github.com/varity-labs).
+**Need a Dockerfile:** Go, Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. [Add one to your repository](/deploy/supported-frameworks/#any-other-language-add-a-dockerfile), deploy a prebuilt runnable Docker/OCI HTTP image, or [request source-build support](https://github.com/varity-labs).
 
 ## Deployment
 
@@ -7736,7 +7704,10 @@ Varity applies specific controls rather than promising absolute security:
 # Install the CLI
 pipx install varitykit
 
-# Deploy
+# Sign in through your browser
+varitykit login
+
+# Deploy the GitHub repository you are in
 varitykit app deploy
 ```
 
@@ -7799,13 +7770,13 @@ Yes. Varity does not replace your database. You can:
 - Host your database anywhere
 - Connect via standard database drivers
 
-Varity can also auto-wire a database for you when it detects a database client in your dependencies. See [Auto-wired Services](/deploy/auto-wired-services).
+Varity can also auto-wire a database for you when it detects a Postgres, MySQL, or MongoDB driver in your dependencies. See [Auto-wired Services](/deploy/auto-wired-services).
 
 ## Troubleshooting
 
 ### My deployment failed
 
-1. Run `varitykit doctor` to check your setup
+1. Read why with `varitykit app logs <name>`
 2. Check your build works locally: `npm run build`
 3. See [Troubleshooting](/resources/troubleshooting) for more help
 
@@ -7915,7 +7886,7 @@ The compiled output of your application (for example, the `dist/` or `.next/` fo
 
 ### Redeploy a Previous Version
 
-Varity reads your live deployments from the server, so the same list appears from any machine. To return to an earlier version, put that code back on your repository's default branch (for example with `git revert`), push it, and deploy again under the same app name. This is a fresh deploy, not a managed rollback.
+Varity reads your live deployments from the server, so the same list appears from any machine. To return to an earlier version, put that code back on your repository's default branch (for example with `git revert`), push it, and deploy again under the same app name. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself). This is a fresh deploy, not a managed rollback.
 
 ## Hosting Terms
 
@@ -8123,7 +8094,7 @@ npm install
 
 ### "Credentials not found"
 
-Credentials are managed automatically by Varity. Run `varitykit doctor` to verify your setup. See [Managed Credentials](/deploy/managed-credentials).
+Connection variables of attached services are set by Varity; set your own with `varitykit app env <name> KEY=VALUE`. See [Managed Credentials](/deploy/managed-credentials).
 
 ### "Build failed"
 
@@ -8141,17 +8112,6 @@ Credentials are managed automatically by Varity. Run `varitykit doctor` to verif
    ```bash
    npm install
    ```
-
-### "Upload failed"
-
-Possible causes and solutions:
-
-| Cause | Solution |
-|-------|----------|
-| Network timeout | Try again. This is usually a temporary network issue |
-| Large files | Split into smaller chunks |
-| Rate limiting | Wait a few minutes and retry |
-| Credentials issue | Run `varitykit doctor` to verify |
 
 ## Authentication Issues
 
@@ -8196,13 +8156,11 @@ Check that:
 
 ### "Network request failed"
 
-Check network connectivity:
+Check that you are signed in and that Varity can be reached:
 
 ```bash
 varitykit doctor
 ```
-
-This will verify your connection to Varity's infrastructure.
 
 ### "Operation failed"
 
@@ -8229,30 +8187,15 @@ Common causes:
 
 ### "varitykit doctor" shows failures
 
-Run the doctor command to diagnose:
-
-```bash
-varitykit doctor
-```
-
-Common failures and fixes:
-
 | Check | Fix |
 |-------|-----|
-| Environment variables | Create `.env` file with required vars |
-| Network connectivity | Check internet connection |
-| Project structure | Ensure `package.json` exists |
-| Dependencies | Run `npm install` |
+| Varity | Run `varitykit login`. If Varity cannot be reached, check your internet connection |
+| Git (warning) | Install Git to deploy the folder you are in; `--repo-url`, `--image` and `--template` work without it |
 
-### Deployment history not showing
+### A deployment is missing from the list
 
-Deployments are stored locally. Check:
-
-```bash
-ls ~/.varitykit/deployments/
-```
-
-If empty, no deployments have been made from this machine.
+`varitykit app list` shows the 10 newest. Show more with `--limit 50`. If the app
+is still missing, `varitykit auth status` tells whether you are signed in.
 
 ## Getting More Help
 
@@ -8266,7 +8209,7 @@ If you're still stuck:
    - Error message (full stack trace)
    - Steps to reproduce
    - `varitykit doctor` output
-   - OS and Node.js version
+   - Your OS and `varitykit --version`
 
 4. **Email support**: [support@varity.so](mailto:support@varity.so)
 
@@ -8334,7 +8277,7 @@ That's it. No complex infrastructure setup.
 
    Prompt:
 
-   > "Build a Next.js invoice manager called invoice-manager with a dashboard, login page, and a database for invoices"
+   > "Build a Next.js invoice manager called invoice-manager with a dashboard, login page, and a Postgres database for invoices. Use the `pg` driver"
 
    **What happens:** Your AI editor (Cursor or Claude Code) writes the app code: a Next.js project with a dashboard, login page, and the data layer for invoices. This is normal AI-assisted coding, no special Varity syntax.
 
@@ -8346,7 +8289,7 @@ That's it. No complex infrastructure setup.
 
    > "Add an invoices data model with fields: customerName (string), amount (number), dueDate (Date), status (one of: draft, sent, paid, overdue), and pages to create, list, edit, and delete invoices"
 
-   **What happens:** Your AI editor adds the data model and the create, read, update, and delete pages to your project. When you deploy, Varity detects the database client in your dependencies and provisions the database for you.
+   **What happens:** Your AI editor adds the data model and the create, read, update, and delete pages to your project. When you deploy, Varity finds the `pg` driver in your dependencies and provisions a Postgres database for you.
 
 4. **Install dependencies**
 
@@ -8548,8 +8491,6 @@ Description: Step-by-step guide to deploying a Python or Node.js AI agent on Var
 
 Varity automatically detects AI agent apps and configures the right hosting for them. You write the code, run one command, and your agent is live.
 
-If your agent uses a local language model (via the `ollama` package), Varity detects it and auto-provisions a model server alongside your app. No extra setup required.
-
 The examples below point at `https://ai.varity.app/v1`, Varity's OpenAI-compatible endpoint. Model calls use an AI Gateway inference key and are charged to your prepaid Gateway balance; that key is separate from the key your deployment tooling uses, because keys are scoped per product (see [API Reference](/ai-tools/api-reference/)). Any OpenAI-compatible client works by changing `base_url`. See [AI Gateway](/ai-gateway/) for the model catalog, or keep your own provider's key if you prefer.
 
 ## One-Click Agent Templates
@@ -8635,18 +8576,16 @@ This example builds a simple agent endpoint that accepts a prompt and returns a 
 
 3. **Add your API key**
 
-   Create a `.env` file in your project root:
-
-   ```bash title=".env"
-   VARITY_API_KEY=<your Varity API key>
-   ```
-
-   Varity reads this file at deploy time and injects the variable into your app's runtime environment.
-
-4. **Deploy**
+   Set it in your shell. You pass it to the app when you deploy, so it never enters your repository:
 
    ```bash
-   varitykit app deploy
+   export VARITY_API_KEY=<your Varity API key>
+   ```
+
+4. **Push to GitHub and deploy**
+
+   ```bash
+   varitykit app deploy --env VARITY_API_KEY="$VARITY_API_KEY"
    ```
 
    Varity detects FastAPI, configures dynamic compute hosting, and deploys your agent.
@@ -8721,14 +8660,14 @@ This example builds an Express API that wraps the OpenAI API.
 
 3. **Add your API key**
 
-   ```bash title=".env"
-   VARITY_API_KEY=<your Varity API key>
+   ```bash
+   export VARITY_API_KEY=<your Varity API key>
    ```
 
-4. **Deploy**
+4. **Push to GitHub and deploy**
 
    ```bash
-   varitykit app deploy
+   varitykit app deploy --env VARITY_API_KEY="$VARITY_API_KEY"
    ```
 
    Varity detects Express, configures dynamic compute hosting, and deploys your agent.
@@ -8781,7 +8720,7 @@ app.listen(port, '0.0.0.0', () => { ... });
 
 **Environment variables not reaching the app**
 
-Make sure your `.env` file is in the project root (same directory you run `varitykit app deploy` from). Variables prefixed with `VERCEL_`, `RAILWAY_`, or `NETLIFY_` are filtered out automatically.
+Pass each one with `--env KEY=VALUE` when you deploy; the CLI does not read `.env` files. `varitykit app env <name>` lists the names that are set.
 
 ## Related Guides
 
@@ -8843,7 +8782,7 @@ Top-ups do not expire.
 | Code | HTTP | Retryable | Meaning |
 | --- | --- | --- | --- |
 | `insufficient_credits` | 402 | no | Your balance cannot cover the action. Add funds or change plan. Replaces the AI Gateway code `insufficient_gateway_balance`; handle both while it is retired. |
-| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. |
+| `daily_free_limit_reached` | 402 | no | The Free plan's daily AI allowance is used up. It resets the next UTC day; any subscription or top-up removes the limit. A request that can cost more than the whole daily limit gets this code every day: choose a lower-cost model, make the request smaller, or add funds. |
 | `spending_limit_reached` | 402 | no | The monthly spending limit you set is reached. Raise the limit or wait for the next month. Replaces the AI Gateway code `gateway_monthly_limit_exceeded`; handle both while it is retired. |
 | `subscription_required` | 402 | no | The action needs a paid balance from a subscription or top-up, for example an AI Gateway API key request on Free plan usage only. |
 | `wallet_frozen` | 402 | no | Paid usage on this account is paused, for example while a refund or dispute leaves a balance owed. New funding repays it first. |
@@ -8933,7 +8872,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `web_search`: no description in the contract
 - `x_search`: no description in the contract
 - `optimized_for_code`: no description in the contract
-- `uncensored`: True when at least one published route of this model is classified uncensored by its supplier (for example Venice `model_spec.uncensored`). A client that must avoid such models filters on this field; it is never inferred from a model name.
+- `uncensored`: True when at least one published route of this model is classified uncensored by its supplier. A client that must avoid such models filters on this field; it is never inferred from a model name.
 - `log_probs`: no description in the contract
 - `temperature`: no description in the contract
 - `top_p`: no description in the contract

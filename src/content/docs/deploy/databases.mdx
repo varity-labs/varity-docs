@@ -12,11 +12,11 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-When your code needs a database, Varity provisions one in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
+When your code uses a Postgres, MySQL, or MongoDB driver, Varity provisions the database in the same deployment and injects the connection details. You don't create accounts, copy connection strings, or wire anything up. This page explains what you get and, importantly, what the durability boundary is in beta.
 
 ## What Gets Provisioned
 
-Varity detects these from your dependencies and provisions them alongside your app:
+Varity finds Postgres, MySQL, and MongoDB from the drivers in your dependencies. You name Redis yourself, for example with `--service redis`. Each one runs alongside your app:
 
 <CardGrid>
   <Card title="Postgres" icon="seti:db">
@@ -33,9 +33,9 @@ Varity detects these from your dependencies and provisions them alongside your a
   </Card>
 </CardGrid>
 
-Varity also provisions an **S3-compatible object store** (`MINIO_URL`,
-`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`) when the current detection contract
-matches. Detection and the full env-var list are covered in
+You can also add an **S3-compatible object store** (`MINIO_URL`,
+`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`): name it yourself, for example with
+`--service minio`. Detection and the full env-var list are covered in
 [Auto-wired Services](/deploy/auto-wired-services/).
 
 Your app reads these from its environment. No connection strings to manage:
@@ -47,7 +47,11 @@ const db = process.env.DATABASE_URL;
 
 ## Updates and Persistent Data
 
-For a dynamic app with an attached database or other persistent storage, supported redeploys, source-code updates, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply the update while keeping it, the update is refused.
+For a dynamic app with an attached database or other persistent storage, supported restarts, redeploys, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply such a change while keeping it, the change is refused.
+
+<Aside type="caution" title="New versions need the same storage">
+When you deploy new code or a new image, include the same services and the same persistent volume. If the new version leaves one out, its stored data can be deleted. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
+</Aside>
 
 Updates can interrupt the app while a version starts. This protection does not undo changes your code makes to database data or schema. Files on temporary container disk may not survive an update.
 

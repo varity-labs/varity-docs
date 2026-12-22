@@ -72,7 +72,7 @@ Deploy an existing Next.js app to Varity in one command. Varity detects your fra
 You do not import an SDK or change your code. When Varity deploys a Next.js project, it configures the backend automatically:
 
 - **Hosting mode:** static export vs dynamic runtime is detected from your `next.config.js`.
-- **Databases and caches:** if Varity detects a database client in your dependencies (for example Prisma, `pg`, `mongoose`, or `redis`), it provisions the matching service and injects the connection details into your app's environment at runtime.
+- **Databases:** if Varity detects a database driver in your dependencies (for example `pg`, `mysql2`, or `mongoose`), it provisions the matching database and injects the connection details into your app's environment at runtime. Prisma alone does not name a database, and Redis is not added by itself: name those, for example with `--service postgres --service redis`.
 - **Environment variables:** any variables you set are injected into the deployed container. See [Environment Variables](/deploy/env-variables).
 - **Live URL:** `https://varity.app/<app-name>/` for a static export, or `https://<app-name>.varity.app/` for a dynamic runtime, with HTTPS handled for you.
 
@@ -85,6 +85,6 @@ You do not need to wire up connection details for auto-wired services. Varity in
 ## Next Steps
 
 - [Supported Frameworks](/deploy/supported-frameworks): Everything Varity can detect and deploy
-- [Auto-wired Services](/deploy/auto-wired-services): How databases and caches are provisioned
+- [Auto-wired Services](/deploy/auto-wired-services): How databases and other services are provisioned
 - [Migrate from Vercel](/deploy/vercel-migration): Move an existing Vercel app in one command
 - [Deploy your app](/deploy/deploy-your-app): Full deploy reference
