@@ -88,7 +88,7 @@ Make sure your app binds to the host and port Varity provides (read the `PORT` e
 
 You do not import an SDK or change your code. When Varity deploys a Python app, it configures the backend automatically:
 
-- **Databases and caches:** if Varity detects a database client in your dependencies (for example `psycopg`, `SQLAlchemy`, `pymongo`, `redis`, or `mysqlclient`), it provisions the matching service and injects the connection details into your app's environment at runtime (`DATABASE_URL`, `REDIS_URL`, `MONGODB_URI`, `MYSQL_URL`).
+- **Databases:** if Varity detects a database driver in your dependencies (for example `psycopg`, `pymongo`, or `mysqlclient`), it provisions the matching database and injects the connection details into your app's environment at runtime (`DATABASE_URL`, `MONGODB_URI`, `MYSQL_URL`). SQLAlchemy alone does not name a database, and Redis is not added by itself: name those, for example with `--service postgres --service redis`.
 - **Environment variables:** any variables you set are injected into the deployed container. See [Environment Variables](/deploy/env-variables/).
 - **Live URL:** `https://<app-name>.varity.app/`, with HTTPS handled for you.
 
@@ -101,6 +101,6 @@ You do not need to wire up connection details for auto-wired services. Varity in
 ## Next Steps
 
 - [Supported Frameworks](/deploy/supported-frameworks/): Everything Varity can detect and deploy
-- [Auto-wired Services](/deploy/auto-wired-services/): How databases and caches are provisioned
+- [Auto-wired Services](/deploy/auto-wired-services/): How databases and other services are provisioned
 - [Databases & Data](/deploy/databases/): Durability expectations in beta
 - [Deploy your app](/deploy/deploy-your-app/): Full deploy reference

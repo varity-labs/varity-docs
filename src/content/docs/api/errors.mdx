@@ -117,6 +117,7 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume keeps running unchanged. `503`: the restart could not be accepted right now, and is retryable. |
 | <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the running app is unchanged. `5xx` is retryable. |
 | <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. `5xx` is retryable. |
+| <span id="hosted_repository_limit"></span>`hosted_repository_limit` | 409 | no | Your deploy keys already hold 10 private copies of projects. Delete a deployment that you no longer need, then deploy again. See [Other Limits](/api/limits/#other-limits). |
 | <span id="template_not_certified"></span>`template_not_certified` | 409/503 | varies | The template is not certified, or certification could not be checked. `503` is retryable; `409` is not. |
 
 <Aside type="caution">
@@ -162,6 +163,7 @@ All of these are `retryable: true`. They mean a Varity subsystem or a downstream
 |------|------|-----------|-------|
 | <span id="queue_saturated"></span>`queue_saturated` | 429 | yes | The platform-wide deployment queue is full. Nothing was allocated or charged. |
 | <span id="rate_limited"></span>`rate_limited` | 429 | yes | Too many requests to a route that has a limit of its own: source classification, AI Gateway attachments, or GitHub. See [Other Limits](/api/limits/#other-limits). |
+| <span id="hosted_capacity_exhausted"></span>`hosted_capacity_exhausted` | 429/503 | yes | Varity cannot save another private copy of a project right now. `429`: many projects are being saved; wait for the time in `Retry-After`. `503`: all space for private copies is in use; retry later. |
 
 For `queue_saturated`, wait a few seconds and retry with the same `Idempotency-Key`. A plain-text `429` without this envelope comes from the edge's abuse protection or from a custom domain route instead. See [Rate Limits](/api/limits/).
 

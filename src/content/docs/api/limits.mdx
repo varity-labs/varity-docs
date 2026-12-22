@@ -80,6 +80,12 @@ Some limits belong to one route:
 - **Custom domains**: attaching, removing, and verifying a domain (`PUT`, `DELETE`, and `POST .../verify` on `/api/deployments/{deployment_id}/domain`) share 30 requests per hour for each account. Reading it (`GET`) accepts 120 requests per minute. The `429` of these routes has no JSON body.
 - **AI Gateway attachments**: all requests to `/api/ai-gateway/attachments` and the routes under it share 60 requests per hour for each account, then answer `429 rate_limited`.
 - **GitHub**: requests that change something under `/api/github` share 30 per hour for each account, and reads share 300 per minute. Above that they answer `429 rate_limited`.
+- **Private copies made with a deploy key**: when the MCP server or your own code saves a project to a private repository that Varity keeps for you (`/api/github/hosted-repositories`), these limits also apply to all deploy keys of the account together:
+  - 10 private copies at a time. One more answers `409 hosted_repository_limit`: delete a deployment you no longer need first.
+  - 5 new copies per hour and 20 per day.
+  - 30 saves per hour, and 90 write steps per hour. A new copy uses 2 steps; a save uses 3, plus 1 for each binary file.
+
+  Above an hourly or daily limit the answer is `429 rate_limited`. `429 hosted_capacity_exhausted` means that Varity is saving many projects for all customers right now. Both carry a `Retry-After` header.
 - **Application credentials**: an account can read them 10 times in a rolling 10-minute window.
 - **Health history**: `GET /api/deployments/{id}/health-history` accepts `limit` with a default of 100 and a maximum of 500 observations.
 - **Idempotency keys**: constraints differ by operation; use the OpenAPI
