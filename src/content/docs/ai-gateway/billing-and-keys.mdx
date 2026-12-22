@@ -59,9 +59,13 @@ Create, list, and revoke keys on the **Inference keys** tab.
 - A key has a privacy floor, `anonymized`, `private`, or `tee`. An
   `anonymized` key requires the account itself to allow anonymized processing
   first. A `tee` key requires confidential model serving.
-- A key can carry its own `requests_per_minute` and `concurrency_limit` (the
-  smaller of the key's and the account's bound applies), a spending budget, and
-  an expiry.
+- A key can have an expiry.
+- A key can also carry its own `requests_per_minute` and `concurrency_limit`
+  (the smaller of the key's and the account's bound applies) and a budget in
+  USD, `upstream_budget_usd`. The portal's key form does not offer these three;
+  only [`POST /v1/keys`](#account-routes) sets them, and it needs a Developer
+  Portal session token, not an API key. To cap the whole account,
+  set the monthly spending limit on the **Gateway settings** tab.
 - **A revoked key stops working within 60 seconds.**
 
 Send the key as a bearer credential on every inference request:

@@ -162,19 +162,6 @@ The following frameworks work today. Varity detects them from your project files
   </Card>
 </CardGrid>
 
-### Go
-
-<CardGrid>
-  <Card title="Go modules">
-    Go projects with a `go.mod` file are supported.
-
-    ```bash
-    pipx install varitykit
-    varitykit app deploy
-    ```
-  </Card>
-</CardGrid>
-
 ### Static
 
 <CardGrid>
@@ -192,12 +179,21 @@ The following frameworks work today. Varity detects them from your project files
 You do not need to tell Varity which framework you are using. It reads your `package.json`, `requirements.txt`, or project structure and figures it out.
 </Aside>
 
-## Not Yet Supported
+## Any Other Language: Add a Dockerfile
 
-The following languages and frameworks are not auto-detected in the current beta. Deploying them from a repository will fail with a clear error message that includes a link to request support.
+Varity has no build for the languages below. Add a `Dockerfile` that starts an HTTP service to your repository and Varity builds and runs that, or deploy a ready-made image.
 
-| Language / Framework | Repo auto-detection | Workaround |
-|----------------------|---------------------|------------|
+If the repository also has a `package.json` for its frontend, as Laravel does, deploy with `--hosting dynamic` so Varity builds your `Dockerfile`:
+
+```bash
+varitykit app deploy --hosting dynamic
+```
+
+In the API, send `"hosting": "dynamic"` with `POST /api/deployments`. The Developer Portal and the `varity_deploy` MCP tool have no hosting setting for a repository, so use the CLI or the API for such a repository, or deploy a ready-made image.
+
+| Language / Framework | Built without a Dockerfile | Without changing your repository |
+|----------------------|----------------------------|----------------------------------|
+| Go | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | Rust | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | Ruby / Rails | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | Elixir / Phoenix | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
@@ -206,17 +202,15 @@ The following languages and frameworks are not auto-detected in the current beta
 | PHP / Laravel | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 | C# / .NET | Not supported | [Deploy as a Docker image](/deploy/deploy-docker-image) |
 
+For example, a Go repository with no `Dockerfile` and no `package.json` returns:
+
+```
+Go apps deploy from their own Dockerfile. Add a Dockerfile to the repository (or set dockerfile_path), or deploy a prebuilt image.
+```
+
+No app is started and no charges are incurred.
+
 Varity also does not yet offer cron jobs, multi-region deployments, an edge runtime, or preview deploys.
-
-If your framework is in this list, `varitykit app deploy` will return an error like:
-
-```
-ProjectDetectionError: Found Cargo.toml - Rust deployments are not yet supported.
-Varity currently supports: Next.js, Astro, React, Vue, Qwik, Vite SPA, Node.js (Express/Fastify/NestJS/Koa/Hono), Python (FastAPI/Django/Flask), Go modules, and plain HTML.
-Request Rust support at https://github.com/varity-labs
-```
-
-No deployment is started and no charges are incurred.
 
 <Aside type="note">
 Don't see your framework? The Varity team is actively expanding support. [Open a request on GitHub](https://github.com/varity-labs) to let us know what you need.
@@ -240,9 +234,10 @@ When you run `varitykit app deploy`, Varity scans your project directory for the
 | `package.json` with `koa` | Koa |
 | `package.json` with `hono` | Hono |
 | `requirements.txt` or `pyproject.toml` | Python project |
-| `go.mod` | Go modules |
+| `go.mod` with a `Dockerfile` | Your Dockerfile |
 | `index.html` with no app framework | Plain HTML |
 | `package.json` with `scripts.start` and no known framework | Node.js |
+| A `Dockerfile` and none of the files above | Your Dockerfile |
 
 Detection happens in under a second and requires no configuration from you.
 
@@ -257,7 +252,7 @@ Varity also decides how to host your app based on what it detects:
 | Next.js with server features | Dynamic hosting |
 | Express, Fastify, Koa, Hono, Nest.js | Dynamic hosting |
 | FastAPI, Django, Flask | Dynamic hosting |
-| Go modules | Dynamic hosting |
+| Go or another language with a `Dockerfile` and no `package.json` | Dynamic hosting |
 | Plain HTML | Static hosting |
 
 You can override the default with a flag:
