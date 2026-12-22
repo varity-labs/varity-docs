@@ -96,7 +96,7 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 | `--image-username` | None | Username for a private `--image` |
 | `--image-password` | None | Password or secret value for a private `--image` |
 | `--port` | `80` | Container listen port for an `--image` deploy only |
-| `--dry-run` | `false` | Check the repository and the price without deploying. Signed out, nothing is checked, and it says so |
+| `--dry-run` | `false` | Check the repository and the price without deploying. Exits 1 when the deploy would stop, for example when you are signed out or no price is available |
 | `--yes` | `false` | Skip the price confirmation prompt |
 | `--accept-unknown-price` | `false` | Deploy even when Varity cannot quote a price |
 
@@ -116,8 +116,9 @@ Dynamic hosting is powered by cloud compute. `--hosting` defaults to `auto`, whi
 
    Outside a Git checkout, pass `--repo-url https://github.com/you/my-app`, `--image <ref>`, or `--template <id>`.
 
-   The repository can be private: set `VARITY_GIT_TOKEN` to a token that can
-   read it. The CLI cannot upload a folder. Without a repository, ask your AI
+   The repository can be private: set `VARITY_GIT_TOKEN` to a
+   [token that can only read that repository](https://github.com/settings/personal-access-tokens/new)
+   (Contents: Read-only). The CLI cannot upload a folder. Without a repository, ask your AI
    editor with the [MCP server](/ai-tools/mcp-server-spec/), or describe the app
    in Chat and Build in the developer portal.
 

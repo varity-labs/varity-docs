@@ -97,12 +97,15 @@ The build command (`npm run build`) failed.
 
 ### "Varity did not confirm this deploy, but it may be running"
 
-The connection dropped before Varity answered. Look before you deploy again,
-because a second deploy can be a second app:
+Varity's answer was lost or incomplete. Look first:
 
 ```bash
 varitykit app list
 ```
+
+If the app is not there, deploy again under the same name. That never makes a
+second app: it updates the one with that name, or Varity refuses while the first
+deploy is still running.
 
 ---
 
