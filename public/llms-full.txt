@@ -2367,14 +2367,17 @@ Important lifecycle semantics:
 
 - A deploy, environment update, redeploy, or delete request can return before
   every runtime effect has converged. Track the returned state or operation.
-- From `@varity-labs/mcp` 2.3.31, `varity_deploy`, `varity_deploy_template`,
+- From `@varity-labs/mcp` 2.3.32, `varity_deploy`, `varity_deploy_template`,
   `varity_deploy_agent`, and `varity_machines_create` ask before they create
   something that costs money. They state the price, when billing starts, and what
   is held from your balance. An editor that can show a question always asks you
   directly. Any other client gets `confirmation_required` with the same text, and
-  nothing is sent; the same call with `confirm: true` then goes ahead, so a
-  script or agent that deploys without a person must pass it. If the price cannot
-  be read, nothing is created. In VS Code Autopilot and unattended Claude Code
+  nothing is sent. The same call then goes ahead with `confirm: true` and the
+  agreed prices that this answer gives (`agreed_monthly_max_usd`,
+  `agreed_hourly_usd`, and for `varity_deploy` also `agreed_smallest_plan_usd`).
+  `confirm: true` without them creates nothing, so a script or agent that deploys
+  without a person makes two calls: one to get the price, one to agree to it. If
+  the price is higher by then, the tool asks again. If the price cannot be read, nothing is created. In VS Code Autopilot and unattended Claude Code
   runs the question is cancelled and `confirm: true` does not replace it, so
   these tools create nothing there unless, in Claude Code, an
   [`Elicitation` hook](https://code.claude.com/docs/en/hooks#elicitation) answers it.
@@ -2383,8 +2386,11 @@ Important lifecycle semantics:
   the price first: the call creates the app or machine and billing can start, so
   agree on the cost before you call one.
 - `confirm: true` agrees to the cost of something new. It does not replace an app
-  that is already live: from 2.3.31, `varity_deploy` asks for that separately and
-  needs `confirm_replace: true`, which in turn does not agree to a new cost.
+  that is already live: `varity_deploy` asks for that separately. An editor that
+  can show a question always asks you. Any other client needs
+  `confirm_replace: true` and, for a paid app, `agreed_monthly_max_usd` with the
+  app's price from the answer. `confirm_replace: true` does not agree to the cost
+  of a new app.
 - Deletion acceptance is not proof that routing, allocation release, and
   billing closure are all complete. `varity_delete_deployment` returns as soon
   as the delete is accepted and does not wait: poll `varity_deploy_status` until
