@@ -1,301 +1,54 @@
-# Contributing to Varity Documentation
+# Contributing to Varity documentation
 
-Thank you for your interest in contributing to Varity's documentation! This guide will help you get started.
+## Quick links
 
-## Quick Links
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Documentation site](https://docs.varity.so)
+- [Discord](https://discord.gg/7vWsdwa2Bg) for questions, [issues](https://github.com/varity-labs/varity-docs/issues) for bugs
 
-- [Code of Conduct](https://github.com/varity-labs/.github/blob/main/CODE_OF_CONDUCT.md)
-- [Documentation Site](https://docs.varity.so)
-- [GitHub Repository](https://github.com/varity-labs/varity-docs)
-
-## How to Contribute
-
-We welcome contributions of all kinds:
-
-- Fix typos or unclear explanations
-- Add missing documentation
-- Improve code examples
-- Add new guides or tutorials
-- Report broken links or outdated information
-
-## Getting Started
-
-### 1. Fork and Clone
+## Make a change
 
 ```bash
-# Fork the repository on GitHub, then:
-git clone https://github.com/YOUR_USERNAME/varity-docs.git
+git clone https://github.com/YOUR_USERNAME/varity-docs.git   # your fork
 cd varity-docs
-```
-
-### 2. Install Dependencies
-
-```bash
 npm install
+npm run dev                                                   # http://localhost:4321
 ```
 
-### 3. Start Development Server
-
-```bash
-npm run dev
-# Open http://localhost:4321 in your browser
-```
-
-### 4. Make Your Changes
-
-Edit files in `src/content/docs/`. The site will hot-reload as you make changes.
-
-### 5. Test Your Changes
-
-- Verify the page renders correctly in your browser
-- Check that all code examples work (copy-paste and test them)
-- Run the complete repository check:
+Pages live in `src/content/docs/` and reload as you edit. Before you open a pull
+request, run the complete check that CI runs:
 
 ```bash
 npm run check
 ```
 
-### 6. Submit a Pull Request
+Commit messages look like `docs: fix typo in storage examples`.
 
-```bash
-git checkout -b my-contribution
-git add -- path/to/changed-file.md
-git commit -m "docs: your descriptive commit message"
-git push origin my-contribution
-```
+## Page standards
 
-Then open a pull request on GitHub with a clear description of your changes.
-
-## Documentation Standards
-
-### Page Structure
-
-Every documentation page should include:
-
-1. **Frontmatter** - Metadata at the top of the file
-2. **Introduction** - Brief overview of what the page covers
-3. **Main Content** - The actual documentation
-4. **Next Steps** - Links to related pages (when appropriate)
-
-### Frontmatter Format
-
-All MDX files must include frontmatter:
+Every page needs frontmatter:
 
 ```mdx
 ---
-title: "Your Page Title"
-description: "Brief description under 160 characters for SEO."
+title: "Clear, specific, under 60 characters"
+description: "One sentence, under 160 characters."
 ---
 ```
 
-**Guidelines:**
-- `title`: Clear, specific, under 60 characters
-- `description`: One-sentence summary, under 160 characters
+- The `title` is the page heading: start the body at H2 (`##`), do not skip levels.
+- Headings in sentence case: "Getting started", not "Getting Started".
+- Be concise, use the active voice and "you", and explain any term a newcomer would not know.
+- Components are [Starlight's](https://starlight.astro.build/guides/components/); copy the usage of an existing page.
+- Link related pages at the end when there is a next step.
 
-### Headings
+## Code examples
 
-- Use the frontmatter `title` as the page title; do not add a Markdown H1
-- Use **H2** (`##`) for major sections
-- Use **H3** (`###`) for subsections
-- Use sentence case: "Getting started" not "Getting Started"
-- Don't skip heading levels
+Every example must work: paste it into a test project and run it before you publish it.
 
-### Writing Style
-
-- **Be concise** - Developers are busy; get to the point
-- **Use active voice** - "Click the button" not "The button should be clicked"
-- **Be specific** - "Takes 30 seconds" not "Takes some time"
-- **Use second person** - "You can deploy" not "Users can deploy"
-- **Avoid jargon** - Or explain it clearly when needed
-
-### MDX Components
-
-We use [Starlight components](https://starlight.astro.build/guides/components/) for enhanced documentation. Import them at the top of your MDX file:
-
-```mdx
-import { Aside, Steps, Tabs, TabItem, Card, CardGrid } from '@astrojs/starlight/components';
-```
-
-#### Aside (Callouts)
-
-Use for tips, warnings, notes, and cautions:
-
-```mdx
-:::tip
-This is a helpful tip!
-:::
-
-:::caution
-This is a warning about something important.
-:::
-
-:::note
-This is additional information.
-:::
-
-:::danger
-This is a critical warning.
-:::
-```
-
-#### Steps
-
-Use for sequential instructions:
-
-```mdx
-<Steps>
-
-1. First step with explanation
-
-   Code example if needed
-
-2. Second step with explanation
-
-3. Third step with explanation
-
-</Steps>
-```
-
-#### Tabs
-
-Use for showing multiple options (npm/yarn/pnpm, different frameworks, etc.):
-
-```mdx
-<Tabs>
-  <TabItem label="npm">
-    ```bash
-    npm install @varity-labs/mcp
-    ```
-  </TabItem>
-  <TabItem label="yarn">
-    ```bash
-    yarn add @varity-labs/mcp
-    ```
-  </TabItem>
-  <TabItem label="pnpm">
-    ```bash
-    pnpm add @varity-labs/mcp
-    ```
-  </TabItem>
-</Tabs>
-```
-
-#### Cards
-
-Use for visual grouping of related links:
-
-```mdx
-<CardGrid>
-  <Card title="Deploy" icon="rocket">
-    Ship your app with one command
-  </Card>
-  <Card title="Databases" icon="database">
-    Auto-wired when Varity detects them
-  </Card>
-</CardGrid>
-```
-
-## Code Example Guidelines
-
-### Critical Rule: Every Example Must Work
-
-Before publishing any code example:
-
-1. Create a test project
-2. Copy-paste the exact code from your docs
-3. Verify it compiles and runs
-4. Verify it produces the expected output
-
-**Zero tolerance for broken code examples.**
-
-### Include All Imports
-
-Always show the full imports at the top of code blocks:
-
-```typescript
-import express from 'express';
-
-const app = express();
-```
-
-### Use Realistic Values
-
-Use environment variables for secrets and realistic IDs:
-
-```typescript
-// Good
-const client = createClient({ appId: process.env.VARITY_APP_ID! });
-const user = await getUser('user_2NffrFeUfNV2Hib');
-
-// Bad - placeholders don't help
-const client = createClient({ appId: 'YOUR_APP_ID' });
-const user = await getUser('USER_ID');
-```
-
-### Specify Language
-
-Always include the language identifier:
-
-````markdown
-```typescript
-// TypeScript code
-```
-
-```bash
-# Shell commands
-```
-
-```json
-{
-  "json": "data"
-}
-```
-````
-
-### Include File Names
-
-When code belongs to a specific file:
-
-````markdown
-```typescript title="src/app.tsx"
-// Your code here
-```
-````
-
-### Show Expected Output
-
-When relevant, show what the code produces:
-
-```typescript
-const user = await getUser('user_123');
-console.log(user);
-// Output:
-// {
-//   id: 'user_123',
-//   email: 'jenny@example.com',
-//   createdAt: '2026-01-28T10:30:00Z'
-// }
-```
-
-### Complete React Components
-
-Show full, runnable components, not just snippets:
-
-```tsx
-import { useState } from 'react';
-
-function Counter() {
-  const [count, setCount] = useState(0);
-
-  return (
-    <button onClick={() => setCount(count + 1)}>
-      Clicked {count} times
-    </button>
-  );
-}
-
-export default Counter;
-```
+- Show all imports, and complete components rather than fragments.
+- Name the language of every code block, and the file (`title="src/app.tsx"`) when the code belongs to one.
+- Read secrets from environment variables and use realistic IDs (`user_2NffrFeUfNV2Hib`, not `USER_ID`).
+- Show the expected output when it helps.
 
 ## Terminology
 
@@ -317,55 +70,6 @@ Use consistent terminology throughout:
 - **VarityKit** — The CLI tool (camelCase with lowercase 'y')
 - **TypeScript / JavaScript** — Official casing
 
-## Testing Locally
-
-```bash
-# Start dev server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
-```
-
-Visit `http://localhost:4321` to see your changes.
-
-## Pull Request Guidelines
-
-### Commit Messages
-
-Use clear, descriptive commit messages:
-
-- `docs: add authentication guide`
-- `docs: fix typo in storage examples`
-- `docs: update CLI installation steps`
-
-### PR Description
-
-Include in your PR description:
-
-1. What changed and why
-2. Screenshots (if visual changes)
-3. Checklist of what you tested
-
-### Before Submitting
-
-- [ ] All code examples are tested and working
-- [ ] Spelling and grammar are correct
-- [ ] Links are valid and working
-- [ ] Page renders correctly in browser
-- [ ] Build completes without errors (`npm run build`)
-- [ ] Follows the style guide
-
-## Need Help?
-
-- **Questions or chat?** Join our [Discord](https://discord.gg/7vWsdwa2Bg)
-- **Bug Report?** Open an [Issue](https://github.com/varity-labs/varity-docs/issues)
-
 ## License
 
 By contributing, you agree that your contributions will be licensed under the MIT License.
-
-Thank you for helping make Varity's documentation better!
