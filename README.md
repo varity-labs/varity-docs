@@ -36,20 +36,8 @@ Or add the MCP server to your AI editor and deploy with natural language
 claude mcp add varity -- npx -y @varity-labs/mcp@latest
 ```
 
-## Supported Frameworks
-
-Varity auto-detects and deploys:
-
-| Language | Frameworks |
-|----------|-----------|
-| Node.js | Next.js, React, Vue, Astro, Qwik, Vite SPA, Express, Fastify, NestJS, Koa, Hono |
-| Python | FastAPI, Django, Flask |
-| Go | Go modules |
-| Static | Plain HTML and static builds |
-
-Auto-wired backend services (provisioned when Varity detects them in your dependencies): **Postgres** (with pgvector), **Redis**, **MongoDB**, **MySQL**, and **MinIO object storage**.
-
-**Not supported yet as source repos:** Rust, Ruby / Rails, Elixir / Phoenix, Java / Spring, Deno, PHP / Laravel, .NET. Package these as runnable Docker/OCI HTTP services to deploy them today. [Request a framework](https://github.com/varity-labs).
+What Varity detects and deploys is listed in
+[supported frameworks](https://docs.varity.so/deploy/supported-frameworks/).
 
 ## Contributing to the docs
 
