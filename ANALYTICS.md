@@ -68,28 +68,10 @@ normalize to lowercase, and match one checked-in policy. If any field is
 missing, duplicated, or invalid, the whole tuple is discarded. `utm_term` is
 always discarded.
 
-The source/medium policies follow the conversion-funnel taxonomy: `blog/content`,
-`docs/content`, `x/social`, `x/reply`, `linkedin/social`, `reddit/social`,
-`hn/social`, `producthunt/social`, `discord/social`, `github/referral`,
-`newsletter/email`, and `google/organic`. `templates/seo` is accepted only as
-`public-template-gallery` with the bounded generic Docs placement; arbitrary
-template slugs do not enter this Docs-owned catalog.
-
-Two public-product handoffs use narrower source-specific policies. Marketing
-arrivals use `marketing-site/content/website-to-docs` with exactly these
-placements: `about-find-us`, `ai-gateway-model-catalog`, `ai-gateway-sdk`,
-`contact-support`, `footer-api-reference`, `footer-cli`, `footer-docs`,
-`footer-mcp`, `gpu-guide`, `header-docs`, `homepage-quickstart-cli`,
-`homepage-quickstart-mcp`, `platform-api-reference`, and `vm-guide`. Portal
-arrivals use `portal/referral/product-docs` with exactly these placements:
-`account-events-api-reference`, `ai-gateway-header`, `ai-gateway-quickstart`,
-`dashboard-sidebar`, `home-final-cta`, `home-hero`, `home-migration`,
-`login-footer`, `public-footer-documentation`, `public-footer-help-center`,
-`public-header`, `support-api-reference`, `support-cli-mcp`,
-`support-documentation`, `support-integration-guides`, and
-`support-signed-webhooks`. The producer repositories enumerate every authored
-clickable caller; this repository enumerates both accepted catalogs and rejects
-any other campaign or placement at the final sanitizer.
+The accepted source/medium policies and the Marketing and Portal handoff
+placements are the checked-in catalogs in `src/lib/docs-analytics.mjs` (the
+only copy); the taxonomy they follow is owned by the ops `conversion-funnel`
+skill. Any other campaign or placement is rejected at the final sanitizer.
 
 The closed custom events are:
 
