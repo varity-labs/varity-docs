@@ -3,6 +3,8 @@
 Workflow, gates, merge and release: `varity-ops/agents/CANON.md` §0 and §8 (not
 restated here). Concept owners: `engineering:architecture/CHANGE-IMPACT.md`. Map:
 [ARCHITECTURE.md](ARCHITECTURE.md) (interfaces and artifact provenance).
+Cross-repository decisions: `engineering:docs/adr/`; topology:
+`engineering:architecture/likec4/`; repository ids: `engineering:repos.yaml`.
 
 ## What this repository owns
 
