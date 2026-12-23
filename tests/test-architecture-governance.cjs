@@ -95,8 +95,19 @@ function budgetFor(file, limits) {
   if (file.startsWith('tests/') || /\.test\.[^/]+$/.test(file)) return CODE.test(file) ? ['lines', limits.test_lines] : null;
   return CODE.test(file) ? ['lines', limits.src_lines] : null;
 }
-function checkBudgets(dir, files) {
+const REQUIRED_LIMITS = ['src_lines', 'test_lines', 'doc_bytes', 'agents_lines'];
+function readBudgetConfig(dir) {
   const config = JSON.parse(fs.readFileSync(path.join(dir, '.github/file-budgets.json'), 'utf8'));
+  for (const key of REQUIRED_LIMITS) {
+    if (typeof config.limits?.[key] !== 'number') throw new Error(`file-budgets.json: limits.${key} must be a number`);
+  }
+  for (const [file, entry] of Object.entries(config.allowlist || {})) {
+    if (typeof entry?.size !== 'number') throw new Error(`file-budgets.json: allowlist["${file}"].size must be a number`);
+  }
+  return config;
+}
+function checkBudgets(dir, files) {
+  const config = readBudgetConfig(dir);
   const exempt = (config.exempt || []).map(globToRegExp);
   const allowlist = config.allowlist || {};
   const failures = [];
@@ -108,7 +119,7 @@ function checkBudgets(dir, files) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     const size = unit === 'bytes' ? Buffer.byteLength(text) : (text.match(/\n/g) || []).length; // = wc -l
     const entry = allowlist[file];
-    if (entry && size > entry[unit]) failures.push(`${file}: grew to ${size} ${unit}, allowlisted at ${entry[unit]} (${entry.reason})`);
+    if (entry && size > entry.size) failures.push(`${file}: grew to ${size} ${unit}, allowlisted at ${entry.size} (${entry.reason})`);
     if (!entry && size > limit) failures.push(`${file}: ${size} ${unit} is over the ${limit} limit and not allowlisted`);
   }
   if (!fs.existsSync(path.join(dir, 'CLAUDE.md')) || fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8') !== '@AGENTS.md\n') {
@@ -137,7 +148,7 @@ function budgetFixture(files, config = {}) {
     'CLAUDE.md': '@AGENTS.md\n',
     'ARCHITECTURE.md': '# Map\n',
     '.github/file-budgets.json': JSON.stringify({
-      limits: { src_lines: 500, test_lines: 600, doc_bytes: 30720, agents_lines: 150 },
+      limits: { src_lines: 500, test_lines: 600, doc_bytes: 30000, agents_lines: 150 },
       exempt: ['src/content/**'], allowlist: {}, keep: [], forbid: [], ...config,
     }),
     ...files,
@@ -148,12 +159,15 @@ function budgetFixture(files, config = {}) {
       fs.writeFileSync(path.join(dir, file), text);
     }
     return checkBudgets(dir, walk(dir)).length;
+  } catch (error) {
+    if (error.message.startsWith('file-budgets.json:')) return 'throws';
+    throw error;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 const lines = (n) => 'x\n'.repeat(n);
-const allowed = { 'src/a.mjs': { lines: 700, reason: 'wave-3' } };
+const allowed = { 'src/a.mjs': { size: 700, reason: 'wave-3' } };
 for (const [name, failures, expected] of [
   ['clean tree', budgetFixture({ 'src/a.mjs': lines(500), 'tests/a.cjs': lines(600) }), 0],
   ['501-line source file', budgetFixture({ 'src/a.mjs': lines(501) }), 1],
@@ -161,7 +175,10 @@ for (const [name, failures, expected] of [
   ['exempt docs-site content', budgetFixture({ 'src/content/docs/a.mdx': lines(900), 'src/content/b.mjs': lines(900) }), 0],
   ['grown allowlisted file', budgetFixture({ 'src/a.mjs': lines(701) }, { allowlist: allowed }), 1],
   ['shrunk allowlisted file', budgetFixture({ 'src/a.mjs': lines(650) }, { allowlist: allowed }), 0],
-  ['doc over 30 KB', budgetFixture({ 'NOTES.md': 'x'.repeat(30721) }), 1],
+  ['doc over 30000 bytes', budgetFixture({ 'NOTES.md': 'x'.repeat(30001) }), 1],
+  ['missing limit key', budgetFixture({}, { limits: { src_lines: 500, test_lines: 600, agents_lines: 150 } }), 'throws'],
+  ['misspelled limit key', budgetFixture({}, { limits: { src: 500, test_lines: 600, doc_bytes: 30000, agents_lines: 150 } }), 'throws'],
+  ['allowlist entry without numeric size', budgetFixture({}, { allowlist: { 'src/a.mjs': { lines: 700, reason: 'wave-3' } } }), 'throws'],
   ['CLAUDE.md drift', budgetFixture({ 'CLAUDE.md': '# Rules\n@AGENTS.md\n' }), 1],
   ['AGENTS.md over 150 lines', budgetFixture({ 'AGENTS.md': lines(151) }), 1],
   ['broken AGENTS.md link', budgetFixture({ 'AGENTS.md': '[gone](docs/gone.md) [web](https://example.com)\n' }), 1],
@@ -175,4 +192,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log('PASS architecture governance entrypoints and file budgets (11 fixture cases)');
+console.log('PASS architecture governance entrypoints and file budgets (14 fixture cases)');
