@@ -313,7 +313,8 @@ These are enforced by the request contract, not by a budget, and they return
 
 | Route | Body ceiling | Per-part ceiling |
 |-------|--------------|------------------|
-| `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/web/*`, `/v1/embeddings` | 2 MB JSON | A picture sent as base64: at most 768 KB decoded |
+| `/v1/chat/completions`, `/v1/responses`, `/v1/messages` | 16 MB JSON, of which at most 2 MB is structure such as tool definitions | A picture or document sent as base64: at most 6 MB decoded |
+| `/v1/embeddings`, `/v1/web/*` | 2 MB JSON | — |
 | `/v1/images/generations`, `/v1/images/edits` | 68 MB JSON | Source image or mask must be under 25 MB decoded |
 | `/v1/audio/transcriptions` | ~34 MB JSON | Audio must be under 25 MB decoded |
 | `/v1/audio/speech` | 1 MB JSON | — |
@@ -324,6 +325,14 @@ than picked independently: base64 inflates by 4/3, and an image-edit request may
 carry both a source image and a mask.
 
 - A body over the ceiling returns `413` with `code: "invalid_request"`.
+- Pictures earlier in a conversation are sent again with each request and count
+  every time. When a conversation reaches 16 MB, remove some or send smaller ones.
+- One message can carry at most 10 pictures on most models that read pictures. Put
+  more into several messages: a message with too many is refused with `400`.
+- Several requests over 2 MB at the same time can return `429` or `503` with
+  `Retry-After`: send them again after that time. A request over 2 MB whose
+  upload stops moving returns `408`. A request of up to 2 MB is never affected,
+  unless it is compressed or sent without a `Content-Length`.
 - A body that is not valid JSON returns `400` with `code: "invalid_request"`.
 - A message carrying more `document` parts than the model's
   `capabilities.max_documents_per_message` returns `400` with
