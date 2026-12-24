@@ -665,7 +665,7 @@
                           }
                         }
                       ],
-                      "description": "Text, or message, function_call, function_call_output and reasoning items. A function_call_output is text or text parts; an image there is a 400. Reasoning items are dropped."
+                      "description": "Text, or message, function_call, function_call_output and reasoning items. A function_call_output is text, or text and image parts; a file there is a 400. A model gets the images of a tool as user images after the last tool answer of the turn, each with its tool call id; they count as such. The output items of an answer can be sent back as they are, an item_reference to them cannot: a refusal is sent to the model as text, reasoning items are dropped."
                     },
                     "instructions": {
                       "type": [
@@ -851,7 +851,7 @@
         "post": {
           "operationId": "createAnthropicMessage",
           "summary": "Create a message (Anthropic Messages contract)",
-          "description": "The Anthropic Messages request translated onto the chat route for every model chat serves: same routing, privacy floor, limits and billing. system is a string or text blocks; messages carry text, image and tool_result/tool_use blocks; Anthropic tools map to OpenAI function tools. tool_choice accepts the string aliases and the object forms, including disable_parallel_tool_use. A non-streaming answer is an Anthropic message object. Stream true answers the Anthropic SSE sequence (message_start, content_block_start/delta/stop, message_delta, message_stop); message_start.model is the served model, not the requested alias. stop_sequences is served, but the answer cannot say that one matched. The credential may be Authorization: Bearer or x-api-key. Errors use the Anthropic error body with the matching status.",
+          "description": "The Anthropic Messages request translated onto the chat route for every model chat serves: same routing, privacy floor, limits and billing. system is a string or text blocks; messages carry text, image and tool_result/tool_use blocks; Anthropic tools map to OpenAI function tools. tool_choice accepts the string aliases and the object forms, including disable_parallel_tool_use. A non-streaming answer is an Anthropic message object. Stream true answers the Anthropic SSE sequence (message_start, content_block_start/delta/stop, message_delta, message_stop); message_start.model is the served model, not the requested alias. stop_sequences is served, but the answer cannot say that one matched. The credential may be Authorization: Bearer or x-api-key. Errors use the Anthropic error body with the matching status. The request id is in the request-id header too. /v1/messages/count_tokens is not offered (404): the usage of an answer has the exact count.",
           "security": [
             {
               "VarityApiKey": []
@@ -893,6 +893,9 @@
               "headers": {
                 "X-Request-Id": {
                   "$ref": "#/components/headers/RequestId"
+                },
+                "Request-Id": {
+                  "$ref": "#/components/headers/RequestId"
                 }
               },
               "content": {
@@ -910,7 +913,15 @@
               }
             },
             "default": {
-              "description": "Anthropic error envelope: invalid_request_error, authentication_error, rate_limit_error or api_error, with the matching HTTP status",
+              "headers": {
+                "X-Request-Id": {
+                  "$ref": "#/components/headers/RequestId"
+                },
+                "Request-Id": {
+                  "$ref": "#/components/headers/RequestId"
+                }
+              },
+              "description": "Anthropic error envelope: the error type that Anthropic publishes for the HTTP status",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4796,6 +4807,9 @@
               "type": "string",
               "minLength": 1
             },
+            "index": {
+              "description": "Accepted and dropped when an answer is sent back."
+            },
             "type": {
               "const": "function"
             },
@@ -4814,6 +4828,9 @@
                 "arguments": {
                   "type": "string",
                   "description": "Untrusted JSON text supplied by the model."
+                },
+                "parsed_arguments": {
+                  "description": "Accepted and dropped when an answer is sent back."
                 }
               }
             }
@@ -4936,6 +4953,41 @@
           "required": [
             "role"
           ],
+          "if": {
+            "properties": {
+              "role": {
+                "const": "assistant"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "content"
+            ],
+            "properties": {
+              "refusal": false,
+              "annotations": false,
+              "audio": false,
+              "function_call": false,
+              "parsed": false,
+              "tool_calls": false,
+              "content": {
+                "type": [
+                  "string",
+                  "array"
+                ],
+                "items": {
+                  "not": {
+                    "properties": {
+                      "type": {
+                        "const": "refusal"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "properties": {
             "role": {
               "type": "string",
@@ -4953,7 +5005,7 @@
               "description": "Accepted for client compatibility and normalized away; only a content part marker is forwarded."
             },
             "content": {
-              "description": "Plain text, or typed parts. A user message may carry text, images and documents; every other role carries text parts only, joined with a line break. Required, except on an assistant message that carries tool_calls, where omitting it is the same as null (OpenAI).",
+              "description": "Plain text, or typed parts. A user message may carry text, images and documents; every other role carries text parts only, joined with a line break. Required, except on an assistant message, where omitting it is the same as null. An assistant message with null and no tool_calls is an empty answer.",
               "oneOf": [
                 {
                   "type": "string"
@@ -4965,10 +5017,52 @@
                   "type": "array",
                   "minItems": 1,
                   "items": {
-                    "$ref": "#/components/schemas/ContentPart"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/ContentPart"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "refusal"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "refusal"
+                          },
+                          "refusal": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "Assistant only: sent to the model as text."
+                      }
+                    ]
                   }
                 }
               ]
+            },
+            "refusal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Assistant only: what a client copies from an answer. A text here is sent to the model as what the assistant said, after content."
+            },
+            "annotations": {
+              "description": "Assistant only: what a client copies from an answer. Accepted and dropped: the model gets the text without its source links."
+            },
+            "parsed": {
+              "description": "Assistant only: what a client copies from an answer. Accepted and dropped: the SDK's own reading of content."
+            },
+            "audio": {
+              "type": "null",
+              "description": "Assistant only: what a client copies from an answer. An audio reference is a 400: send its transcript as content."
+            },
+            "function_call": {
+              "type": "null",
+              "description": "Assistant only: what a client copies from an answer. The deprecated form of a call is a 400: send tool_calls and a tool message."
             },
             "name": {
               "type": "string",
@@ -4979,7 +5073,10 @@
               "minLength": 1
             },
             "tool_calls": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
               "minItems": 1,
               "items": {
                 "$ref": "#/components/schemas/ToolCall"
@@ -6394,6 +6491,9 @@
             "text": {
               "type": "string"
             },
+            "citations": {
+              "description": "Accepted and dropped when an answer is sent back."
+            },
             "cache_control": {
               "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
             }
@@ -6487,7 +6587,13 @@
               "properties": {
                 "input_tokens": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Prompt tokens without cache_read_input_tokens. Tokens written to a cache are counted here."
+                },
+                "cache_read_input_tokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Prompt tokens read from a cache. Absent when the supplier did not report it."
                 },
                 "output_tokens": {
                   "type": "integer",
@@ -6581,11 +6687,18 @@
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/AnthropicTextBlock"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/AnthropicTextBlock"
+                      },
+                      {
+                        "$ref": "#/components/schemas/AnthropicImageBlock"
+                      }
+                    ]
                   }
                 }
               ],
-              "description": "Text only: a chat tool message has no image content part, so an image block is refused with a specific invalid_request_error rather than dropped."
+              "description": "Text and images. A model gets the images of a tool as user images after the last tool answer of the turn, each with its tool call id; they count as such. A document block is a 400: send its text."
             },
             "cache_control": {
               "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
@@ -6644,6 +6757,12 @@
                 },
                 "input": {
                   "type": "object"
+                },
+                "caller": {
+                  "description": "Accepted and dropped when an answer is sent back."
+                },
+                "toolset_name": {
+                  "description": "Accepted and dropped when an answer is sent back."
                 },
                 "cache_control": {
                   "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
@@ -6837,7 +6956,7 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "description": "A tool you run yourself. Other keys are ignored: defer_loading, strict, and cache_control as on a content block; a server tool, which has no input_schema, is a 400.",
+                "description": "A tool you run yourself. Other keys are ignored: defer_loading, strict, and cache_control as on a content block; a tool that Anthropic defines (web_search_20250305), which has no input_schema, is a 400; POST /v1/web/search searches.",
                 "required": [
                   "name",
                   "input_schema"
@@ -6934,14 +7053,24 @@
                   "enum": [
                     "invalid_request_error",
                     "authentication_error",
+                    "billing_error",
+                    "permission_error",
+                    "not_found_error",
+                    "conflict_error",
+                    "request_too_large",
                     "rate_limit_error",
-                    "api_error"
+                    "api_error",
+                    "timeout_error"
                   ]
                 },
                 "message": {
                   "type": "string"
                 }
               }
+            },
+            "request_id": {
+              "type": "string",
+              "description": "The request-id header."
             }
           }
         }
