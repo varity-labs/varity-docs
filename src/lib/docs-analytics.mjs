@@ -8,6 +8,7 @@ const PAGE_CATALOG = Object.freeze({
   '/ai-gateway/': ['ai-gateway', 'ai-gateway'],
   '/ai-gateway/billing-and-keys/': ['ai-gateway-billing-and-keys', 'ai-gateway'],
   '/ai-gateway/compatibility/': ['ai-gateway-compatibility', 'ai-gateway'],
+  '/ai-gateway/connect-your-app/': ['ai-gateway-connect-your-app', 'ai-gateway'],
   '/ai-gateway/endpoints/': ['ai-gateway-endpoints', 'ai-gateway'],
   '/ai-gateway/limits/': ['ai-gateway-limits', 'ai-gateway'],
   '/ai-gateway/models/': ['ai-gateway-models', 'ai-gateway'],

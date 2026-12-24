@@ -1,0 +1,293 @@
+---
+title: Connect Your App To The AI Gateway
+description: Copy the setup for the OpenAI SDK, the Anthropic SDK, Codex CLI, Claude Code, the Vercel AI SDK, or any app that accepts an OpenAI-compatible base URL.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import PageMeta from '../../../components/PageMeta.astro';
+
+<PageMeta
+  author="Varity Team"
+  authorRole="Core Contributors"
+  stability="beta"
+/>
+
+Every app needs the same three things: a base URL, a key, and a model name.
+
+| Your app | Base URL |
+|----------|----------|
+| OpenAI SDK, Codex CLI, Vercel AI SDK, other OpenAI-compatible apps | `https://ai.varity.app/v1` |
+| Anthropic SDK, Claude Code | `https://ai.varity.app` |
+
+The second address has no `/v1` at the end, because Anthropic clients add it
+themselves.
+
+## Before You Start
+
+1. [Create an AI Gateway key](/ai-gateway/#authentication). API requests need a
+   [paid balance](/ai-gateway/billing-and-keys/#how-you-are-charged).
+2. Save the key in your terminal. Put your own key between the quotes:
+
+   ```bash
+   export VARITY_API_KEY="<your AI Gateway key>"
+   ```
+
+3. Check the key. This request is free:
+
+   ```bash
+   curl https://ai.varity.app/v1/inference/policy \
+     -H "Authorization: Bearer $VARITY_API_KEY"
+   ```
+
+   A working key returns your account limits. A wrong key returns `401`. Do not
+   use `GET /v1/models` for this check: that list is public and answers with any
+   key.
+
+The examples use the model name `auto`, which lets Varity choose the model. See
+[Let Varity choose](/ai-gateway/models/#let-varity-choose-auto). To choose
+yourself, replace `auto` with an `id` from
+[the model list](/ai-gateway/models/).
+
+## OpenAI SDK
+
+<Tabs>
+  <TabItem label="JavaScript">
+
+    ```bash
+    npm install openai
+    ```
+
+    Save as `hello.mjs` and run `node hello.mjs`:
+
+    ```javascript
+    import OpenAI from "openai";
+
+    const client = new OpenAI({
+      baseURL: "https://ai.varity.app/v1",
+      apiKey: process.env.VARITY_API_KEY,
+    });
+
+    const answer = await client.chat.completions.create({
+      model: "auto",
+      messages: [{ role: "user", content: "Reply with only the word pong." }],
+    });
+
+    console.log(answer.choices[0].message.content);
+    console.log(answer.model);
+    ```
+
+  </TabItem>
+  <TabItem label="Python">
+
+    ```bash
+    pip install openai
+    ```
+
+    Save as `hello.py` and run `python hello.py`:
+
+    ```python
+    import os
+    from openai import OpenAI
+
+    client = OpenAI(
+        base_url="https://ai.varity.app/v1",
+        api_key=os.environ["VARITY_API_KEY"],
+    )
+
+    answer = client.chat.completions.create(
+        model="auto",
+        messages=[{"role": "user", "content": "Reply with only the word pong."}],
+    )
+
+    print(answer.choices[0].message.content)
+    print(answer.model)
+    ```
+
+  </TabItem>
+</Tabs>
+
+**When it works,** you see `pong`, then the name of the model that answered.
+
+If your code already uses the OpenAI SDK, you can leave the code as it is and
+set `OPENAI_BASE_URL` and `OPENAI_API_KEY` in its environment. You still need a
+model name from Varity.
+
+`client.responses.create` works with the same client. See
+[Responses](/ai-gateway/compatibility/#responses) for what differs.
+
+## Anthropic SDK
+
+```bash
+pip install anthropic
+```
+
+Save as `hello.py` and run `python hello.py`:
+
+```python
+import os
+from anthropic import Anthropic
+
+client = Anthropic(
+    base_url="https://ai.varity.app",
+    api_key=os.environ["VARITY_API_KEY"],
+)
+
+answer = client.messages.create(
+    model="auto",
+    max_tokens=200,
+    messages=[{"role": "user", "content": "Reply with only the word pong."}],
+)
+
+print(answer.content[0].text)
+print(answer.model)
+```
+
+**When it works,** you see `pong`, then the name of the model that answered.
+
+You can use every chat model in the catalog this way, not only Claude models.
+See [Messages](/ai-gateway/compatibility/#messages) for the supported fields.
+
+## Codex CLI
+
+Add this to `~/.codex/config.toml`. The first two lines go at the top of the
+file, above any line in `[brackets]`:
+
+```toml
+model = "auto"
+model_provider = "varity"
+
+[model_providers.varity]
+name = "Varity"
+base_url = "https://ai.varity.app/v1"
+env_key = "VARITY_API_KEY"
+wire_api = "responses"
+```
+
+`env_key` is the name of the variable that holds your key, not the key itself.
+Then start Codex in the terminal where you saved the key:
+
+```bash
+codex
+```
+
+**When it works,** Codex answers, edits files and runs commands as usual. It
+also shows a warning such as ``Model metadata for `auto` not found``. Codex does
+not have this name in its own model list. In our test it still finished the
+work.
+
+## Claude Code
+
+```bash
+export ANTHROPIC_BASE_URL="https://ai.varity.app"
+export ANTHROPIC_AUTH_TOKEN="$VARITY_API_KEY"
+export ANTHROPIC_MODEL=auto
+claude
+```
+
+<Aside type="caution" title="Always set a model">
+Without a model setting, Claude Code uses the model that Claude Code itself
+chooses. That can cost much more. It sends a long prompt with every request, so
+even a one-word answer from a large model has a noticeable price. Set
+`ANTHROPIC_MODEL=auto`, or name a model whose price you have checked.
+</Aside>
+
+**When it works,** Claude Code answers, edits files and runs commands as usual.
+Two things look different:
+
+- It can warn that it does not know the model `auto`. In our test it still
+  finished the work.
+- The cost that Claude Code shows is its own estimate, not the Varity price. To
+  see what you paid, read
+  [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
+
+## Vercel AI SDK
+
+```bash
+npm install ai @ai-sdk/openai-compatible
+```
+
+Save as `hello.mjs` and run `node hello.mjs`:
+
+```javascript
+import { streamText } from "ai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+
+const varity = createOpenAICompatible({
+  name: "varity",
+  baseURL: "https://ai.varity.app/v1",
+  apiKey: process.env.VARITY_API_KEY,
+  includeUsage: true,
+  supportsStructuredOutputs: true,
+});
+
+const result = streamText({
+  model: varity("auto"),
+  prompt: "Count from 1 to 5, separated by spaces.",
+});
+
+for await (const text of result.textStream) {
+  process.stdout.write(text);
+}
+
+console.log("\n", await result.usage);
+```
+
+**When it works,** you see `1 2 3 4 5`, then the number of tokens used. Tokens
+are the small pieces of text that models read and write, and that you pay for.
+
+Keep both settings:
+
+| Setting | Without it |
+|---------|------------|
+| `includeUsage: true` | The token counts of a streamed answer are empty. |
+| `supportsStructuredOutputs: true` | The AI SDK does not send your schema, and answers that must follow a schema can fail with `AI_NoObjectGeneratedError`. |
+
+## Any Other OpenAI-Compatible App
+
+Look in the app's settings for a custom or "OpenAI-compatible" provider, and
+fill in:
+
+| Setting | Value |
+|---------|-------|
+| Base URL (also called API base or endpoint) | `https://ai.varity.app/v1` |
+| API key | Your AI Gateway key |
+| Model | `auto`, or an `id` from [`GET /v1/models`](https://ai.varity.app/v1/models) |
+
+If the app only offers a list of models to pick from, `auto` is not in it,
+because `auto` is not one model. Type the name, or pick a model from the list.
+
+**When it works,** the app answers, and the request appears in
+[`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
+An app that needs a part of the OpenAI API that Varity
+does not offer gets an error for that part. Check
+[Compatibility](/ai-gateway/compatibility/) first.
+
+## If It Does Not Work
+
+| You see | What to do |
+|---------|------------|
+| `401 authentication_required` | The key is missing, mistyped, revoked or expired. Run the key check above. |
+| `402` | Your balance or plan does not cover the request. See [Billing and Keys](/ai-gateway/billing-and-keys/#how-you-are-charged). |
+| `404` with `the path repeats /v1` | The base URL has `/v1` where the app adds it again. Use the address without `/v1` for Anthropic clients. |
+| `404 model_not_found` | The model name is not in [the model list](/ai-gateway/models/). |
+| `400` that names a field | The app sent something Varity does not support. See [Request Fields](/ai-gateway/compatibility/#request-fields). |
+
+## Tested Versions
+
+We ran these setups against the live gateway on 24 December 2026, with `auto`
+and with one named model:
+
+| Client | Version |
+|--------|---------|
+| OpenAI SDK for JavaScript (`openai`) | 7.82.1 |
+| OpenAI SDK for Python (`openai`) | 3.76.1 |
+| Anthropic SDK for Python (`anthropic`) | 2.25.0 |
+| Codex CLI | 0.179.0 |
+| Claude Code | 2.1.353 |
+| Vercel AI SDK (`ai`, `@ai-sdk/openai-compatible`) | 7.1.20, 3.0.112 |
+
+## Next Steps
+
+- **[Models](/ai-gateway/models/)**: choose a model, or let Varity choose
+- **[Compatibility](/ai-gateway/compatibility/)**: which fields and routes work
+- **[Rate Limits](/ai-gateway/limits/)**: how many requests you can send

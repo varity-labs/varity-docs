@@ -271,6 +271,7 @@ export default defineConfig({
           label: "AI Gateway",
           items: [
             { label: "AI Gateway Overview", slug: "ai-gateway" },
+            { label: "Connect your app", slug: "ai-gateway/connect-your-app" },
             { label: "Endpoints", slug: "ai-gateway/endpoints" },
             { label: "Models", slug: "ai-gateway/models" },
             { label: "Billing and Keys", slug: "ai-gateway/billing-and-keys" },

@@ -1,6 +1,6 @@
 ---
 title: Varity AI Gateway
-description: OpenAI-compatible inference on Varity. Point any OpenAI client at https://ai.varity.app/v1 and change nothing else.
+description: One API for many AI models. Point an OpenAI client at https://ai.varity.app/v1, add your Varity key, and choose a model.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -12,11 +12,11 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-The Varity AI Gateway is an OpenAI-compatible inference API. It speaks the same
-chat-completions wire format as the OpenAI API, so every OpenAI SDK, framework
-adapter, and agent runtime already knows how to talk to it. For chat,
-streaming, tool calls, embeddings, image generation and editing, speech, and
-transcription, the integration is a one-line base-URL swap.
+The Varity AI Gateway is an OpenAI-compatible inference API: your app sends a
+question to an AI model and gets the answer back. It uses the same request format
+as the OpenAI API, so OpenAI SDKs and most AI apps can use it. You change the base
+URL, the key, and the model name. Apps made for the Anthropic Messages API, such
+as Claude Code, work too.
 
 ```text
 https://ai.varity.app/v1
@@ -30,9 +30,12 @@ Chat completions are the core, and the same host serves OpenAI-compatible
 speech](/ai-gateway/compatibility/) on the models whose `capabilities` advertise
 them.
 
+Using Codex CLI, Claude Code, the Anthropic SDK or the Vercel AI SDK? Copy the
+setup from [Connect your app](/ai-gateway/connect-your-app/).
+
 ## Fastest Path
 
-Set two variables and send a request. This is the whole integration.
+Set the base URL and your key, then send a request.
 
 <Tabs>
   <TabItem label="curl">
@@ -93,9 +96,10 @@ Set two variables and send a request. This is the whole integration.
   </TabItem>
 </Tabs>
 
-`base_url` / `baseURL` is the only line that differs from an OpenAI setup. Model
-ids come from the Varity catalog, not OpenAI's. See
-[Models](/ai-gateway/models/) for the full list.
+Model ids come from the Varity catalog, not OpenAI's. See
+[Models](/ai-gateway/models/) for the full list, or send
+[`"model": "auto"`](/ai-gateway/models/#let-varity-choose-auto) to let Varity
+choose.
 
 ## Confirm The Gateway Before You Have A Key
 
@@ -154,7 +158,8 @@ canonical host; their response shapes are on
 
 ## Authentication
 
-Inference requests require a Varity API key sent as a bearer credential:
+Inference requests require a Varity API key sent as a bearer credential.
+(`/v1/messages` also accepts the key in the `x-api-key` header.)
 
 ```text
 Authorization: Bearer $VARITY_API_KEY
@@ -178,7 +183,7 @@ header returns `401`:
 ```json
 {
   "error": {
-    "message": "A bearer credential is required.",
+    "message": "A bearer credential is required. Open https://developer.store.varity.so/dashboard/ai-gateway?tab=api-keys to create an AI Gateway key.",
     "type": "authentication_error",
     "code": "authentication_required",
     "param": null,
@@ -189,7 +194,7 @@ header returns `401`:
 ```
 
 A malformed, revoked, or expired key also returns `401` with
-`code: "authentication_required"`; only the message differs:
+`code: "authentication_required"`; only the message differs. It starts with
 `The provided credential is invalid or expired.` Treat any `401` as "send a
 valid key" rather than branching on the message text.
 
@@ -276,6 +281,7 @@ headers each refusal returns, and the body-size ceilings are on
 
 ## Next Steps
 
+- **[Connect your app](/ai-gateway/connect-your-app/)**: setup for SDKs, Codex CLI, Claude Code and other apps
 - **[Endpoints](/ai-gateway/endpoints/)**: one minimal request for every route
 - **[Billing and Keys](/ai-gateway/billing-and-keys/)**: charges, live funding terms, top-ups, key create and revoke, usage
 - **[Playground](/ai-gateway/playground/)**: try models in the Developer Portal before writing code
