@@ -4699,7 +4699,7 @@ A template comes with the services it needs.
 
 When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name the same services again. If you leave out object storage, or a database that Varity does not find in your code, Varity refuses the deploy before anything changes: your app keeps running and its data stays. To start without that data, deploy under a new name.
 
-Redis is a cache and is not protected. If you leave out Redis from an app that has no database or object storage, the new version runs without it.
+Redis is a cache and is not protected. If you leave out Redis from an app that has no database or object storage, the new version runs without it. If the app also has a database or object storage, name Redis again: otherwise the update fails and the app stays as it was.
 
 The MCP server cannot name services. If you named services for an app, deploy its new versions with the CLI, the API, or the Deploy page.
 
@@ -6163,7 +6163,7 @@ If the broken deployment introduced new environment variables that your code now
 
 ### Database schema changes
 
-Deploying an earlier version keeps stored data only when that version has [the same services and volume](/deploy/databases/#updates-and-persistent-data). The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
+Deploy an earlier version with [the same services](/deploy/databases/#updates-and-persistent-data): Varity refuses one that leaves out a database or object storage, and the stored data stays. The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
 
 ## Verify the Recovery Worked
 
