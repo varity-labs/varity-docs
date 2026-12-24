@@ -2711,12 +2711,12 @@ Varity sends every event by itself. You do not have to read the run.
 
 | Event | Sent when | `data` |
 |-------|-----------|--------|
-| `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `app_name`, `status_url` |
-| `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env`, never their values |
+| `deployment.accepted` | A deployment is created, also one that updates an app of the same name | `run_id`, `deployment_id`, `app_name`, `status_url` |
+| `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env.keys`, never their values |
 | `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
 | `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
 | `deployment.live` | A created deployment is live, also one that updated an app of the same name | `run_id`, `deployment_id`, `app_name`, `status`, `stage` |
-| `deployment.redeploy_completed` | A redeploy, restart, environment change, or new commit is live | The same fields as `deployment.live` |
+| `deployment.redeploy_completed` | A redeploy, restart, environment change, new commit, or new upload is live | The same fields as `deployment.live` |
 | `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.live` |
 | `deployment.failed` | The run failed for another reason | The same fields as `deployment.live` |
 | `deployment.deleted` | The app is deleted. An older static app that has no run sends it when the delete is accepted | The same fields as `deployment.live`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
@@ -2745,9 +2745,9 @@ Each delivery is a JSON object with `id`, `type`, `created_at`, and `data`:
 }
 ```
 
-Use `run_id` to match a result to the request that started it. There is one exception: when Varity starts your deploy again on another server, that new run has its own `run_id`, and only the new run sends a result. Its `deployment_id` is still the `deployment_id` from the create response.
+Use `run_id` to match a result to the request that started it. There is one exception: when Varity starts your deploy again on another server, that new run has its own `run_id`, and only the new run sends a result. Its `deployment_id` stays the same.
 
-An app can have two IDs in `data.deployment_id`. In a result it is the `operation_deployment_id` of `GET /api/deployments`; in the other events it is the `id`. Both work in `/api/deployments/{deployment_id}`.
+`data.deployment_id` is the same in every event of an app: the `deployment_id` from the create response, which also works in `GET /api/deployments/{deployment_id}`. In the list `GET /api/deployments` it is `operation_deployment_id`; the `id` there can be a different one. For an older app whose `operation_deployment_id` is `null`, the events have its `id`.
 
 ### Check the Signature
 
