@@ -4697,9 +4697,11 @@ When you name one service, name all of them, including the database:
 
 A template comes with the services it needs.
 
-When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name the same services again. If you leave out Redis, object storage, or a database that Varity does not find in your code, the new version runs without it, and the data stored in that database or object storage can be deleted.
+When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name the same services again. If you leave out object storage, or a database that Varity does not find in your code, Varity refuses the deploy before anything changes: your app keeps running and its data stays. To start without that data, deploy under a new name.
 
-The MCP server cannot name services. If you named services for an app, do not deploy its new versions with `varity_deploy`.
+Redis is a cache and is not protected. If you leave out Redis from an app that has no database or object storage, the new version runs without it. If the app also has a database or object storage, name Redis again: otherwise the update fails and the app stays as it was.
+
+The MCP server cannot name services. If you named services for an app, deploy its new versions with the CLI, the API, or the Deploy page.
 
 ## What Each Service Provides
 
@@ -5041,7 +5043,7 @@ const db = process.env.DATABASE_URL;
 
 For a dynamic app with an attached database or other persistent storage, supported restarts, redeploys, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply such a change while keeping it, the change is refused.
 
-When you deploy new code or a new image, include the same services and the same persistent volume. If the new version leaves one out, its stored data can be deleted. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
+When you deploy new code or a new image, include the same services. If the new version leaves out a database or object storage, Varity refuses the deploy before anything changes, and the data stays. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
 
 Updates can interrupt the app while a version starts. This protection does not undo changes your code makes to database data or schema. Files on temporary container disk may not survive an update.
 
@@ -5894,7 +5896,7 @@ For supported source projects, Varity handles the build and runtime setup. For D
 | Port | CLI, dashboard, or MCP image deploy input | Required for some Docker images |
 | Docker credentials | Dashboard or MCP deploy input | Used for private registry images |
 | Image reference | `--image <ref>` or dashboard image field | Must be a runnable HTTP service image |
-| Shipping new code | Push to GitHub, then `varitykit app deploy` or `varity_deploy` with the same app name | Builds the pushed code and updates the app at the same URL. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself) with the CLI; `varity_deploy` cannot, and stored data can be deleted. `varity_redeploy` only restarts the last successful release |
+| Shipping new code | Push to GitHub, then `varitykit app deploy` or `varity_deploy` with the same app name | Builds the pushed code and updates the app at the same URL. If you named services, [name them again](/deploy/auto-wired-services/#name-services-yourself) with the CLI; `varity_deploy` cannot, and a deploy that would lose stored data is refused. `varity_redeploy` only restarts the last successful release |
 
 ## Source Project Defaults
 
@@ -6161,7 +6163,7 @@ If the broken deployment introduced new environment variables that your code now
 
 ### Database schema changes
 
-Deploying an earlier version keeps stored data only when that version has [the same services and volume](/deploy/databases/#updates-and-persistent-data). The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
+Deploy an earlier version with [the same services](/deploy/databases/#updates-and-persistent-data): Varity refuses one that leaves out a database or object storage, and the stored data stays. The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
 
 ## Verify the Recovery Worked
 
@@ -7531,7 +7533,7 @@ The local Varity MCP package gives your AI editor 30 tools. Your installed serve
 | `varity_open_browser` | "Open the deployed app in my browser" |
 | `varity_build` | "Build this project for production" |
 | `varity_create_repo` | "Create a GitHub repo and push this project" |
-| `varity_deploy` | "Deploy this to Varity" (not for a new version of an app with [services you named](/deploy/auto-wired-services/#name-services-yourself): their stored data can be deleted) |
+| `varity_deploy` | "Deploy this to Varity" (not for a new version of an app with [services you named](/deploy/auto-wired-services/#name-services-yourself): it cannot name them, and a deploy that would lose stored data is refused) |
 | `varity_deploy_status` | "Show me my deployment status" (includes the build error if a build failed) |
 | `varity_deploy_logs` | "Show me the runtime logs" (dynamic apps only; static sites have no runtime logs) |
 | `varity_set_env` | "Set OPENAI_API_KEY on my app from my .env file" (names only, from a project folder your editor has open; you confirm before it sends, values stay on your computer, and the app restarts) |

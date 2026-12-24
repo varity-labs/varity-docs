@@ -79,7 +79,7 @@ If the broken deployment introduced new environment variables that your code now
 
 ### Database schema changes
 
-Deploying an earlier version keeps stored data only when that version has [the same services and volume](/deploy/databases/#updates-and-persistent-data). The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
+Deploy an earlier version with [the same services](/deploy/databases/#updates-and-persistent-data): Varity refuses one that leaves out a database or object storage, and the stored data stays. The database is not rolled back with the code. If your app ran database migrations between versions, the schema may remain ahead of the older code. Test your app after redeploying before considering it stable.
 
 ## Verify the Recovery Worked
 

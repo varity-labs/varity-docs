@@ -50,7 +50,7 @@ const db = process.env.DATABASE_URL;
 For a dynamic app with an attached database or other persistent storage, supported restarts, redeploys, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply such a change while keeping it, the change is refused.
 
 <Aside type="caution" title="New versions need the same storage">
-When you deploy new code or a new image, include the same services and the same persistent volume. If the new version leaves one out, its stored data can be deleted. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
+When you deploy new code or a new image, include the same services. If the new version leaves out a database or object storage, Varity refuses the deploy before anything changes, and the data stays. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
 </Aside>
 
 Updates can interrupt the app while a version starts. This protection does not undo changes your code makes to database data or schema. Files on temporary container disk may not survive an update.
