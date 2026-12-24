@@ -58,9 +58,11 @@ When you name one service, name all of them, including the database:
 A template comes with the services it needs.
 
 <Aside type="caution" title="Name the same services for every new version">
-When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name the same services again. If you leave out Redis, object storage, or a database that Varity does not find in your code, the new version runs without it, and the data stored in that database or object storage can be deleted.
+When you deploy a new version of a live app with the CLI, the API, or the Deploy page, name the same services again. If you leave out object storage, or a database that Varity does not find in your code, Varity refuses the deploy before anything changes: your app keeps running and its data stays. To start without that data, deploy under a new name.
 
-The MCP server cannot name services. If you named services for an app, do not deploy its new versions with `varity_deploy`.
+Redis is a cache and is not protected. If you leave out Redis from an app that has no database or object storage, the new version runs without it.
+
+The MCP server cannot name services. If you named services for an app, deploy its new versions with the CLI, the API, or the Deploy page.
 </Aside>
 
 ## What Each Service Provides
