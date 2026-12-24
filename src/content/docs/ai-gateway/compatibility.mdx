@@ -163,7 +163,8 @@ them.
 **Errors** have Anthropic's shape and its error types, such as `not_found_error`
 for a `404`:
 `{ "type": "error", "error": { "type": …, "message": … }, "request_id": … }`.
-The id is also in the `request-id` header, where the Anthropic SDKs read it.
+The id is also in the `request-id` header, where the Anthropic SDKs read it. An
+error in the middle of a stream has no `request_id` in its body; use the header.
 
 ## Pictures From Your Tools
 

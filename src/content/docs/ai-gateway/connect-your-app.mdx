@@ -71,6 +71,10 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
+If PowerShell says that running scripts is disabled, run
+`Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once, then
+try again.
+
 Write every other `export NAME="value"` line on this page as
 `$env:NAME = "value"`, and `$VARITY_API_KEY` as `$env:VARITY_API_KEY`. Use
 `python` where this page says `python3`.
@@ -242,8 +246,8 @@ Codex's own web search does not work through Varity.
 ```bash
 export ANTHROPIC_BASE_URL="https://ai.varity.app"
 export ANTHROPIC_AUTH_TOKEN="$VARITY_API_KEY"
-export ANTHROPIC_MODEL=auto
-export ANTHROPIC_DEFAULT_HAIKU_MODEL=auto
+export ANTHROPIC_MODEL="auto"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="auto"
 claude
 ```
 
@@ -318,6 +322,14 @@ stored, and Varity stores none. Turn that off in each call, or use the setup
 above:
 
 ```javascript
+import { streamText } from "ai";
+import { createOpenAI } from "@ai-sdk/openai";
+
+const openai = createOpenAI({
+  baseURL: "https://ai.varity.app/v1",
+  apiKey: process.env.VARITY_API_KEY,
+});
+
 const result = streamText({
   model: openai("auto"),
   prompt: "Count from 1 to 5, separated by spaces.",
