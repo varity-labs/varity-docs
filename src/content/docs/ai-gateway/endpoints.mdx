@@ -88,7 +88,7 @@ Varity-specific options go in `varity_extensions`:
 
 | Field | Effect |
 |-------|--------|
-| `web_search` | Ground the answer in a live web search, on models with `capabilities.web_search`. |
+| `web_search` | Ground the answer in a live web search, on models with `capabilities.web_search`. Adds a [fixed fee](/ai-gateway/models/#pricing) to the token price. |
 | `x_search` | Ground the answer in a search of X (Twitter), on models with `capabilities.x_search`. |
 | `web_scraping` | Read up to 5 pages linked from the latest user message. Each page that is read adds a fee. Refused when the model cannot read links. |
 | `privacy_floor` | Tighten, never loosen, the account privacy floor for this request. |
@@ -161,8 +161,8 @@ curl https://ai.varity.app/v1/web/search \
 
 Varity chooses the model, and `model` in the answer names it. Each entry in
 `results` has a `title`, `url`, `snippet` and `date`; `snippet` and `date` can be
-`null`. An empty list means the search reported no sources. The search is charged
-like a chat request.
+`null`. An empty list means the search reported no sources. You pay the model's
+token price plus a [fixed fee for each search](/ai-gateway/models/#pricing).
 
 When no web search model meets your `privacy_floor`, the request is refused with
 `403 privacy_route_unavailable`. `tee` is always refused, because a web search
@@ -181,8 +181,9 @@ curl https://ai.varity.app/v1/web/fetch \
 
 The answer has `url`, `title`, `text`, `truncated` and up to five `images` as web
 addresses. `truncated` is `true` when the text was cut at 200,000 characters. The
-page must be HTML, plain text, Markdown or JSON, at most 2 MB, and answer within
-10 seconds. Addresses that are not public are refused. The errors are on
+page must be HTML, plain text, Markdown or JSON, at most 2 MB, redirect at most
+three times, and answer within 10 seconds. Addresses that are not public are
+refused. The errors are on
 [Compatibility](/ai-gateway/compatibility/#error-codes).
 
 ### `POST /v1/embeddings`

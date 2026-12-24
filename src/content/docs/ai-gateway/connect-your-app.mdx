@@ -14,17 +14,20 @@ import PageMeta from '../../../components/PageMeta.astro';
 
 Every app needs the same three things: a base URL, a key, and a model name.
 
+## Base URL
+
 | Your app | Base URL |
 |----------|----------|
 | OpenAI SDK, Codex CLI, Vercel AI SDK, other OpenAI-compatible apps | `https://ai.varity.app/v1` |
 | Anthropic SDK, Claude Code | `https://ai.varity.app` |
 
-The second address has no `/v1` at the end, because Anthropic clients add it
-themselves.
+The base URL is the address your app sends its requests to. The second one has no
+`/v1` at the end, because Anthropic clients add it themselves.
 
 ## Before You Start
 
-1. [Create an AI Gateway key](/ai-gateway/#authentication). API requests need a
+1. [Create an AI Gateway key](https://developer.store.varity.so/dashboard/ai-gateway?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=connect-your-app-api-keys)
+   in the Developer Portal. API requests need a
    [paid balance](/ai-gateway/billing-and-keys/#how-you-are-charged).
 2. Save the key in your terminal. Put your own key between the quotes:
 
@@ -43,10 +46,34 @@ themselves.
    use `GET /v1/models` for this check: that list is public and answers with any
    key.
 
+4. Only for Python: make a virtual environment. It is a folder that keeps the
+   packages of one project apart from the rest of your computer.
+
+   ```bash
+   python3 -m venv .venv && source .venv/bin/activate
+   ```
+
 The examples use the model name `auto`, which lets Varity choose the model. See
 [Let Varity choose](/ai-gateway/models/#let-varity-choose-auto). To choose
 yourself, replace `auto` with an `id` from
 [the model list](/ai-gateway/models/).
+
+### On Windows
+
+In PowerShell, the same steps look like this:
+
+```powershell
+$env:VARITY_API_KEY = "<your AI Gateway key>"
+curl.exe https://ai.varity.app/v1/inference/policy -H "Authorization: Bearer $env:VARITY_API_KEY"
+
+# Only for Python:
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+Write every other `export NAME="value"` line on this page as
+`$env:NAME = "value"`, and `$VARITY_API_KEY` as `$env:VARITY_API_KEY`. Use
+`python` where this page says `python3`.
 
 ## OpenAI SDK
 
@@ -83,7 +110,7 @@ yourself, replace `auto` with an `id` from
     pip install openai
     ```
 
-    Save as `hello.py` and run `python hello.py`:
+    Save as `hello.py` and run `python3 hello.py`:
 
     ```python
     import os
@@ -151,7 +178,7 @@ model name from Varity.
     pip install anthropic
     ```
 
-    Save as `hello.py` and run `python hello.py`:
+    Save as `hello.py` and run `python3 hello.py`:
 
     ```python
     import os
@@ -183,7 +210,8 @@ See [Messages](/ai-gateway/compatibility/#messages) for the supported fields.
 ## Codex CLI
 
 Add this to `~/.codex/config.toml`. The first two lines go at the top of the
-file, above any line in `[brackets]`:
+file, above any line in `[brackets]`. If the file already has a `model` or
+`model_provider` line, replace it:
 
 ```toml
 model = "auto"
@@ -203,10 +231,11 @@ Then start Codex in the terminal where you saved the key:
 codex
 ```
 
-**When it works,** Codex answers, edits files and runs commands as usual. It
-also shows a warning such as ``Model metadata for `auto` not found``. Codex does
-not have this name in its own model list. In our test it still finished the
-work.
+**When it works,** Codex answers, edits files and runs commands. It also shows a
+warning such as ``Model metadata for `auto` not found``. Codex does not have this
+name in its own model list. In our test it still finished the work.
+
+Codex's own web search does not work through Varity.
 
 ## Claude Code
 
@@ -214,21 +243,29 @@ work.
 export ANTHROPIC_BASE_URL="https://ai.varity.app"
 export ANTHROPIC_AUTH_TOKEN="$VARITY_API_KEY"
 export ANTHROPIC_MODEL=auto
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=auto
 claude
 ```
 
-<Aside type="caution" title="Always set a model">
-Without a model setting, Claude Code uses the model that Claude Code itself
+Claude Code uses two models, and each has its own setting:
+
+- `ANTHROPIC_MODEL` sets the model that answers you and does the work.
+- `ANTHROPIC_DEFAULT_HAIKU_MODEL` sets the smaller model for background work. It
+  is also the model you get for the name `haiku`.
+
+<Aside type="caution" title="Set both models">
+Without these settings, Claude Code uses the models that Claude Code itself
 chooses. That can cost much more. It sends a long prompt with every request, so
-even a one-word answer from a large model has a noticeable price. Set
-`ANTHROPIC_MODEL=auto`, or name a model whose price you have checked.
+even a one-word answer from a large model has a noticeable price. Set both to
+`auto`, or name models whose prices you have checked.
 </Aside>
 
-**When it works,** Claude Code answers, edits files and runs commands as usual.
-Two things look different:
+**When it works,** Claude Code answers, edits files and runs commands. Three
+things are different:
 
 - It can print a line that starts with `[claude-code:unrecognized_model]`. This
   is not a fault: Claude Code does not know the name `auto`, and works anyway.
+- Claude Code's own web search does not work through Varity.
 - The cost that Claude Code shows is its own estimate, not the Varity price. To
   see what you paid, read
   [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
@@ -286,8 +323,8 @@ fill in:
 | API key | Your AI Gateway key |
 | Model | `auto`, or an `id` from [`GET /v1/models`](https://ai.varity.app/v1/models) |
 
-If the app only offers a list of models to pick from, `auto` is not in it,
-because `auto` is not one model. Type the name, or pick a model from the list.
+If the app shows a list of models, type `auto` yourself, or pick a model from the
+list. The list [does not show `auto`](/ai-gateway/models/#let-varity-choose-auto).
 
 **When it works,** the app answers, and the request appears in
 [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
@@ -299,11 +336,15 @@ does not offer gets an error for that part. Check
 
 | You see | What to do |
 |---------|------------|
-| `401 authentication_required` | The key is missing, mistyped, revoked or expired. Run the key check above. |
+| `401` | The key is missing, mistyped, revoked or expired. Run the key check above. |
 | `402` | Your balance or plan does not cover the request. See [Billing and Keys](/ai-gateway/billing-and-keys/#how-you-are-charged). |
-| `404` with `the path repeats /v1` | The base URL has `/v1` where the app adds it again. Use the address without `/v1` for Anthropic clients. |
-| `404 model_not_found` | The model name is not in [the model list](/ai-gateway/models/). |
+| `404` with `the path repeats /v1` | The base URL has `/v1`, and the app adds it again. Use the [base URL](#base-url) for your app. |
+| `404` with only `Route not found.` | The `/v1` at the end of the [base URL](#base-url) can be missing. Or the app needs a part of the API that [Varity does not offer](/ai-gateway/compatibility/#endpoints). |
+| `404` with `model does not exist` | The model name is not in [the model list](/ai-gateway/models/). |
 | `400` that names a field | The app sent something Varity does not support. See [Request Fields](/ai-gateway/compatibility/#request-fields). |
+
+[Error Codes](/ai-gateway/compatibility/#error-codes) lists every error. To ask
+for help, send us the `x-request-id` header of the answer.
 
 ## Tested Versions
 

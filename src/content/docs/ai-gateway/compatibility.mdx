@@ -85,7 +85,7 @@ creation, not stored-response retrieval or background jobs.
 `POST /v1/responses` takes the same models, routing, limits and billing as chat
 completions. Send `model` and `input`; `input` can be text or a list of message,
 function-call, function-result and reasoning items. Reasoning items are accepted
-and dropped. A function result is text; an image there is refused.
+and dropped.
 
 Responses are stateless. Send the full conversation in `input` on each request:
 `store: true`, chaining through `previous_response_id`, and `background: true`
@@ -113,13 +113,13 @@ the request is refused. To search the web, use
 | `metadata`, `client_metadata`, `service_tier`, `truncation`, `stream_options`, `prompt_cache_retention`, `prompt_cache_options` | Accepted, but they do nothing. An input that is too long is refused, never shortened |
 | `top_k` | Returns `400`. Send it on `/v1/chat/completions` |
 
-Any other field returns `400` and names the field.
+A field that Varity does not support returns `400`, and the error names it.
 
 ## Messages
 
 `POST /v1/messages` takes an Anthropic Messages request. It works with every chat
-model in the catalog, not only Claude models. Set the base URL of an Anthropic
-client to `https://ai.varity.app`, without `/v1`. Send your key as
+model in the catalog, not only Claude models. Anthropic clients need their own
+[base URL](/ai-gateway/connect-your-app/#base-url). Send your key as
 `Authorization: Bearer` or in the `x-api-key` header.
 
 **Supported:**
@@ -146,10 +146,9 @@ and for a shorter time than you marked.
 
 - tools that Anthropic runs, such as its web search tool: any tool without an
   `input_schema`
-- an image inside a `tool_result`
 - any other kind of content block, such as `document`
 - `output_config.format` on a model that does not support it
-- any other field, which the error names
+- a field that Varity does not support; the error names it
 
 An error on this route has Anthropic's shape:
 `{ "type": "error", "error": { "type": …, "message": … } }`.
@@ -253,8 +252,9 @@ answer, ask for it in the prompt.
 
 ## Errors
 
-The error envelope matches OpenAI's shape and adds two fields. (On
-`/v1/messages`, errors have [Anthropic's shape](#messages) instead.)
+The error envelope matches OpenAI's shape and adds two fields. Errors on
+`/v1/messages` have [Anthropic's shape](#messages) instead, with no `code` and no
+`retryable`. There, use the HTTP status and the `x-request-id` header.
 
 ```json
 {
@@ -285,8 +285,9 @@ failure and where in the request's life it happened:
 
 ### Error Codes
 
-Branch on `code`. `error.retryable` is on every body and is authoritative for
-that response; the column below is what the gateway publishes today.
+Branch on `code`. `error.retryable` is authoritative for that response; the column
+below is what the gateway publishes today. On `/v1/messages` you get neither, so
+use the HTTP status.
 
 **Varity refused the request** (`failure_domain: "varity_projection"`):
 
@@ -305,8 +306,8 @@ that response; the column below is what the gateway publishes today.
 | `privacy_route_unavailable` | `403` | no | No model or route that can do this request meets the required privacy level. |
 | `web_search_unavailable` | `503` | no | `/v1/web/search` found no web search model at your account's privacy floor. |
 | `web_fetch_blocked` | `403` | no | `/v1/web/fetch` was asked for an address that is not public. |
-| `web_fetch_unsupported_type` | `415` | no | The fetched page is not HTML, plain text, Markdown or JSON. |
-| `web_fetch_limit_exceeded` | `502`, `504` | no | The page is over 2 MB, redirects more than three times, or cannot be found (`502`), or takes longer than 10 seconds (`504`). |
+| `web_fetch_unsupported_type` | `415` | no | The page is not a type that [web fetch](/ai-gateway/endpoints/#post-v1webfetch) reads. |
+| `web_fetch_limit_exceeded` | `502`, `504` | no | `502`: the page is over a [web fetch limit](/ai-gateway/endpoints/#post-v1webfetch), or its host name cannot be found. `504`: the page took too long. |
 | `duplicate_request` | `409` | no | The idempotency identity was already admitted. |
 | `request_cancelled` | `499`, `408` | no | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it. |
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes. Closing the connection does not cancel a streamed chat request that has already been sent to the model: Varity reads the answer to its end and charges the tokens the model generated, delivered or not. Set `max_tokens` to bound that cost. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |

@@ -266,7 +266,8 @@ you combine `stream: true` with `tools`. See
 ## Errors
 
 Errors use the OpenAI error envelope, with two Varity additions: `retryable` and
-`request_id`. Quote `request_id` in any support request. The envelope, the
+`request_id`. (`/v1/messages` uses
+[Anthropic's shape](/ai-gateway/compatibility/#messages).) Quote `request_id` in any support request. The envelope, the
 `x-request-id` header, and every error code are on
 [Compatibility](/ai-gateway/compatibility/#errors).
 
@@ -511,7 +512,7 @@ creation, not stored-response retrieval or background jobs.
 `POST /v1/responses` takes the same models, routing, limits and billing as chat
 completions. Send `model` and `input`; `input` can be text or a list of message,
 function-call, function-result and reasoning items. Reasoning items are accepted
-and dropped. A function result is text; an image there is refused.
+and dropped.
 
 Responses are stateless. Send the full conversation in `input` on each request:
 `store: true`, chaining through `previous_response_id`, and `background: true`
@@ -539,13 +540,13 @@ the request is refused. To search the web, use
 | `metadata`, `client_metadata`, `service_tier`, `truncation`, `stream_options`, `prompt_cache_retention`, `prompt_cache_options` | Accepted, but they do nothing. An input that is too long is refused, never shortened |
 | `top_k` | Returns `400`. Send it on `/v1/chat/completions` |
 
-Any other field returns `400` and names the field.
+A field that Varity does not support returns `400`, and the error names it.
 
 ## Messages
 
 `POST /v1/messages` takes an Anthropic Messages request. It works with every chat
-model in the catalog, not only Claude models. Set the base URL of an Anthropic
-client to `https://ai.varity.app`, without `/v1`. Send your key as
+model in the catalog, not only Claude models. Anthropic clients need their own
+[base URL](/ai-gateway/connect-your-app/#base-url). Send your key as
 `Authorization: Bearer` or in the `x-api-key` header.
 
 **Supported:**
@@ -572,10 +573,9 @@ and for a shorter time than you marked.
 
 - tools that Anthropic runs, such as its web search tool: any tool without an
   `input_schema`
-- an image inside a `tool_result`
 - any other kind of content block, such as `document`
 - `output_config.format` on a model that does not support it
-- any other field, which the error names
+- a field that Varity does not support; the error names it
 
 An error on this route has Anthropic's shape:
 `{ "type": "error", "error": { "type": …, "message": … } }`.
@@ -677,8 +677,9 @@ answer, ask for it in the prompt.
 
 ## Errors
 
-The error envelope matches OpenAI's shape and adds two fields. (On
-`/v1/messages`, errors have [Anthropic's shape](#messages) instead.)
+The error envelope matches OpenAI's shape and adds two fields. Errors on
+`/v1/messages` have [Anthropic's shape](#messages) instead, with no `code` and no
+`retryable`. There, use the HTTP status and the `x-request-id` header.
 
 ```json
 {
@@ -709,8 +710,9 @@ failure and where in the request's life it happened:
 
 ### Error Codes
 
-Branch on `code`. `error.retryable` is on every body and is authoritative for
-that response; the column below is what the gateway publishes today.
+Branch on `code`. `error.retryable` is authoritative for that response; the column
+below is what the gateway publishes today. On `/v1/messages` you get neither, so
+use the HTTP status.
 
 **Varity refused the request** (`failure_domain: "varity_projection"`):
 
@@ -729,8 +731,8 @@ that response; the column below is what the gateway publishes today.
 | `privacy_route_unavailable` | `403` | no | No model or route that can do this request meets the required privacy level. |
 | `web_search_unavailable` | `503` | no | `/v1/web/search` found no web search model at your account's privacy floor. |
 | `web_fetch_blocked` | `403` | no | `/v1/web/fetch` was asked for an address that is not public. |
-| `web_fetch_unsupported_type` | `415` | no | The fetched page is not HTML, plain text, Markdown or JSON. |
-| `web_fetch_limit_exceeded` | `502`, `504` | no | The page is over 2 MB, redirects more than three times, or cannot be found (`502`), or takes longer than 10 seconds (`504`). |
+| `web_fetch_unsupported_type` | `415` | no | The page is not a type that [web fetch](/ai-gateway/endpoints/#post-v1webfetch) reads. |
+| `web_fetch_limit_exceeded` | `502`, `504` | no | `502`: the page is over a [web fetch limit](/ai-gateway/endpoints/#post-v1webfetch), or its host name cannot be found. `504`: the page took too long. |
 | `duplicate_request` | `409` | no | The idempotency identity was already admitted. |
 | `request_cancelled` | `499`, `408` | no | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it. |
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes. Closing the connection does not cancel a streamed chat request that has already been sent to the model: Varity reads the answer to its end and charges the tokens the model generated, delivered or not. Set `max_tokens` to bound that cost. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
@@ -859,17 +861,20 @@ Description: Copy the setup for the OpenAI SDK, the Anthropic SDK, Codex CLI, Cl
 
 Every app needs the same three things: a base URL, a key, and a model name.
 
+## Base URL
+
 | Your app | Base URL |
 |----------|----------|
 | OpenAI SDK, Codex CLI, Vercel AI SDK, other OpenAI-compatible apps | `https://ai.varity.app/v1` |
 | Anthropic SDK, Claude Code | `https://ai.varity.app` |
 
-The second address has no `/v1` at the end, because Anthropic clients add it
-themselves.
+The base URL is the address your app sends its requests to. The second one has no
+`/v1` at the end, because Anthropic clients add it themselves.
 
 ## Before You Start
 
-1. [Create an AI Gateway key](/ai-gateway/#authentication). API requests need a
+1. [Create an AI Gateway key](https://developer.store.varity.so/dashboard/ai-gateway?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=connect-your-app-api-keys)
+   in the Developer Portal. API requests need a
    [paid balance](/ai-gateway/billing-and-keys/#how-you-are-charged).
 2. Save the key in your terminal. Put your own key between the quotes:
 
@@ -888,10 +893,34 @@ themselves.
    use `GET /v1/models` for this check: that list is public and answers with any
    key.
 
+4. Only for Python: make a virtual environment. It is a folder that keeps the
+   packages of one project apart from the rest of your computer.
+
+   ```bash
+   python3 -m venv .venv && source .venv/bin/activate
+   ```
+
 The examples use the model name `auto`, which lets Varity choose the model. See
 [Let Varity choose](/ai-gateway/models/#let-varity-choose-auto). To choose
 yourself, replace `auto` with an `id` from
 [the model list](/ai-gateway/models/).
+
+### On Windows
+
+In PowerShell, the same steps look like this:
+
+```powershell
+$env:VARITY_API_KEY = "<your AI Gateway key>"
+curl.exe https://ai.varity.app/v1/inference/policy -H "Authorization: Bearer $env:VARITY_API_KEY"
+
+# Only for Python:
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+Write every other `export NAME="value"` line on this page as
+`$env:NAME = "value"`, and `$VARITY_API_KEY` as `$env:VARITY_API_KEY`. Use
+`python` where this page says `python3`.
 
 ## OpenAI SDK
 
@@ -926,7 +955,7 @@ yourself, replace `auto` with an `id` from
     pip install openai
     ```
 
-    Save as `hello.py` and run `python hello.py`:
+    Save as `hello.py` and run `python3 hello.py`:
 
     ```python
     import os
@@ -989,7 +1018,7 @@ model name from Varity.
     pip install anthropic
     ```
 
-    Save as `hello.py` and run `python hello.py`:
+    Save as `hello.py` and run `python3 hello.py`:
 
     ```python
     import os
@@ -1018,7 +1047,8 @@ See [Messages](/ai-gateway/compatibility/#messages) for the supported fields.
 ## Codex CLI
 
 Add this to `~/.codex/config.toml`. The first two lines go at the top of the
-file, above any line in `[brackets]`:
+file, above any line in `[brackets]`. If the file already has a `model` or
+`model_provider` line, replace it:
 
 ```toml
 model = "auto"
@@ -1038,10 +1068,11 @@ Then start Codex in the terminal where you saved the key:
 codex
 ```
 
-**When it works,** Codex answers, edits files and runs commands as usual. It
-also shows a warning such as ``Model metadata for `auto` not found``. Codex does
-not have this name in its own model list. In our test it still finished the
-work.
+**When it works,** Codex answers, edits files and runs commands. It also shows a
+warning such as ``Model metadata for `auto` not found``. Codex does not have this
+name in its own model list. In our test it still finished the work.
+
+Codex's own web search does not work through Varity.
 
 ## Claude Code
 
@@ -1049,19 +1080,27 @@ work.
 export ANTHROPIC_BASE_URL="https://ai.varity.app"
 export ANTHROPIC_AUTH_TOKEN="$VARITY_API_KEY"
 export ANTHROPIC_MODEL=auto
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=auto
 claude
 ```
 
-Without a model setting, Claude Code uses the model that Claude Code itself
-chooses. That can cost much more. It sends a long prompt with every request, so
-even a one-word answer from a large model has a noticeable price. Set
-`ANTHROPIC_MODEL=auto`, or name a model whose price you have checked.
+Claude Code uses two models, and each has its own setting:
 
-**When it works,** Claude Code answers, edits files and runs commands as usual.
-Two things look different:
+- `ANTHROPIC_MODEL` sets the model that answers you and does the work.
+- `ANTHROPIC_DEFAULT_HAIKU_MODEL` sets the smaller model for background work. It
+  is also the model you get for the name `haiku`.
+
+Without these settings, Claude Code uses the models that Claude Code itself
+chooses. That can cost much more. It sends a long prompt with every request, so
+even a one-word answer from a large model has a noticeable price. Set both to
+`auto`, or name models whose prices you have checked.
+
+**When it works,** Claude Code answers, edits files and runs commands. Three
+things are different:
 
 - It can print a line that starts with `[claude-code:unrecognized_model]`. This
   is not a fault: Claude Code does not know the name `auto`, and works anyway.
+- Claude Code's own web search does not work through Varity.
 - The cost that Claude Code shows is its own estimate, not the Varity price. To
   see what you paid, read
   [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
@@ -1117,8 +1156,8 @@ fill in:
 | API key | Your AI Gateway key |
 | Model | `auto`, or an `id` from [`GET /v1/models`](https://ai.varity.app/v1/models) |
 
-If the app only offers a list of models to pick from, `auto` is not in it,
-because `auto` is not one model. Type the name, or pick a model from the list.
+If the app shows a list of models, type `auto` yourself, or pick a model from the
+list. The list [does not show `auto`](/ai-gateway/models/#let-varity-choose-auto).
 
 **When it works,** the app answers, and the request appears in
 [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
@@ -1130,11 +1169,15 @@ does not offer gets an error for that part. Check
 
 | You see | What to do |
 |---------|------------|
-| `401 authentication_required` | The key is missing, mistyped, revoked or expired. Run the key check above. |
+| `401` | The key is missing, mistyped, revoked or expired. Run the key check above. |
 | `402` | Your balance or plan does not cover the request. See [Billing and Keys](/ai-gateway/billing-and-keys/#how-you-are-charged). |
-| `404` with `the path repeats /v1` | The base URL has `/v1` where the app adds it again. Use the address without `/v1` for Anthropic clients. |
-| `404 model_not_found` | The model name is not in [the model list](/ai-gateway/models/). |
+| `404` with `the path repeats /v1` | The base URL has `/v1`, and the app adds it again. Use the [base URL](#base-url) for your app. |
+| `404` with only `Route not found.` | The `/v1` at the end of the [base URL](#base-url) can be missing. Or the app needs a part of the API that [Varity does not offer](/ai-gateway/compatibility/#endpoints). |
+| `404` with `model does not exist` | The model name is not in [the model list](/ai-gateway/models/). |
 | `400` that names a field | The app sent something Varity does not support. See [Request Fields](/ai-gateway/compatibility/#request-fields). |
+
+[Error Codes](/ai-gateway/compatibility/#error-codes) lists every error. To ask
+for help, send us the `x-request-id` header of the answer.
 
 ## Tested Versions
 
@@ -1241,7 +1284,7 @@ Varity-specific options go in `varity_extensions`:
 
 | Field | Effect |
 |-------|--------|
-| `web_search` | Ground the answer in a live web search, on models with `capabilities.web_search`. |
+| `web_search` | Ground the answer in a live web search, on models with `capabilities.web_search`. Adds a [fixed fee](/ai-gateway/models/#pricing) to the token price. |
 | `x_search` | Ground the answer in a search of X (Twitter), on models with `capabilities.x_search`. |
 | `web_scraping` | Read up to 5 pages linked from the latest user message. Each page that is read adds a fee. Refused when the model cannot read links. |
 | `privacy_floor` | Tighten, never loosen, the account privacy floor for this request. |
@@ -1314,8 +1357,8 @@ curl https://ai.varity.app/v1/web/search \
 
 Varity chooses the model, and `model` in the answer names it. Each entry in
 `results` has a `title`, `url`, `snippet` and `date`; `snippet` and `date` can be
-`null`. An empty list means the search reported no sources. The search is charged
-like a chat request.
+`null`. An empty list means the search reported no sources. You pay the model's
+token price plus a [fixed fee for each search](/ai-gateway/models/#pricing).
 
 When no web search model meets your `privacy_floor`, the request is refused with
 `403 privacy_route_unavailable`. `tee` is always refused, because a web search
@@ -1334,8 +1377,9 @@ curl https://ai.varity.app/v1/web/fetch \
 
 The answer has `url`, `title`, `text`, `truncated` and up to five `images` as web
 addresses. `truncated` is `true` when the text was cut at 200,000 characters. The
-page must be HTML, plain text, Markdown or JSON, at most 2 MB, and answer within
-10 seconds. Addresses that are not public are refused. The errors are on
+page must be HTML, plain text, Markdown or JSON, at most 2 MB, redirect at most
+three times, and answer within 10 seconds. Addresses that are not public are
+refused. The errors are on
 [Compatibility](/ai-gateway/compatibility/#error-codes).
 
 ### `POST /v1/embeddings`
@@ -2077,6 +2121,11 @@ These are the rates for requests sent with an inference key: the provider's
 cost plus 5%, with cached-input discounts passed through. Chat and Build in the
 Developer Portal are charged to the same balance, have no per-action price, and
 are not priced from this field.
+
+**Web search costs extra.** Each web search request adds a fixed fee to the token
+price. The fee is not part of `customer_pricing`. To see what a request cost in
+total, read `customer_charge.amount_usd` in
+[`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
 
 Input and output prices both vary widely across the catalog and change with it,
 so read `customer_pricing` per model instead of carrying a range from this page.
