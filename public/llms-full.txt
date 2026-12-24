@@ -957,30 +957,58 @@ model name from Varity.
 
 ## Anthropic SDK
 
-```bash
-pip install anthropic
-```
+  **JavaScript:**
 
-Save as `hello.py` and run `python hello.py`:
+    ```bash
+    npm install @anthropic-ai/sdk
+    ```
 
-```python
-import os
-from anthropic import Anthropic
+    Save as `hello.mjs` and run `node hello.mjs`:
 
-client = Anthropic(
-    base_url="https://ai.varity.app",
-    api_key=os.environ["VARITY_API_KEY"],
-)
+    ```javascript
+    import Anthropic from "@anthropic-ai/sdk";
 
-answer = client.messages.create(
-    model="auto",
-    max_tokens=200,
-    messages=[{"role": "user", "content": "Reply with only the word pong."}],
-)
+    const client = new Anthropic({
+      baseURL: "https://ai.varity.app",
+      apiKey: process.env.VARITY_API_KEY,
+    });
 
-print(answer.content[0].text)
-print(answer.model)
-```
+    const answer = await client.messages.create({
+      model: "auto",
+      max_tokens: 200,
+      messages: [{ role: "user", content: "Reply with only the word pong." }],
+    });
+
+    console.log(answer.content[0].text);
+    console.log(answer.model);
+    ```
+
+  **Python:**
+
+    ```bash
+    pip install anthropic
+    ```
+
+    Save as `hello.py` and run `python hello.py`:
+
+    ```python
+    import os
+    from anthropic import Anthropic
+
+    client = Anthropic(
+        base_url="https://ai.varity.app",
+        api_key=os.environ["VARITY_API_KEY"],
+    )
+
+    answer = client.messages.create(
+        model="auto",
+        max_tokens=200,
+        messages=[{"role": "user", "content": "Reply with only the word pong."}],
+    )
+
+    print(answer.content[0].text)
+    print(answer.model)
+    ```
 
 **When it works,** you see `pong`, then the name of the model that answered.
 
@@ -1032,8 +1060,8 @@ even a one-word answer from a large model has a noticeable price. Set
 **When it works,** Claude Code answers, edits files and runs commands as usual.
 Two things look different:
 
-- It can warn that it does not know the model `auto`. In our test it still
-  finished the work.
+- It can print a line that starts with `[claude-code:unrecognized_model]`. This
+  is not a fault: Claude Code does not know the name `auto`, and works anyway.
 - The cost that Claude Code shows is its own estimate, not the Varity price. To
   see what you paid, read
   [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
@@ -1117,6 +1145,7 @@ and with one named model:
 |--------|---------|
 | OpenAI SDK for JavaScript (`openai`) | 7.82.1 |
 | OpenAI SDK for Python (`openai`) | 3.76.1 |
+| Anthropic SDK for JavaScript (`@anthropic-ai/sdk`) | 1.25.0 |
 | Anthropic SDK for Python (`anthropic`) | 2.25.0 |
 | Codex CLI | 0.179.0 |
 | Claude Code | 2.1.353 |
