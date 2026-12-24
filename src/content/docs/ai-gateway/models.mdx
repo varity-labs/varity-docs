@@ -1,6 +1,6 @@
 ---
 title: AI Gateway Models
-description: Ids, makers, modalities, context windows, completion limits, tool-calling and streaming support, and per-unit pricing in the live Varity AI Gateway model catalog.
+description: Read the live Varity AI Gateway model catalog, let Varity choose a model with auto, and see which models are leaving and what replaces them.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -22,10 +22,11 @@ curl https://ai.varity.app/v1/models
 `GET /v1/models` is public and needs no API key. It returns an OpenAI-shaped
 `{ "object": "list", "data": [...] }` response plus a top-level
 `privacy_scope`, the privacy floor the public catalog is projected at
-(`"anonymized"` on this unauthenticated route). Varity adds fields OpenAI does
-not return on each entry: `display_name`, `maker`, `capabilities`,
-`context_window`, `max_completion_tokens`, `privacy`, `privacy_routes`,
-`availability`, `refreshed_at`, and `customer_pricing`.
+(`"anonymized"` on this unauthenticated route), and `refreshed_at`. Varity adds
+fields OpenAI does not return on each entry: `display_name`, `maker`,
+`capabilities`, `context_window`, `max_completion_tokens`, `privacy`,
+`privacy_routes`, `availability`, `refreshed_at`, and `customer_pricing`. A
+model that is leaving also has [`deprecation`](#when-a-model-leaves-the-catalog).
 
 <Aside type="tip" icon="approve-check">
 Do not hardcode the catalog. Resolve models at runtime from `/v1/models` and read
@@ -44,12 +45,16 @@ for what the other statuses mean.
 
 Pass an entry's `id` verbatim as the `model` field of a request on the matching
 route. Ids are readable human slugs, for example `glm-5-2`, `llama-3-3-70b`, and
-`gpt-4o`. `display_name` is a separate human label, not an identifier.
+`gpt-6-luna`. `display_name` is a separate human label, not an identifier.
 
 `maker` says who built the model, never who serves it (`owned_by` is always
-`varity`). It carries a stable slug `key` and a human `label`; the key is
-`unreported`, with the label `Maker not published`, when no maker evidence was
-observed.
+`varity`). It has a stable `key` for your code and a `label` to show to people.
+Two labels are not company names:
+
+- **Community model** (`community`): a person or group made this model and
+  publishes it only under a user name, without a company name.
+- **Maker not confirmed yet** (`unreported`): Varity has not confirmed who built
+  this model.
 
 Prices are in USD. Each model's `customer_pricing` tells you how to price a request. The
 `unit` differs by modality: see [Pricing](#pricing) below.
@@ -66,8 +71,8 @@ Each entry in `data` carries these Varity fields:
 |-------|------|-------|
 | `id` | string | Pass this as `model` in a request |
 | `display_name` | string | Human label only, never an identifier |
-| `maker.key` | string | Stable slug of who built the model, for example `zai`; `unreported` when unknown |
-| `maker.label` | string | Human maker label, for example `Z.ai` |
+| `maker.key` | string | Stable slug of who built the model, for example `zai`; `community` or `unreported` when there is no confirmed company |
+| `maker.label` | string | Name to show for the maker, for example `Z.ai`, `Community model` or `Maker not confirmed yet` |
 | `capabilities.input_modalities` | array | What a request may carry: `text`, `image`, `document`, `audio`, `video`. A model without `document` rejects a `document` content part with `400 input_modality_unsupported` |
 | `capabilities.output_modalities` | array | What the model produces: `text`, `embedding`, `image`, `audio`, `video` |
 | `capabilities.video` | object | For video models, check the model type, durations, resolutions, aspect ratios, and audio options |
@@ -77,12 +82,16 @@ Each entry in `data` carries these Varity fields:
 | `capabilities.max_documents_per_message` | integer | The most `document` parts one message may carry, counted per message (images do not count); above it the request is refused with `400 too_many_documents`. Absent means no bound is published |
 | `capabilities.streaming` | boolean | `true` when the model accepts `stream: true`; read it per model |
 | `capabilities.streaming_tool_calls` | boolean | `true` when the model streams tool-call deltas; read it per model. Like every proven flag, absent means unknown, not unsupported |
+| `capabilities.structured_outputs` | boolean | `true` when the model can follow a JSON schema you send |
+| `capabilities.reasoning_effort` | boolean | `true` when the model accepts the strict thinking control `reasoning_effort` |
+| `capabilities.web_search` | boolean | `true` when the model can search the web for its answer |
 | `capabilities.transcription` | boolean | `true` when `POST /v1/audio/transcriptions` accepts the model |
 | `capabilities.speech` | boolean | `true` when `POST /v1/audio/speech` accepts the model; `speech_formats` lists its output formats |
 | `context_window` | integer | Total tokens, input plus output |
 | `max_completion_tokens` | integer | Ceiling on generated tokens |
 | `privacy` | string | Routing privacy class: `"anonymized"`, `"private"` or `"tee"` |
-| `privacy_routes` | array | Route set matching `privacy` |
+| `privacy_routes` | array | Every privacy class that can serve this model. Varity uses the strongest first; a weaker one serves only when your privacy floor allows it |
+| `deprecation` | object | Present only while the model is leaving. See [When a model leaves the catalog](#when-a-model-leaves-the-catalog). |
 | `confidential` | object | Present on confidential models. See the fields below. |
 | `availability.status` | string | The public catalog lists models marked `"available"` or `"last_known_available"`. The `availability.observed_at` timestamp records the observation. |
 | `customer_pricing` | object | See below |
@@ -124,6 +133,44 @@ while a replica that has not yet seen one may still publish it, so two reads of
 incident. Treat `availability` as a strong hint, not a guarantee, and always
 handle `503 model_unavailable` at call time.
 </Aside>
+
+### When A Model Leaves The Catalog
+
+Models are retired over time. A model that will be removed has a `deprecation`
+field in `GET /v1/models`:
+
+```json
+"deprecation": {
+  "removes_at": "2027-01-14T00:00:00.000Z",
+  "replacement": "gpt-6-luna"
+}
+```
+
+- `removes_at` is when the model stops being served. Until then it works as
+  before, at its published price and privacy.
+- `replacement` is a suggested new model. It is present only when that model is
+  in the catalog. Its price and privacy can differ, so check them before you
+  switch.
+
+This command lists every model that is leaving. It needs `jq`:
+
+```bash
+curl -s https://ai.varity.app/v1/models \
+  | jq '.data[] | select(.deprecation) | {id, deprecation}'
+```
+
+After `removes_at`, a request for the old model does one of two things:
+
+- **Varity has reviewed a successor:** the successor answers. It is from the same
+  family, at least as private, and costs no more for typical use. The answer's
+  `model` names the successor, and the response header
+  `x-varity-model-replaced` names the old model.
+- **There is no reviewed successor:** the request fails with
+  `404 model_not_found`. A suggested `replacement` alone does not change this.
+
+Do not wait for the date. Change the model name in your app as soon as
+`deprecation` appears, and watch for the `x-varity-model-replaced` header in your
+logs.
 
 ### Pricing
 
@@ -172,6 +219,11 @@ cost plus 5%, with cached-input discounts passed through. Chat and Build in the
 Developer Portal are charged to the same balance, have no per-action price, and
 are not priced from this field.
 
+**Web search costs extra.** Each web search request adds a fixed fee to the token
+price. The fee is not part of `customer_pricing`. To see what a request cost in
+total, read `customer_charge.amount_usd` in
+[`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
+
 Input and output prices both vary widely across the catalog and change with it,
 so read `customer_pricing` per model instead of carrying a range from this page.
 
@@ -181,8 +233,84 @@ Context windows vary per model, and `max_completion_tokens` is a separate, much
 smaller ceiling on any single response. A large context window does not imply a
 large answer, so read both fields per model.
 
+## Let Varity Choose: `auto`
+
+Send `"model": "auto"` and Varity chooses the model for you. It works on
+`/v1/chat/completions`, `/v1/responses` and `/v1/messages`.
+
+```bash
+curl https://ai.varity.app/v1/chat/completions \
+  -H "Authorization: Bearer $VARITY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "auto",
+    "messages": [{ "role": "user", "content": "Say hello in one sentence." }]
+  }'
+```
+
+**How it chooses.** Varity keeps a short list of models that it has reviewed for
+each kind of request. It takes the first one that can do yours. A model that
+cannot use your tools, read your picture or document, search the web when you ask
+for it, or hold your long input is passed over. If no model can do the request,
+the request is refused.
+
+**Private models first.** Varity chooses models of the
+[`private` class](/ai-gateway/compatibility/#privacy-routing), and always stays
+within your privacy floor. If your key is limited to certain models, only those
+are used. When none of them is on Varity's own list, Varity uses the models your
+key allows, within your privacy floor.
+
+**If a model fails.** Varity tries the next one, but only when nothing has been
+sent to you yet.
+
+**What you see and pay.** The `model` field of the answer names the model that
+answered. You pay that model's price.
+
+**The choice can change.** Varity updates its lists as models come and go, so the
+same request can get a different model next month. If you need the same model
+every time, name it. A model that you name is never swapped for another one while
+it is in the catalog.
+
+`auto` is not an entry in `GET /v1/models`, because it is not one model.
+
+### Everyday Chat Or Work With Tools
+
+Without other settings, `auto` uses the list for building and coding work. For a
+chat app, ask for the chat list on `/v1/chat/completions`:
+
+```json
+{
+  "model": "auto",
+  "messages": [{ "role": "user", "content": "Help me plan a birthday party." }],
+  "varity_extensions": { "auto_profile": "chat" }
+}
+```
+
+A request with a picture or a document uses the list for that instead.
+
+### Ask For More Or Less Thinking
+
+Some models can think before they answer. More thinking can help with hard
+questions, but it takes longer and uses more tokens. Say what you prefer:
+
+| Route | Field |
+|-------|-------|
+| `/v1/chat/completions` | `"reasoning": { "effort": "low" }` |
+| `/v1/responses` | `"reasoning": { "effort": "low" }` |
+| `/v1/messages` | `"output_config": { "effort": "low" }` |
+
+The levels are `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`.
+This is a wish, not a rule. A model gets the nearest level it offers, and a model
+without levels ignores it. The request is never refused because of it. The same
+fields work with a model that you name.
+
+If the level must be followed exactly, send `reasoning_effort` on
+`/v1/chat/completions` instead. A model that does not offer that level then
+refuses the request, and `auto` passes over it.
+
 ## Picking A Model
 
+- **Not sure?** Use [`auto`](#let-varity-choose-auto).
 - **Need tool calling?** Read `capabilities.tool_calls` and `capabilities.streaming_tool_calls` per model, and see [Compatibility](/ai-gateway/compatibility/).
 - **Need a very large context?** Sort the live catalog by `context_window`. The Grok 4.20 entries (`grok-4-20`, `grok-4-20-multi-agent`) have the widest windows in the current catalog, but read the field rather than assuming.
 - **Cost sensitive?** Sort the live catalog by `customer_pricing.input` within one `unit`; rates change with the catalog, so do not rely on a named model.

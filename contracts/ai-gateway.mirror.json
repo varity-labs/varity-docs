@@ -551,7 +551,7 @@
           "security": [],
           "operationId": "retrieveInferenceModel",
           "summary": "Retrieve one admitted model",
-          "description": "One entry of the anonymous /v1/models catalog, by its Varity model id (OpenAI SDK models.retrieve). An id the catalog does not list answers 404 model_not_found.",
+          "description": "One entry of the anonymous /v1/models catalog, by its Varity model id (OpenAI SDK models.retrieve). A removed id that a reviewed successor serves answers with the successor, and the header x-varity-model-replaced names the removed id. Any other id the catalog does not list answers 404 model_not_found.",
           "parameters": [
             {
               "name": "model",
@@ -590,7 +590,7 @@
         "post": {
           "operationId": "createResponse",
           "summary": "Create a model response (OpenAI Responses contract)",
-          "description": "The OpenAI Responses request translated onto the chat route for every model chat serves: same routing, limits and billing. input is a string or message, function_call, function_call_output and reasoning items; function tools only. Varity stores no responses, so previous_response_id, store:true and background:true are refused by name. Streaming answers Responses SSE events (response.created ... response.completed); reasoning text arrives as a reasoning item where the supplier returns it.",
+          "description": "The OpenAI Responses request translated onto the chat route for every model chat serves: same routing, limits and billing. Varity stores no responses, so previous_response_id, store:true and background:true are refused by name. Streaming answers Responses SSE events (response.created ... response.completed); reasoning text arrives as a reasoning item where the supplier returns it.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -614,11 +614,42 @@
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "additionalProperties": false,
                   "required": [
                     "model",
                     "input"
                   ],
+                  "description": "Fields named here as \"accepted, not applied\" do nothing; each says what you lose. Every other field that is not in this schema is a 400 naming it. A null at the top level is the same as leaving the field out.",
                   "properties": {
+                    "metadata": {
+                      "description": "Accepted, not applied and not stored: it is not returned and cannot be searched later."
+                    },
+                    "service_tier": {
+                      "description": "Accepted, not applied: every request runs at the one default tier and price. The answer, and every chunk of a stream, then says \"default\"."
+                    },
+                    "truncation": {
+                      "description": "Accepted, not applied: an input over the model's context window is refused, never shortened."
+                    },
+                    "client_metadata": {
+                      "description": "Accepted, not applied and not stored: Codex's own session identifiers."
+                    },
+                    "stream_options": {
+                      "description": "Accepted, not applied: it only shapes how the stream is padded."
+                    },
+                    "prompt_cache_retention": {
+                      "description": "Accepted, not applied: where and how long a prompt is cached is the supplier's own rule. This can change the price of the prompt, not the answer."
+                    },
+                    "prompt_cache_options": {
+                      "description": "Accepted, not applied: where and how long a prompt is cached is the supplier's own rule. This can change the price of the prompt, not the answer. prewarm: true is a 400, because it asks for no output and Varity would generate and charge a full answer.",
+                      "properties": {
+                        "prewarm": {
+                          "enum": [
+                            false,
+                            null
+                          ]
+                        }
+                      }
+                    },
                     "model": {
                       "type": "string"
                     },
@@ -633,31 +664,142 @@
                             "type": "object"
                           }
                         }
-                      ]
+                      ],
+                      "description": "Text, or message, function_call, function_call_output and reasoning items. A function_call_output is text, or text and image parts; a file there is a 400. A model gets the images of a tool as user images after the last tool answer of the turn, each with its tool call id; they count as such. The output items of an answer can be sent back as they are, an item_reference to them cannot: a refusal is sent to the model as text, reasoning items are dropped."
                     },
                     "instructions": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "max_output_tokens": {
-                      "type": "integer",
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
                       "minimum": 1
                     },
+                    "temperature": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 2
+                    },
+                    "top_p": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 1
+                    },
                     "stream": {
-                      "type": "boolean"
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
                     },
                     "tools": {
-                      "type": "array",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "type": "object"
-                      }
+                      },
+                      "description": "function tools, and namespace tools that group them; a call to a grouped function comes back with its name and namespace. web_search is skipped when other tools are sent, so the answer has no web_search_call item, and is a 400 when it is the only tool. Every other built-in or custom tool is a 400."
+                    },
+                    "tool_choice": {
+                      "description": "none, auto, required, or {type:\"function\",name}, with namespace for a grouped function. A built-in tool cannot be forced."
+                    },
+                    "parallel_tool_calls": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
                     },
                     "reasoning": {
-                      "type": "object",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
                       "properties": {
                         "effort": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
-                      }
+                      },
+                      "description": "effort is how much the model should think. A preference, never a reason for a refusal: a model gets the nearest level it offers, and a model without levels ignores it. The answer's reasoning.effort is the level the model was given, or null when none was. summary is ignored."
+                    },
+                    "text": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "format is the output format (text, json_object or json_schema). verbosity is ignored: the answer can be longer or shorter than you asked for."
+                    },
+                    "include": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "reasoning.encrypted_content"
+                        ]
+                      },
+                      "description": "Only reasoning.encrypted_content is accepted, and no answer has such content. Log probabilities are not returned."
+                    },
+                    "user": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "safety_identifier": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    },
+                    "prompt_cache_key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "store": {
+                      "description": "Only false is accepted. Varity stores no answers, so leaving it out means nothing is stored either.",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "enum": [
+                        false,
+                        null
+                      ]
+                    },
+                    "background": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "enum": [
+                        false,
+                        null
+                      ]
+                    },
+                    "previous_response_id": {
+                      "type": "null"
                     }
                   }
                 }
@@ -709,7 +851,7 @@
         "post": {
           "operationId": "createAnthropicMessage",
           "summary": "Create a message (Anthropic Messages contract)",
-          "description": "The Anthropic Messages request translated onto the chat route for every model chat serves: same routing, privacy floor, limits and billing. system is a string or text blocks; messages carry text, image and tool_result/tool_use blocks; Anthropic tools map to OpenAI function tools. tool_choice accepts the string aliases and the object forms, including disable_parallel_tool_use. A non-streaming answer is an Anthropic message object. Stream true answers the Anthropic SSE sequence (message_start, content_block_start/delta/stop, message_delta, message_stop); message_start.model is the served model, not the requested alias. stop_sequences is refused 400 because the chat contract cannot report which sequence matched. The credential may be Authorization: Bearer or x-api-key. Errors use the Anthropic error body with the matching status.",
+          "description": "The Anthropic Messages request translated onto the chat route for every model chat serves: same routing, privacy floor, limits and billing. system is a string or text blocks; messages carry text, image and tool_result/tool_use blocks; Anthropic tools map to OpenAI function tools. tool_choice accepts the string aliases and the object forms, including disable_parallel_tool_use. A non-streaming answer is an Anthropic message object. Stream true answers the Anthropic SSE sequence (message_start, content_block_start/delta/stop, message_delta, message_stop); message_start.model is the served model, not the requested alias. stop_sequences is served, but the answer cannot say that one matched. The credential may be Authorization: Bearer or x-api-key. Errors use the Anthropic error body with the matching status. The request id is in the request-id header too. /v1/messages/count_tokens is not offered (404): the usage of an answer has the exact count.",
           "security": [
             {
               "VarityApiKey": []
@@ -751,6 +893,9 @@
               "headers": {
                 "X-Request-Id": {
                   "$ref": "#/components/headers/RequestId"
+                },
+                "Request-Id": {
+                  "$ref": "#/components/headers/RequestId"
                 }
               },
               "content": {
@@ -768,7 +913,15 @@
               }
             },
             "default": {
-              "description": "Anthropic error envelope: invalid_request_error, authentication_error, rate_limit_error or api_error, with the matching HTTP status",
+              "headers": {
+                "X-Request-Id": {
+                  "$ref": "#/components/headers/RequestId"
+                },
+                "Request-Id": {
+                  "$ref": "#/components/headers/RequestId"
+                }
+              },
+              "description": "Anthropic error envelope: the error type that Anthropic publishes for the HTTP status",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1726,7 +1879,7 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 100,
-                        "description": "Estimated from the supplier's P80 execution time; 100 when completed."
+                        "description": "Estimated from the supplier's P80 execution time; 100 once generated. Download when status is completed."
                       },
                       "created_at": {
                         "type": "integer"
@@ -2137,7 +2290,7 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 100,
-                        "description": "Estimated from the supplier's P80 execution time; 100 when completed."
+                        "description": "Estimated from the supplier's P80 execution time; 100 once generated. Download when status is completed."
                       },
                       "created_at": {
                         "type": "integer"
@@ -4654,6 +4807,9 @@
               "type": "string",
               "minLength": 1
             },
+            "index": {
+              "description": "Accepted and dropped when an answer is sent back."
+            },
             "type": {
               "const": "function"
             },
@@ -4672,6 +4828,9 @@
                 "arguments": {
                   "type": "string",
                   "description": "Untrusted JSON text supplied by the model."
+                },
+                "parsed_arguments": {
+                  "description": "Accepted and dropped when an answer is sent back."
                 }
               }
             }
@@ -4741,7 +4900,7 @@
                     },
                     "detail": {
                       "type": "string",
-                      "description": "OpenAI vision hint; accepted and ignored."
+                      "description": "auto, low, high or original: how closely the model looks at the image. Forwarded to models whose supplier reads it, where a higher level can use more prompt tokens; ignored elsewhere, as is any other value."
                     }
                   }
                 },
@@ -4794,6 +4953,41 @@
           "required": [
             "role"
           ],
+          "if": {
+            "properties": {
+              "role": {
+                "const": "assistant"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "content"
+            ],
+            "properties": {
+              "refusal": false,
+              "annotations": false,
+              "audio": false,
+              "function_call": false,
+              "parsed": false,
+              "tool_calls": false,
+              "content": {
+                "type": [
+                  "string",
+                  "array"
+                ],
+                "items": {
+                  "not": {
+                    "properties": {
+                      "type": {
+                        "const": "refusal"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "properties": {
             "role": {
               "type": "string",
@@ -4811,7 +5005,7 @@
               "description": "Accepted for client compatibility and normalized away; only a content part marker is forwarded."
             },
             "content": {
-              "description": "Plain text, or — for a user message — a typed parts array carrying images or documents. Required, except on an assistant message that carries tool_calls, where omitting it is the same as null (OpenAI).",
+              "description": "Plain text, or typed parts. A user message may carry text, images and documents; every other role carries text parts only, joined with a line break. Required, except on an assistant message, where omitting it is the same as null. An assistant message with null and no tool_calls is an empty answer.",
               "oneOf": [
                 {
                   "type": "string"
@@ -4823,10 +5017,52 @@
                   "type": "array",
                   "minItems": 1,
                   "items": {
-                    "$ref": "#/components/schemas/ContentPart"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/ContentPart"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "refusal"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "refusal"
+                          },
+                          "refusal": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "Assistant only: sent to the model as text."
+                      }
+                    ]
                   }
                 }
               ]
+            },
+            "refusal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Assistant only: what a client copies from an answer. A text here is sent to the model as what the assistant said, after content."
+            },
+            "annotations": {
+              "description": "Assistant only: what a client copies from an answer. Accepted and dropped: the model gets the text without its source links."
+            },
+            "parsed": {
+              "description": "Assistant only: what a client copies from an answer. Accepted and dropped: the SDK's own reading of content."
+            },
+            "audio": {
+              "type": "null",
+              "description": "Assistant only: what a client copies from an answer. An audio reference is a 400: send its transcript as content."
+            },
+            "function_call": {
+              "type": "null",
+              "description": "Assistant only: what a client copies from an answer. The deprecated form of a call is a 400: send tool_calls and a tool message."
             },
             "name": {
               "type": "string",
@@ -4837,7 +5073,10 @@
               "minLength": 1
             },
             "tool_calls": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
               "minItems": 1,
               "items": {
                 "$ref": "#/components/schemas/ToolCall"
@@ -4888,6 +5127,7 @@
         },
         "ChatCompletionRequest": {
           "type": "object",
+          "description": "Fields named here as \"accepted, not applied\" do nothing; each says what you lose. Every other field that is not in this schema is a 400 naming it. A null at the top level is the same as leaving the field out.",
           "additionalProperties": false,
           "required": [
             "model",
@@ -5008,6 +5248,41 @@
                 }
               ]
             },
+            "metadata": {
+              "description": "Accepted, not applied and not stored: it is not returned and cannot be searched later."
+            },
+            "service_tier": {
+              "description": "Accepted, not applied: every request runs at the one default tier and price. The answer, and every chunk of a stream, then says \"default\"."
+            },
+            "verbosity": {
+              "description": "Accepted, not applied: the answer can be longer or shorter than you asked for. Ask for the length in the prompt."
+            },
+            "prediction": {
+              "description": "Accepted, not applied: it can only make an answer faster, never different."
+            },
+            "prompt_cache_retention": {
+              "description": "Accepted, not applied: where and how long a prompt is cached is the supplier's own rule. This can change the price of the prompt, not the answer."
+            },
+            "prompt_cache_options": {
+              "description": "Accepted, not applied: where and how long a prompt is cached is the supplier's own rule. This can change the price of the prompt, not the answer. prewarm: true is a 400, because it asks for no output and Varity would generate and charge a full answer.",
+              "properties": {
+                "prewarm": {
+                  "enum": [
+                    false,
+                    null
+                  ]
+                }
+              }
+            },
+            "top_k": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 2147483647,
+              "description": "Choose each token from the k most likely ones. Sent on where the model's supplier reads it. On other models it is not applied, and the answer can differ from what you asked for."
+            },
             "user": {
               "description": "OpenAI's end-user field. Any string is accepted; it identifies the end user when neither X-Varity-End-User nor safety_identifier is sent (a value outside 1-64 printable characters is replaced by its digest). Never forwarded to a supplier. null is the same as absent.",
               "type": [
@@ -5023,14 +5298,29 @@
               ],
               "maxLength": 64
             },
-            "prompt_cache_key": {
-              "description": "Groups requests that share a prompt prefix so a supplier that routes on it can reuse its cache (see customer_pricing.cached_input). Varity replaces it with a key scoped to your account before forwarding, and forwards it only to routes that support prompt caching. null is the same as absent.",
+            "store": {
+              "description": "Only false is accepted. Varity stores no answers, so leaving it out means nothing is stored either.",
               "type": [
-                "string",
+                "boolean",
                 "null"
               ],
-              "minLength": 1,
-              "maxLength": 256
+              "enum": [
+                false,
+                null
+              ]
+            },
+            "modalities": {
+              "description": "Only [\"text\"] is accepted. For audio use /v1/audio/speech.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
             },
             "n": {
               "description": "Only 1 is supported; any other value is rejected.",
@@ -5068,6 +5358,45 @@
               ],
               "maxProperties": 0
             },
+            "reasoning": {
+              "description": "How much the model should think. A preference, never a reason for a refusal: a model gets the nearest level it offers, and a model without levels ignores it. `enabled: false` or `effort: \"none\"` asks for no thinking, honoured where the model can turn it off. For a level that must be honoured or refused, send reasoning_effort, which wins when both are sent.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "effort": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "none, minimal, low, medium, high, xhigh or max. Another value is ignored."
+                },
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "true alone means medium."
+                },
+                "max_tokens": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Read as the level nearest to its share of the output limit. It is not a separate limit: max_completion_tokens bounds thinking and answer together."
+                }
+              }
+            },
+            "prompt_cache_key": {
+              "description": "Groups requests that share a prompt prefix so a supplier that routes on it can reuse its cache (see customer_pricing.cached_input). Varity replaces it with a key scoped to your account before forwarding, and forwards it only to routes that support prompt caching. null is the same as absent.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1,
+              "maxLength": 256
+            },
             "stream_options": {
               "description": "OpenAI streaming options. With include_usage true, the stream ends with one usage chunk whose choices array is empty, before data: [DONE]. Without it, no empty-choices chunk is sent. Billing uses the provider-reported usage either way.",
               "type": "object",
@@ -5075,11 +5404,14 @@
               "properties": {
                 "include_usage": {
                   "type": "boolean"
+                },
+                "include_obfuscation": {
+                  "description": "Accepted, not applied."
                 }
               }
             },
             "reasoning_effort": {
-              "description": "Portable reasoning control, honoured on models whose capabilities.reasoning_effort is supported. Which values a model accepts is per model; a value the model does not list is refused before any upstream call. Omitting it means the model default.",
+              "description": "Strict reasoning control (reasoning is the preference), honoured on models whose capabilities.reasoning_effort is supported. Which values a model accepts is per model; a value the model does not list is refused before any upstream call. Omitting it means the model default.",
               "type": "string",
               "enum": [
                 "none",
@@ -5093,7 +5425,7 @@
             },
             "tools": {
               "type": "array",
-              "minItems": 1,
+              "description": "An empty array is the same as no tools.",
               "maxItems": 20000,
               "items": {
                 "$ref": "#/components/schemas/Tool"
@@ -5179,14 +5511,15 @@
                     "builder",
                     "reviewer"
                   ],
-                  "description": "Which harness role an automatic Build turn is routing. It drives the Auto path even with an explicit model: the role sets the order and a named model is its first candidate."
+                  "description": "Names the part of the work. With `model: auto` it selects the model list for that part. With a named model it is only recorded; the named model is used."
                 },
                 "auto_profile": {
                   "type": "string",
                   "enum": [
-                    "chat"
+                    "chat",
+                    "build"
                   ],
-                  "description": "The gateway-owned Auto profile (platform#985). Requires `model: \"auto\"` and cannot be combined with `harness_role`. `chat` selects chat-capable routes under the Chat ceiling (`glm-5-3-flash`), falls back to the cheapest eligible chat model, and refuses before admission when no candidate can honour the requested capability."
+                  "description": "The gateway-owned Auto profile (platform#985). Requires `model: \"auto\"` and cannot be combined with `harness_role`. `chat` selects the Chat model list; `build` names the list `auto` uses by default. A request that carries a picture or a document uses the list for that instead. A model that cannot do the request is passed over, and the request is refused when none can."
                 }
               },
               "not": {
@@ -5216,6 +5549,10 @@
             },
             "object": {
               "const": "chat.completion"
+            },
+            "service_tier": {
+              "const": "default",
+              "description": "Present when the request sent service_tier."
             },
             "created": {
               "type": "integer",
@@ -5441,11 +5778,12 @@
                 "key": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Stable slug of who built the model, as the supplier reports it; `unreported` when no evidence was observed."
+                  "description": "Stable slug of who built the model. `community`: made by a person or group that publishes only under a user name and names no company, often a fine-tune of another maker's open model. `unreported`: the maker is not confirmed. A value outside the known makers is the organization name as published with the model."
                 },
                 "label": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "description": "Name to show for the maker, for example `Community model` or `Maker not confirmed yet`."
                 }
               },
               "description": "Who built the model, never who serves it (owned_by is always varity). A supplier brand is never a maker."
@@ -5740,7 +6078,7 @@
               "required": [
                 "removes_at"
               ],
-              "description": "Present only while the model is retiring. It stays callable, at its published price and privacy, until `removes_at`, and is withheld (404 `model_not_found`) after it. `replacement` is the suggested successor model id, present only when that model is published; requests are never remapped to it, so its price and privacy may differ.",
+              "description": "Present only while the model is retiring. It stays callable, at its published price and privacy, until `removes_at`. After it, a model with a successor Varity has reviewed (the same family, at least as private, no dearer for typical use) is served by that successor: the response `model` names it and the header `x-varity-model-replaced` names the removed id. Any other removed model answers 404 `model_not_found`. `replacement` is the successor the supplier suggests, present only when that model is published; by itself it changes no request, and its price and privacy may differ.",
               "properties": {
                 "removes_at": {
                   "type": "string",
@@ -6006,6 +6344,15 @@
               "maximum": 10,
               "default": 5,
               "description": "Maximum number of provider citations to return. It is a ceiling, never a quota: Varity never invents a source to reach it."
+            },
+            "privacy_floor": {
+              "type": "string",
+              "enum": [
+                "private",
+                "anonymized",
+                "tee"
+              ],
+              "description": "Requires this privacy class or stronger for this search. It cannot weaken the account or key floor (403 `privacy_policy_violation`). When no web-search model meets it, the answer is 403 `privacy_route_unavailable`, never a weaker class; web search leaves the enclave, so `tee` is always refused."
             }
           }
         },
@@ -6143,6 +6490,12 @@
             },
             "text": {
               "type": "string"
+            },
+            "citations": {
+              "description": "Accepted and dropped when an answer is sent back."
+            },
+            "cache_control": {
+              "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
             }
           }
         },
@@ -6234,7 +6587,13 @@
               "properties": {
                 "input_tokens": {
                   "type": "integer",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "Prompt tokens without cache_read_input_tokens. Tokens written to a cache are counted here."
+                },
+                "cache_read_input_tokens": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Prompt tokens read from a cache. Absent when the supplier did not report it."
                 },
                 "output_tokens": {
                   "type": "integer",
@@ -6259,6 +6618,9 @@
           "properties": {
             "type": {
               "const": "image"
+            },
+            "cache_control": {
+              "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
             },
             "source": {
               "oneOf": [
@@ -6325,11 +6687,21 @@
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/AnthropicTextBlock"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/AnthropicTextBlock"
+                      },
+                      {
+                        "$ref": "#/components/schemas/AnthropicImageBlock"
+                      }
+                    ]
                   }
                 }
               ],
-              "description": "Text only: a chat tool message has no image content part, so an image block is refused with a specific invalid_request_error rather than dropped."
+              "description": "Text and images. A model gets the images of a tool as user images after the last tool answer of the turn, each with its tool call id; they count as such. A document block is a 400: send its text."
+            },
+            "cache_control": {
+              "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
             },
             "is_error": {
               "type": "boolean",
@@ -6385,6 +6757,15 @@
                 },
                 "input": {
                   "type": "object"
+                },
+                "caller": {
+                  "description": "Accepted and dropped when an answer is sent back."
+                },
+                "toolset_name": {
+                  "description": "Accepted and dropped when an answer is sent back."
+                },
+                "cache_control": {
+                  "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
                 }
               },
               "description": "An assistant tool call replayed by the client; becomes an OpenAI assistant tool_calls entry."
@@ -6397,6 +6778,7 @@
         },
         "AnthropicMessagesRequest": {
           "type": "object",
+          "description": "Fields named here as \"accepted, not applied\" do nothing; each says what you lose. Every other field that is not in this schema is a 400 naming it. A null at the top level is the same as leaving the field out.",
           "additionalProperties": false,
           "required": [
             "model",
@@ -6507,31 +6889,74 @@
               "minimum": 0,
               "maximum": 1
             },
-            "top_k": {
-              "type": "integer",
-              "description": "Accepted for Anthropic client compatibility; ignored."
-            },
-            "thinking": {
-              "type": "object",
-              "description": "Accepted for Anthropic client compatibility; ignored. Replayed thinking blocks on assistant messages are dropped."
-            },
-            "output_config": {
-              "type": "object",
-              "description": "Accepted for Anthropic client compatibility; ignored."
-            },
-            "context_management": {
-              "type": "object",
-              "description": "Accepted for Anthropic client compatibility; ignored."
+            "metadata": {
+              "description": "Accepted, not applied and not stored: it is not returned and cannot be searched later."
             },
             "service_tier": {
-              "type": "string",
-              "description": "Accepted for Anthropic client compatibility; ignored."
+              "description": "Accepted, not applied: every request runs at the one default tier and price."
+            },
+            "context_management": {
+              "description": "Accepted, not applied: nothing is cleared from the conversation you send."
+            },
+            "cache_control": {
+              "description": "Accepted, not applied: the supplier places its own cache marks on Claude prompts. Your own breakpoints and a 1h lifetime are lost, so a prompt can be cached at other places, and for a shorter time, than you marked."
+            },
+            "top_k": {
+              "description": "Accepted, not applied, and the answer can differ from what you asked for."
+            },
+            "safeguards": {
+              "description": "Accepted, not applied: no safety review is made and the answer has no safeguard_results, so Claude Code uses its own check."
+            },
+            "thinking": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "type \"disabled\" asks for no thinking, honoured where the model can turn it off; \"enabled\" (with budget_tokens) and \"adaptive\" ask for thinking. A preference, never a reason for a refusal: a model gets the nearest level it offers, and a model without levels ignores it. Thinking counts toward max_tokens and is not returned as thinking blocks. Replayed thinking blocks on assistant messages are dropped."
+            },
+            "output_config": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "effort is how much the model should think. A preference, never a reason for a refusal: a model gets the nearest level it offers, and a model without levels ignores it. format is a JSON schema for the answer, on models whose capabilities.structured_outputs is supported; another model is a 400. An answer can deviate from the schema when the schema has optional or additional properties, or uses a construct such as $ref or anyOf. Other keys are ignored.",
+              "properties": {
+                "format": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "schema"
+                  ],
+                  "properties": {
+                    "type": {
+                      "const": "json_schema"
+                    },
+                    "schema": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            },
+            "stop_sequences": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 4,
+              "items": {
+                "type": "string"
+              },
+              "description": "Up to 4 texts at which the answer stops. The answer then has stop_reason \"end_turn\" and stop_sequence null, as for a natural end: the models' suppliers do not report which one happened."
             },
             "tools": {
               "type": "array",
               "items": {
                 "type": "object",
-                "additionalProperties": false,
+                "description": "A tool you run yourself. Other keys are ignored: defer_loading, strict, and cache_control as on a content block; a tool that Anthropic defines (web_search_20250305), which has no input_schema, is a 400; POST /v1/web/search searches.",
                 "required": [
                   "name",
                   "input_schema"
@@ -6601,10 +7026,6 @@
                 }
               ],
               "description": "disable_parallel_tool_use:true maps onto the chat contract parallel_tool_calls:false."
-            },
-            "metadata": {
-              "type": "object",
-              "description": "Accepted for Anthropic client compatibility; opaque and never forwarded."
             }
           }
         },
@@ -6632,14 +7053,24 @@
                   "enum": [
                     "invalid_request_error",
                     "authentication_error",
+                    "billing_error",
+                    "permission_error",
+                    "not_found_error",
+                    "conflict_error",
+                    "request_too_large",
                     "rate_limit_error",
-                    "api_error"
+                    "api_error",
+                    "timeout_error"
                   ]
                 },
                 "message": {
                   "type": "string"
                 }
               }
+            },
+            "request_id": {
+              "type": "string",
+              "description": "The request-id header."
             }
           }
         }
@@ -7184,6 +7615,61 @@
         "status": "configured",
         "unit": "per_image",
         "version": "2026-10-18.ai-api.v5.6e6ca6d2f98e1d62"
+      }
+    },
+    {
+      "id": "arlen",
+      "privacy": "private",
+      "context_window": 1000000,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "chat_completions": true,
+        "context_window": 1000000,
+        "input_modalities": [
+          "text",
+          "document",
+          "image"
+        ],
+        "json_schema": true,
+        "log_probs": false,
+        "max_completion_tokens": 131072,
+        "max_documents_per_message": 5,
+        "optimized_for_code": true,
+        "output_modalities": [
+          "text"
+        ],
+        "parallel_tool_calls": true,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ],
+        "reasoning_controls": true,
+        "reasoning_effort": false,
+        "seed": true,
+        "speech": false,
+        "speech_formats": [],
+        "stop": true,
+        "streaming": true,
+        "streaming_text": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "temperature": true,
+        "tool_calls": true,
+        "top_p": true,
+        "transcription": false,
+        "uncensored": true,
+        "version": 1,
+        "web_search": true,
+        "x_search": false
+      },
+      "customer_pricing": {
+        "cached_input": 0.196875,
+        "currency": "usd",
+        "input": 1.96875,
+        "output": 6.5625,
+        "status": "configured",
+        "unit": "per_million_tokens",
+        "version": "2026-10-18.ai-api.v5.ee539e51ac4ccdb1"
       }
     },
     {
@@ -8387,61 +8873,6 @@
       }
     },
     {
-      "id": "deepseek-v4-1-flash",
-      "privacy": "private",
-      "context_window": 1000000,
-      "max_completion_tokens": 262144,
-      "capabilities": {
-        "chat_completions": true,
-        "context_window": 1000000,
-        "input_modalities": [
-          "text",
-          "document",
-          "image"
-        ],
-        "json_schema": true,
-        "log_probs": false,
-        "max_completion_tokens": 262144,
-        "max_documents_per_message": 5,
-        "optimized_for_code": true,
-        "output_modalities": [
-          "text"
-        ],
-        "parallel_tool_calls": true,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ],
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "seed": true,
-        "speech": false,
-        "speech_formats": [],
-        "stop": true,
-        "streaming": true,
-        "streaming_text": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "temperature": true,
-        "tool_calls": true,
-        "top_p": true,
-        "transcription": false,
-        "uncensored": false,
-        "version": 1,
-        "web_search": true,
-        "x_search": false
-      },
-      "customer_pricing": {
-        "cached_input": 0.007875,
-        "currency": "usd",
-        "input": 0.315,
-        "output": 1.26,
-        "status": "configured",
-        "unit": "per_million_tokens",
-        "version": "2026-10-18.ai-api.v5.4a6b651daf4948d9"
-      }
-    },
-    {
       "id": "deepseek-v4-1-flash-1017",
       "privacy": "private",
       "context_window": 1000000,
@@ -8659,6 +9090,61 @@
         "status": "configured",
         "unit": "per_million_tokens",
         "version": "2026-10-18.ai-api.v5.dfe5be570052dbd4"
+      }
+    },
+    {
+      "id": "deepseek-v4-1-flash-1214-unrestricted",
+      "privacy": "private",
+      "context_window": 1000000,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "chat_completions": true,
+        "context_window": 1000000,
+        "input_modalities": [
+          "text",
+          "document",
+          "image"
+        ],
+        "json_schema": true,
+        "log_probs": false,
+        "max_completion_tokens": 131072,
+        "max_documents_per_message": 5,
+        "optimized_for_code": true,
+        "output_modalities": [
+          "text"
+        ],
+        "parallel_tool_calls": true,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ],
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "seed": true,
+        "speech": false,
+        "speech_formats": [],
+        "stop": true,
+        "streaming": true,
+        "streaming_text": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "temperature": true,
+        "tool_calls": true,
+        "top_p": true,
+        "transcription": false,
+        "uncensored": true,
+        "version": 1,
+        "web_search": true,
+        "x_search": false
+      },
+      "customer_pricing": {
+        "cached_input": 0.0039375,
+        "currency": "usd",
+        "input": 0.07875,
+        "output": 0.315,
+        "status": "configured",
+        "unit": "per_million_tokens",
+        "version": "2026-10-18.ai-api.v5.22dd489db7f10e85"
       }
     },
     {
@@ -11381,6 +11867,61 @@
         "status": "configured",
         "unit": "per_million_tokens",
         "version": "2026-10-18.ai-api.v5.6cf8a0e16c3a99ed"
+      }
+    },
+    {
+      "id": "glm-5-4",
+      "privacy": "private",
+      "context_window": 1000000,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "chat_completions": true,
+        "context_window": 1000000,
+        "input_modalities": [
+          "text",
+          "document",
+          "image"
+        ],
+        "json_schema": true,
+        "log_probs": false,
+        "max_completion_tokens": 131072,
+        "max_documents_per_message": 5,
+        "optimized_for_code": true,
+        "output_modalities": [
+          "text"
+        ],
+        "parallel_tool_calls": true,
+        "privacy": "private",
+        "privacy_routes": [
+          "private"
+        ],
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "seed": true,
+        "speech": false,
+        "speech_formats": [],
+        "stop": true,
+        "streaming": true,
+        "streaming_text": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "temperature": true,
+        "tool_calls": true,
+        "top_p": true,
+        "transcription": false,
+        "uncensored": false,
+        "version": 1,
+        "web_search": true,
+        "x_search": false
+      },
+      "customer_pricing": {
+        "cached_input": 0.273,
+        "currency": "usd",
+        "input": 1.47,
+        "output": 4.62,
+        "status": "configured",
+        "unit": "per_million_tokens",
+        "version": "2026-10-18.ai-api.v5.eafce4b346016198"
       }
     },
     {
@@ -15459,7 +16000,8 @@
         "context_window": 1048576,
         "input_modalities": [
           "text",
-          "document"
+          "document",
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -16578,6 +17120,107 @@
         "version": 1,
         "video": {
           "aspect_ratios": [],
+          "audio": true,
+          "audio_configurable": false,
+          "durations": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "model_type": "image-to-video",
+          "resolutions": [
+            "480p",
+            "1080p"
+          ]
+        },
+        "web_search": false,
+        "x_search": false
+      },
+      "customer_pricing": {
+        "cached_input": 0,
+        "currency": "usd",
+        "input": 0,
+        "output": 0,
+        "status": "configured",
+        "unit": "per_video_quote",
+        "version": "2026-10-18.ai-api.v5.video-quote"
+      }
+    },
+    {
+      "id": "kling-4-5-preview-r2v",
+      "privacy": "anonymized",
+      "context_window": 0,
+      "max_completion_tokens": 0,
+      "capabilities": {
+        "chat_completions": false,
+        "context_window": 0,
+        "input_modalities": [
+          "text",
+          "image"
+        ],
+        "json_schema": false,
+        "log_probs": false,
+        "max_completion_tokens": 0,
+        "optimized_for_code": false,
+        "output_modalities": [
+          "video"
+        ],
+        "parallel_tool_calls": false,
+        "privacy": "anonymized",
+        "privacy_routes": [
+          "anonymized"
+        ],
+        "reasoning_controls": false,
+        "reasoning_effort": false,
+        "seed": false,
+        "speech": false,
+        "speech_formats": [],
+        "stop": false,
+        "streaming": false,
+        "streaming_text": false,
+        "streaming_tool_calls": false,
+        "structured_outputs": false,
+        "temperature": false,
+        "tool_calls": false,
+        "top_p": false,
+        "transcription": false,
+        "uncensored": false,
+        "version": 1,
+        "video": {
+          "aspect_ratios": [
+            "auto",
+            "21:9",
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16"
+          ],
           "audio": true,
           "audio_configurable": false,
           "durations": [
@@ -21570,60 +22213,6 @@
         "status": "configured",
         "unit": "per_million_tokens",
         "version": "2026-10-18.ai-api.v5.c9ab2c1b551e6619"
-      }
-    },
-    {
-      "id": "nvidia-nemotron-3-ultra",
-      "privacy": "private",
-      "context_window": 256000,
-      "max_completion_tokens": 32768,
-      "capabilities": {
-        "chat_completions": true,
-        "context_window": 256000,
-        "input_modalities": [
-          "text",
-          "document"
-        ],
-        "json_schema": true,
-        "log_probs": false,
-        "max_completion_tokens": 32768,
-        "max_documents_per_message": 5,
-        "optimized_for_code": false,
-        "output_modalities": [
-          "text"
-        ],
-        "parallel_tool_calls": true,
-        "privacy": "private",
-        "privacy_routes": [
-          "private"
-        ],
-        "reasoning_controls": true,
-        "reasoning_effort": true,
-        "seed": true,
-        "speech": false,
-        "speech_formats": [],
-        "stop": true,
-        "streaming": true,
-        "streaming_text": true,
-        "streaming_tool_calls": true,
-        "structured_outputs": true,
-        "temperature": true,
-        "tool_calls": true,
-        "top_p": true,
-        "transcription": false,
-        "uncensored": false,
-        "version": 1,
-        "web_search": true,
-        "x_search": false
-      },
-      "customer_pricing": {
-        "cached_input": 0.105,
-        "currency": "usd",
-        "input": 0.525,
-        "output": 2.31,
-        "status": "configured",
-        "unit": "per_million_tokens",
-        "version": "2026-10-18.ai-api.v5.526896484df36ebf"
       }
     },
     {

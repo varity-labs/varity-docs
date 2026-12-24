@@ -8,6 +8,7 @@ const PAGE_CATALOG = Object.freeze({
   '/ai-gateway/': ['ai-gateway', 'ai-gateway'],
   '/ai-gateway/billing-and-keys/': ['ai-gateway-billing-and-keys', 'ai-gateway'],
   '/ai-gateway/compatibility/': ['ai-gateway-compatibility', 'ai-gateway'],
+  '/ai-gateway/connect-your-app/': ['ai-gateway-connect-your-app', 'ai-gateway'],
   '/ai-gateway/endpoints/': ['ai-gateway-endpoints', 'ai-gateway'],
   '/ai-gateway/limits/': ['ai-gateway-limits', 'ai-gateway'],
   '/ai-gateway/models/': ['ai-gateway-models', 'ai-gateway'],
@@ -143,6 +144,7 @@ const SEARCH_OBSERVER_LIFETIME_MS = 10_000;
 
 const PORTAL_CONTENT_BY_PAGE = Object.freeze({
   'ai-gateway': new Set(['ai-gateway-api-keys']),
+  'ai-gateway-connect-your-app': new Set(['connect-your-app-api-keys']),
   'ai-tools-api-reference': new Set(['api-reference-api-keys']),
   'ai-tools-mcp-server-spec': new Set(['mcp-server-spec-api-keys', 'mcp-server-spec-chat-build']),
   'ai-tools-plugin': new Set(['plugin-api-keys']),
@@ -299,8 +301,8 @@ export function portalHandoff(href, page) {
   const allowedContent = PORTAL_CONTENT_BY_PAGE[page];
   const content = url.searchParams.get('utm_content');
   if (!target || !allowedContent || !content || !allowedContent.has(content)) return null;
-  // The settings page may open on its Deploy keys tab (the same link the MCP server gives).
-  const tab = url.pathname === '/dashboard/settings' && url.searchParams.get('tab') === 'api-keys' ? { tab: 'api-keys' } : {};
+  // Settings may open on its Deploy keys tab (the link the MCP server gives), the AI Gateway page on its Inference keys tab.
+  const tab = ['/dashboard/settings', '/dashboard/ai-gateway'].includes(url.pathname) && url.searchParams.get('tab') === 'api-keys' ? { tab: 'api-keys' } : {};
   // The AI Gateway page may open on Chat and Build (the no-card path the MCP server gives).
   const chatAndBuild = url.pathname === '/dashboard/ai-gateway' && url.searchParams.get('tab') === 'chat' && url.searchParams.get('mode') === 'build'
     ? { tab: 'chat', mode: 'build' }

@@ -355,11 +355,14 @@ function routeForSource(file) {
       portalLinks.push(href);
     }
   }
-  assert.equal(portalLinks.length, 14, 'expected every authored Portal hyperlink to be governed');
+  assert.equal(portalLinks.length, 15, 'expected every authored Portal hyperlink to be governed');
   const utm = 'utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys';
   assert.ok(portalHandoff(`https://developer.store.varity.so/dashboard/settings?tab=api-keys&${utm}`, 'quickstart'));
   assert.equal(portalHandoff(`https://developer.store.varity.so/dashboard/settings?tab=billing&${utm}`, 'quickstart'), null);
   assert.equal(portalHandoff(`https://developer.store.varity.so/dashboard/deploy?tab=api-keys&${utm}`, 'quickstart'), null);
+  const keyUtm = 'utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=connect-your-app-api-keys';
+  assert.equal(portalHandoff(`https://developer.store.varity.so/dashboard/ai-gateway?tab=api-keys&${keyUtm}`, 'ai-gateway-connect-your-app')?.handoff, 'ai-gateway');
+  assert.equal(portalHandoff(`https://developer.store.varity.so/dashboard/ai-gateway?tab=models&${keyUtm}`, 'ai-gateway-connect-your-app'), null);
   const buildUtm = 'utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build';
   assert.equal(portalHandoff(`https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&${buildUtm}`, 'quickstart')?.handoff, 'ai-gateway');
   assert.equal(portalHandoff(`https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&${buildUtm}`, 'quickstart'), null);

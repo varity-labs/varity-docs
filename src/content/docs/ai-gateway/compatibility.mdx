@@ -1,6 +1,6 @@
 ---
 title: AI Gateway OpenAI Compatibility
-description: Exactly which parts of the OpenAI API surface the Varity AI Gateway implements, and which parts it does not.
+description: Exactly which parts of the OpenAI API and the Anthropic Messages API the Varity AI Gateway implements, and which parts it does not.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -14,7 +14,8 @@ import PageMeta from '../../../components/PageMeta.astro';
 
 "OpenAI-compatible" is a claim about a surface, not a promise about all of it.
 This page states the boundary. An exclusion you discover at runtime instead of
-reading it here is a documentation bug. If you hit one, report it.
+reading it here is a documentation bug. If you hit one, report it. For setup
+lines you can copy, see [Connect your app](/ai-gateway/connect-your-app/).
 
 Everything below was checked against the live gateway at
 `https://ai.varity.app/v1`, its canonical host, and against the contract it
@@ -39,7 +40,8 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `POST /v1/audio/speech` | **Supported.** Requires a bearer API key. The model must advertise `capabilities.speech` and the format must be one of its `capabilities.speech_formats`. Returns audio bytes with a matching `audio/*` content type; `stream: true` gives a chunked binary response, not SSE. |
 | `GET /v1/models/{model}` | **Supported.** No credential needed. Returns that model's entry from `GET /v1/models`; a model the catalog does not list returns `404 model_not_found`. |
 | `POST /v1/completions` (legacy text completions) | **Not implemented.** Returns `404`. |
-| `POST /v1/responses` | **Supported.** Requires a bearer API key. The OpenAI Responses request for every model that chat serves, with the same routing, limits and billing. Function tools only. Varity stores no responses, so `previous_response_id`, `store: true` and `background: true` are refused. `stream: true` returns Responses events. |
+| `POST /v1/responses` | **Supported.** Requires a bearer API key. The OpenAI Responses request for every model that chat serves, with the same routing, limits and billing. Function tools, alone or grouped in namespaces. Varity stores no responses, so `previous_response_id`, `store: true` and `background: true` are refused. `stream: true` returns Responses events. See [Responses](#responses). |
+| `POST /v1/messages` | **Supported.** Takes the key as a bearer credential or in `x-api-key`. The Anthropic Messages request for every model that chat serves, with the same routing, limits and billing. `stream: true` returns Anthropic events. See [Messages](#messages). |
 | `/v1/assistants` | **Not implemented.** Returns `404`. |
 | `/v1/files` | **Not implemented.** Returns `404`. |
 | `/v1/vector_stores` | **Not implemented.** Returns `404`. |
@@ -47,13 +49,14 @@ same surface; see [Endpoints](/ai-gateway/endpoints/#host).
 | `/v1/batches` | **Not implemented.** Returns `404`. |
 | `/v1/fine_tuning/jobs` | **Not implemented.** Returns `404`. |
 
-Beyond the OpenAI surface, the gateway serves its own endpoints. These have no
-OpenAI equivalent, so a client written against the OpenAI spec will not find
-them, but they are public and stable.
+The gateway also serves its own endpoints. A client written for the OpenAI API
+does not know them, but they are public.
 
 | Endpoint | Status |
 |----------|--------|
 | `GET /v1/openapi.json` | **Supported.** Public, no key required. The machine-readable contract for this surface, including the data-handling block below. |
+| `POST /v1/web/search` | **Supported.** Requires a bearer API key. Searches the web and returns the sources. See [Web Search](/ai-gateway/endpoints/#post-v1websearch). |
+| `POST /v1/web/fetch` | **Supported.** Requires a bearer API key. Returns the readable text of a public page. Not billed. See [Web Fetch](/ai-gateway/endpoints/#post-v1webfetch). |
 | `GET /v1/inference/*` | **Supported.** Requires a bearer API key. Policy, usage, per-request metadata, and latency; listed on [Endpoints](/ai-gateway/endpoints/#your-account-with-an-inference-key). |
 
 The host also serves account routes for keys, the prepaid balance, and the
@@ -81,12 +84,95 @@ creation, not stored-response retrieval or background jobs.
 
 `POST /v1/responses` takes the same models, routing, limits and billing as chat
 completions. Send `model` and `input`; `input` can be text or a list of message,
-function-call, function-result and reasoning items. Function tools work on
-eligible models; hosted tool execution is not offered.
+function-call, function-result and reasoning items. You can send the items of an
+answer back unchanged. Reasoning items are accepted and dropped. A function
+result can contain text and [pictures](#pictures-from-your-tools).
 
 Responses are stateless. Send the full conversation in `input` on each request:
 `store: true`, chaining through `previous_response_id`, and `background: true`
-are refused, so omit them or send `false`. See the endpoint table above.
+are refused, so omit them or send `false`. An `item_reference` is refused too:
+send the item itself. See the endpoint table above.
+
+**Tools.** You can send two kinds, and your app runs both:
+
+- `function` tools.
+- `namespace` tools, which are named groups of functions. When the model calls a
+  grouped function, the answer gives its `name` and its `namespace`.
+
+OpenAI's built-in and custom tools are refused with `400`, because Varity does
+not run tools for you. There is one exception: `web_search` is skipped when you
+also send other tools, so the answer has no `web_search_call` item. When it is the only tool,
+the request is refused. To search the web, use
+[`POST /v1/web/search`](/ai-gateway/endpoints/#post-v1websearch).
+
+**Other fields that differ from OpenAI:**
+
+| Field | Behavior |
+|-------|----------|
+| `reasoning.effort` | A [preferred thinking level](/ai-gateway/models/#ask-for-more-or-less-thinking). The answer's `reasoning.effort` is the level the model was given, or `null` when none was. `reasoning.summary` is ignored |
+| `text.format` | `text`, `json_object` or `json_schema`. `text.verbosity` is ignored |
+| `include` | Only `reasoning.encrypted_content` is accepted, and no answer contains it |
+| `metadata`, `client_metadata`, `service_tier`, `truncation`, `stream_options`, `prompt_cache_retention`, `prompt_cache_options` | Accepted, but they do nothing. An input that is too long is refused, never shortened |
+| `top_k` | Returns `400`. Send it on `/v1/chat/completions` |
+
+A field that Varity does not support returns `400`, and the error names it.
+
+## Messages
+
+`POST /v1/messages` takes an Anthropic Messages request. It works with every chat
+model in the catalog, not only Claude models. Anthropic clients need their own
+[base URL](/ai-gateway/connect-your-app/#base-url). Send your key as
+`Authorization: Bearer` or in the `x-api-key` header.
+
+**Supported:**
+
+| Part | What works |
+|------|------------|
+| `model`, `max_tokens`, `messages` | Required. `model` can be [`auto`](/ai-gateway/models/#let-varity-choose-auto) |
+| `system` | Text, or a list of text blocks. A `system` message in the middle of the conversation also works |
+| User messages | `text`, `image` (base64 or URL) and `tool_result` blocks. A `tool_result` can contain text and [pictures](#pictures-from-your-tools) |
+| Assistant messages | `text` and `tool_use` blocks. You can send an answer back unchanged. Earlier `thinking` blocks are accepted and dropped |
+| `tools` | Tools that your app runs, each with a `name` and an `input_schema` |
+| `tool_choice` | `auto`, `any`, `none`, or one named tool, with `disable_parallel_tool_use` |
+| `thinking`, `output_config.effort` | A [preferred thinking level](/ai-gateway/models/#ask-for-more-or-less-thinking). Thinking counts toward `max_tokens` and is not returned |
+| `output_config.format` | A JSON schema for the answer, on models with `capabilities.structured_outputs`. If the schema has optional or extra properties, or uses `$ref` or `anyOf`, the answer can differ from it |
+| `stop_sequences` | Up to 4. The answer then says `stop_reason: "end_turn"`, so you cannot see that one matched |
+| `stream`, `temperature`, `top_p` | Work as in chat completions |
+
+**Accepted, but they do nothing:** `metadata`, `service_tier`,
+`context_management`, `safeguards`, `top_k`, and `cache_control` anywhere in the
+request. Your own cache marks are lost, so a prompt can be cached in other places
+and for a shorter time than you marked.
+
+**Refused with `400`:**
+
+- tools that Anthropic defines, such as its web search tool: any tool without an
+  `input_schema`. To search the web, use
+  [`POST /v1/web/search`](/ai-gateway/endpoints/#post-v1websearch)
+- any other kind of content block, such as `document`
+- `output_config.format` on a model that does not support it
+- a field that Varity does not support; the error names it
+
+**Not available:** `POST /v1/messages/count_tokens` returns `404`. Varity has no
+exact count before a model runs. The `usage` of each answer has the exact number.
+
+**Token counts.** As with Anthropic, `input_tokens` does not include tokens read
+from a cache. Those are in `cache_read_input_tokens`, when the provider reports
+them.
+
+**Errors** have Anthropic's shape and its error types, such as `not_found_error`
+for a `404`:
+`{ "type": "error", "error": { "type": …, "message": … }, "request_id": … }`.
+The id is also in the `request-id` header, where the Anthropic SDKs read it. An
+error in the middle of a stream has no `request_id` in its body; use the header.
+
+## Pictures From Your Tools
+
+On Responses and Messages, a tool result can contain pictures. The model gets
+them as user pictures after the tool results, so choose a model whose
+`capabilities.input_modalities` include `image`. The
+[size limits](/ai-gateway/limits/#size-ceilings-are-not-request-budgets) are the same as for
+other pictures.
 
 ## Per-Model Capabilities
 
@@ -127,17 +213,21 @@ HTTP client) rather than expecting SDK attributes for them.
 ## Model Identifiers
 
 Varity model ids are **not** guaranteed to be OpenAI model ids. Some entries now
-carry OpenAI-style names such as `gpt-4o`, but every id is a Varity catalog entry
-with Varity routing and pricing, and there is no aliasing layer that maps an
-OpenAI name onto a different model. A request naming an id that is not in the
-live catalog is a request for a model that does not exist here.
+carry OpenAI-style names such as `gpt-6-luna`, but every id is a Varity catalog entry
+with Varity routing and pricing. Varity never answers a request for a model in
+the catalog with a different model. When a model has been removed, a successor
+that Varity has reviewed can answer instead; the answer says so. See
+[When a model leaves the catalog](/ai-gateway/models/#when-a-model-leaves-the-catalog).
+Any other id that is not in the live catalog returns `404 model_not_found`.
 
-Ids are readable human slugs, for example `glm-5-1`, `glm-5-2`,
-`llama-3-3-70b`, and `qwen-3-5-35b-a3b`. Always take ids from
-[the live catalog](/ai-gateway/models/).
+Ids are readable human slugs, for example `glm-5-2`, `llama-3-3-70b`, and
+`qwen-3-5-35b-a3b`. Always take ids from
+[the live catalog](/ai-gateway/models/), or send
+[`auto`](/ai-gateway/models/#let-varity-choose-auto) to let Varity choose.
 
 ## Limits That Differ From OpenAI
 
+- **An answer stops at 2,048 tokens unless you ask for more.** That is the default when you send neither `max_completion_tokens` nor `max_tokens` on chat completions. Thinking counts toward the limit. An answer that was cut off has `finish_reason: "length"`.
 - **`max_completion_tokens` is per-model and often small.** The ceiling is independent of the context window, so a very large context does not mean a long reply is allowed. Read both fields per model.
 - **Cached-input pricing is per model.** Some models price `cached_input` below `input` and others price them the same. Read `customer_pricing.cached_input` per model.
 - **There is a concurrency bound as well as a rate limit.** Both are per-account tier limits, and a key created with `POST /v1/keys` can carry its own `requests_per_minute`, `concurrency_limit`, and `upstream_budget_usd` (the smaller of the key's and the account's bound applies). The portal's key form does not offer them, and `POST /v1/keys` needs a Developer Portal session token, not an API key. See [Rate Limits](/ai-gateway/limits/) and [Billing and Keys](/ai-gateway/billing-and-keys/).
@@ -145,27 +235,53 @@ Ids are readable human slugs, for example `glm-5-1`, `glm-5-2`,
 
 ## Request Fields
 
-`POST /v1/chat/completions` handles these OpenAI request fields as follows. A
-field it rejects returns `400` naming that field.
+This section is about `POST /v1/chat/completions`. A field that is not supported
+returns `400`, and the error names the field. `null` in a top-level field is the
+same as leaving the field out.
+
+**Fields that work, with a note:**
 
 | Field | Behavior |
 |-------|----------|
-| `user` | Names your end user for usage records and for a [budget per end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users). Never sent to a model provider |
+| `messages[].content` | Text, or a list of parts. Every role can send `text` parts. Only a `user` message can also carry images and documents |
+| Assistant messages | You can send an answer back as the OpenAI SDK gives it to you, also after streaming or `parse()` |
 | `developer` role | Treated as `system` |
-| `response_format.json_schema.description` | Accepted and forwarded |
-| `n` | `1` only; any other value returns `400` |
-| `frequency_penalty`, `presence_penalty` | `0` only; any other value returns `400` |
-| `logprobs` | `false` only; `true` returns `400` |
-| `top_logprobs` | Always returns `400` |
+| `max_tokens` | The same as `max_completion_tokens`. If you send both with different values, the request is refused |
+| `top_k` | Used on models whose provider supports it. On other models it does nothing, and the answer can differ from what you expect |
+| `reasoning` | A [preferred thinking level](/ai-gateway/models/#ask-for-more-or-less-thinking), for example `{ "effort": "low" }`. It never causes a refusal |
+| `reasoning_effort` | A strict thinking level. A model that does not offer the level refuses the request. It wins when you also send `reasoning` |
+| `response_format` | `text`, `json_object` or `json_schema`. The two JSON forms need a model that supports them |
+| `tools` | Function tools that your app runs. An empty list is the same as no tools |
+| `image_url.detail` | `auto`, `low`, `high` or `original`, on models whose provider reads it. A higher level can use more tokens |
+| `prompt_cache_key` | Groups requests that start with the same text, so that a provider can reuse its cache |
+| `user`, `safety_identifier` | Names your end user for usage records and for a [budget per end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users). Never sent to a model provider. `safety_identifier` has at most 64 characters |
+
+**Fields accepted with one value only.** Any other value returns `400`:
+
+| Field | Accepted value |
+|-------|----------------|
+| `n` | `1` |
+| `frequency_penalty`, `presence_penalty` | `0` |
+| `logprobs` | `false`. `top_logprobs` is always refused |
+| `logit_bias` | An empty object |
+| `store` | `false`. Varity stores no answers |
+| `modalities` | `["text"]`. For audio, use `/v1/audio/speech` |
+
+**Fields that are accepted, but do nothing:** `metadata`, `service_tier`,
+`verbosity`, `prediction`, `prompt_cache_retention` and `prompt_cache_options`.
+Every request runs at one standard tier and price. To get a shorter or longer
+answer, ask for it in the prompt.
 
 ## Errors
 
-The error envelope matches OpenAI's shape and adds two fields:
+The error envelope matches OpenAI's shape and adds two fields. Errors on
+`/v1/messages` have [Anthropic's shape](#messages) instead, with no `code` and no
+`retryable`. There, use the HTTP status and the `x-request-id` header.
 
 ```json
 {
   "error": {
-    "message": "The provided credential is invalid or expired.",
+    "message": "The provided credential is invalid or expired. Open https://developer.store.varity.so/dashboard/ai-gateway?tab=api-keys to create an AI Gateway key.",
     "type": "authentication_error",
     "code": "authentication_required",
     "param": null,
@@ -191,8 +307,9 @@ failure and where in the request's life it happened:
 
 ### Error Codes
 
-Branch on `code`. `error.retryable` is on every body and is authoritative for
-that response; the column below is what the gateway publishes today.
+Branch on `code`. `error.retryable` is authoritative for that response; the column
+below is what the gateway publishes today. On `/v1/messages` you get neither, so
+use the HTTP status.
 
 **Varity refused the request** (`failure_domain: "varity_projection"`):
 
@@ -207,7 +324,12 @@ that response; the column below is what the gateway publishes today.
 | `model_not_found` | `404` | no | The id is not in the live catalog. |
 | `model_not_allowed` | `403` | no | The model exists but this credential's model scope excludes it. |
 | `tenant_not_admitted` | `403` | no | Managed inference is not enabled for the account, or the key is expired. |
-| `privacy_policy_violation` | `403` | no | The request asked for a privacy floor weaker than the account's. |
+| `privacy_policy_violation` | `403` | no | The request asked for a privacy floor weaker than the account's or the key's. |
+| `privacy_route_unavailable` | `403` | no | No model or route that can do this request meets the required privacy level. |
+| `web_search_unavailable` | `503` | no | `/v1/web/search` found no web search model at your account's privacy floor. |
+| `web_fetch_blocked` | `403` | no | `/v1/web/fetch` was asked for an address that is not public. |
+| `web_fetch_unsupported_type` | `415` | no | The page is not a type that [web fetch](/ai-gateway/endpoints/#post-v1webfetch) reads. |
+| `web_fetch_limit_exceeded` | `502`, `504` | no | `502`: the page is over a [web fetch limit](/ai-gateway/endpoints/#post-v1webfetch), or its host name cannot be found. `504`: the page took too long. |
 | `duplicate_request` | `409` | no | The idempotency identity was already admitted. |
 | `request_cancelled` | `499`, `408` | no | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it. |
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes. Closing the connection does not cancel a streamed chat request that has already been sent to the model: Varity reads the answer to its end and charges the tokens the model generated, delivered or not. Set `max_tokens` to bound that cost. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
@@ -224,13 +346,17 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 | Code | HTTP | Retryable | Cause |
 |------|------|-----------|-------|
 | `model_unavailable` | `503` | yes | No callable route for this model right now. Choose another model or retry. |
-| `privacy_route_unavailable` | `403` | no | The model has no callable route at the required privacy level. |
 | `confidential_attestation_unbound` | `502` | no | The provider did not confirm that the confidential route served the answer. Varity withholds the answer. |
 | `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
 | `upstream_unavailable` | `503` | yes | No qualified route answered. |
+| `web_fetch_failed` | `502` | yes | The page that `/v1/web/fetch` asked for answered with an error or did not connect. |
 | `upstream_timeout` | varies | yes | The provider did not answer in time. Retry only if the request is known not to have taken effect. |
 | `stream_terminated` | — | no | A stream ended mid-flight. Do not replay an ambiguously chargeable stream; inspect the correlated request instead. |
+
+**A part of Varity was unreachable** (`failure_domain: "dependency_observed"`):
+`503 authentication_unavailable` means your key could not be checked right now.
+It is retryable.
 
 Authentication is evaluated **before** request-body validation, so an
 unauthenticated request with an invalid `model` returns the authentication
@@ -256,12 +382,13 @@ assert against it in CI rather than taking a page's word for it.
 | `stored_content` | `[]` |
 | `content_never_stored` | `prompts`, `responses`, `tool_arguments`, `uploaded_content`, `generated_image_bytes`, `playground_conversations` |
 | `generated_image_retention` | `inline_only` |
+| `end_user_identifier` | Stored with the request metadata for `30` days; not sent to model providers |
 | `financial_and_security_records` | `separate_retention_classes` |
 
 Prompt, response, uploaded, and generated-image bytes are never written to the
 inference records. What is retained for 30 days is request metadata: model id,
-token counts, latency, fallback count, error code, and timestamps. Read it back
-with `GET /v1/inference/requests`.
+token counts, latency, fallback count, error code, timestamps, and the end-user
+id if you sent one. Read it back with `GET /v1/inference/requests`.
 
 This is zero data retention (ZDR) for Varity's own records. What the model
 provider does with a request depends on the model's privacy class; see
@@ -291,7 +418,8 @@ it to `tee` and only `tee` models are. A `PUT` that
 sets it to `anonymized` carries `acknowledge_anonymized_processing: true`. For
 inference-key requests, the stricter of the account and key floors applies.
 A chat request can tighten that floor with
-`"varity_extensions": { "privacy_floor": "tee" }`. Asking for a floor weaker
+`"varity_extensions": { "privacy_floor": "tee" }`. A web search can tighten it
+with [`privacy_floor`](/ai-gateway/endpoints/#post-v1websearch). Asking for a floor weaker
 than the effective account or key requirement returns `403 privacy_policy_violation`.
 
 If a route refuses a request or sends nothing, Varity retries the request on
@@ -319,5 +447,6 @@ a weaker route.
 ## Next Steps
 
 - **[AI Gateway Overview](/ai-gateway/)**: base URL, auth, quickstart, streaming
+- **[Connect your app](/ai-gateway/connect-your-app/)**: setup for SDKs, Codex CLI and Claude Code
 - **[Models](/ai-gateway/models/)**: the full catalog with limits and prices
 - **[Public API Reference](/ai-tools/api-reference/)**: the `/api` platform contract

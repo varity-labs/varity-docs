@@ -84,6 +84,7 @@ API keys cannot manage other API keys. The `/api/api-keys*` routes are Developer
 | <span id="invalid_idempotency_key"></span>`invalid_idempotency_key` | 400 | no | The key does not satisfy the called route's OpenAPI parameter. Machine operations use `[A-Za-z0-9._:-]{8,128}`; deployment and attachment routes have different bounds. |
 | <span id="invalid_run_id"></span>`invalid_run_id` | 400 | no | Malformed run identifier. |
 | <span id="invalid_webhook_url"></span>`invalid_webhook_url` | 400 | no | The webhook URL is not a public HTTPS URL. |
+| <span id="invalid_webhook_events"></span>`invalid_webhook_events` | 400 | no | `events` names an event that does not exist. See [Webhooks](/ai-tools/api-reference/#events). |
 | <span id="invalid_webhook_id"></span>`invalid_webhook_id` | 400 | no | Malformed webhook identifier. |
 | <span id="invalid_api_key_id"></span>`invalid_api_key_id` | 400 | no | Malformed API key identifier. |
 | <span id="invalid_inference_key_request"></span>`invalid_inference_key_request` | 400 | no | Malformed AI Gateway key request. |
@@ -111,6 +112,7 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="deployment_run_not_found"></span>`deployment_run_not_found` | 404 | no | No such deployment run. |
 | <span id="template_not_found"></span>`template_not_found` | 404 | no | No such template. |
 | <span id="webhook_not_found"></span>`webhook_not_found` | 404 | no | No such webhook. |
+| <span id="webhook_limit_reached"></span>`webhook_limit_reached` | 409 | no | The account has 20 webhooks or more. Delete one that you no longer use, then create the new one. |
 | <span id="idempotency_key_reused"></span>`idempotency_key_reused` | 409 | no | The key was reused with a different request body. |
 | <span id="legacy_deployment_retired"></span>`legacy_deployment_retired` | 409 | no | The deployment predates the current runtime contract. |
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
