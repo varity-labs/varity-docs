@@ -652,7 +652,7 @@ Ids are readable human slugs, for example `glm-5-2`, `llama-3-3-70b`, and
 
 ## Limits That Differ From OpenAI
 
-- **Name an output limit when you need a long answer.** Without `max_completion_tokens` or `max_tokens` on chat completions, or `max_output_tokens` on Responses, the limit is at least 2,048 tokens and up to 32,000, as far as the model, the length of your input and your balance allow. It stays at 2,048 for a free account, an account or key with a budget, and a request with an end user, a deadline, a document or web search. Thinking counts toward the limit. An answer that was cut off has `finish_reason: "length"` (Responses: `status: "incomplete"`).
+- **Name an output limit when you need a long answer.** Without `max_completion_tokens` or `max_tokens` on chat completions, or `max_output_tokens` on Responses, the limit is 2,048 tokens, or up to 32,000 as far as the model, the length of your input and your balance allow. It is never above 2,048 for a free account, an account or key with a budget, and a request with an end user, a deadline, a document, web search, X search, link reading or the provider's default system prompt. For a free account it can be lower when little of the day's free use is left. Thinking counts toward the limit. An answer that was cut off has `finish_reason: "length"` (Responses: `status: "incomplete"`).
 - **`max_completion_tokens` is per-model and often small.** The ceiling is independent of the context window, so a very large context does not mean a long reply is allowed. Read both fields per model.
 - **Cached-input pricing is per model.** Some models price `cached_input` below `input` and others price them the same. Read `customer_pricing.cached_input` per model.
 - **There is a concurrency bound as well as a rate limit.** Both are per-account tier limits, and a key created with `POST /v1/keys` can carry its own `requests_per_minute`, `concurrency_limit`, and `upstream_budget_usd` (the smaller of the key's and the account's bound applies). The portal's key form does not offer them, and `POST /v1/keys` needs a Developer Portal session token, not an API key. See [Rate Limits](/ai-gateway/limits/) and [Billing and Keys](/ai-gateway/billing-and-keys/).
@@ -677,7 +677,7 @@ same as leaving the field out.
 | `reasoning_effort` | A strict thinking level. A model that does not offer the level refuses the request. It wins when you also send `reasoning` |
 | `response_format` | `text`, `json_object` or `json_schema`. The two JSON forms need a model that supports them |
 | `tools` | Function tools that your app runs. An empty list is the same as no tools |
-| `tool_choice: "required"` | With `auto` in a confidential (TEE) request, or with a key that is limited to certain models, the model may still answer without a call. Check for `tool_calls` |
+| `tool_choice: "required"` | Some models may still answer without a call. `auto` avoids the known ones, except in a confidential (TEE) request or with a key that is limited to certain models. Check for `tool_calls` |
 | `image_url.detail` | `auto`, `low`, `high` or `original`, on models whose provider reads it. A higher level can use more tokens |
 | `prompt_cache_key` | Groups requests that start with the same text, so that a provider can reuse its cache |
 | `user`, `safety_identifier` | Names your end user for usage records and for a [budget per end user](/ai-gateway/billing-and-keys/#budgets-for-your-end-users). Never sent to a model provider. `safety_identifier` has at most 64 characters |
@@ -757,7 +757,7 @@ use the HTTP status.
 | `web_fetch_unsupported_type` | `415` | no | The page is not a type that [web fetch](/ai-gateway/endpoints/#post-v1webfetch) reads. |
 | `web_fetch_limit_exceeded` | `502`, `504` | no | `502`: the page is over a [web fetch limit](/ai-gateway/endpoints/#post-v1webfetch), or its host name cannot be found. `504`: the page took too long. |
 | `duplicate_request` | `409` | no | The idempotency identity was already admitted. |
-| `request_cancelled` | `499`, `408` | `499`: no; `408`: see `retryable` | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it, or the upload of a request over 2 MB stopped before it was complete (`retryable: true`: send it again). |
+| `request_cancelled` | `499`, `408` | `499`: no; `408`: see `retryable` | `499`: the caller closed the connection before the response finished. `408`: the request's deadline had already passed when the gateway admitted it, or the upload of a request over 2 MB stopped, or was slower than about 32 KB a second (`retryable: true`: send it again). |
 | `deadline_exceeded` | `504` | no | With the optional `X-Varity-Deadline-Ms` header, a request still running at that instant ends `504 deadline_exceeded`. Varity has no total response-time limit: without this header a request runs until the model finishes. Closing the connection does not cancel a streamed chat request that has already been sent to the model: Varity reads the answer to its end and charges the tokens the model generated, delivered or not. Set `max_tokens` to bound that cost. Once a stream has started, the status is already `200` and the error arrives as the final `data:` event before `[DONE]`. |
 | `rate_limit_exceeded` | `429` | yes | The account's requests-per-minute budget, or the key's own `requests_per_minute`, is exhausted. See [Rate Limits](/ai-gateway/limits/). |
 | `concurrency_limit_exceeded` | `429`, `503` | yes | `429`: the account's in-flight bound, or the key's own `concurrency_limit`, is exhausted, or your account sends too many requests over 2 MB at the same time. `503`: Varity is busy with other large requests. Wait for `Retry-After`. See [Rate Limits](/ai-gateway/limits/). |
@@ -1712,6 +1712,10 @@ they are not the same kind of bound:
 | `RateLimit-Reset` | yes — same value as `Retry-After` | yes — same value as `Retry-After` | no |
 | `RateLimit-Policy` | yes — `120;w=60` | **no** — the bound has no window | no |
 
+`concurrency_limit_exceeded` also answers [several requests over 2 MB at the same
+time](#size-ceilings-are-not-request-budgets). That refusal is `429` or `503` and
+carries only `Retry-After` and `retry-after-ms`.
+
 Every wait the gateway publishes is at most 60 seconds, inside the retry
 ceilings of the stock OpenAI SDKs, which read `retry-after-ms` first and
 `Retry-After` second.
@@ -1896,8 +1900,8 @@ unavailability by the hourly creation budget.
 
 ## Size Ceilings Are Not Request Budgets
 
-These are enforced by the request contract, not by a budget, and they return
-`413` or `400` rather than `429`.
+These are enforced by the request contract, not by a budget, and a
+request over a ceiling in this table returns `413` or `400` rather than `429`.
 
 | Route | Body ceiling | Per-part ceiling |
 |-------|--------------|------------------|
@@ -1915,11 +1919,11 @@ carry both a source image and a mask.
 - A body over the ceiling returns `413` with `code: "invalid_request"`.
 - Pictures earlier in a conversation are sent again with each request and count
   every time. When a conversation reaches 16 MB, remove some or send smaller ones.
-- One message can carry at most 10 pictures on most models that read pictures. Put
-  more into several messages: a message with too many is refused with `400`.
+- Some models refuse a message with more than 10 pictures with `400`. Put more
+  into several messages.
 - Several requests over 2 MB at the same time can return `429` or `503` with
   `Retry-After`: send them again after that time. A request over 2 MB whose
-  upload stops moving returns `408`. A request of up to 2 MB is never affected,
+  upload stops, or is slower than about 32 KB a second, returns `408`. A request of up to 2 MB is never affected,
   unless it is compressed or sent without a `Content-Length`.
 - A body that is not valid JSON returns `400` with `code: "invalid_request"`.
 - A message carrying more `document` parts than the model's
