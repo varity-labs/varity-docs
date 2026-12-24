@@ -84,12 +84,14 @@ creation, not stored-response retrieval or background jobs.
 
 `POST /v1/responses` takes the same models, routing, limits and billing as chat
 completions. Send `model` and `input`; `input` can be text or a list of message,
-function-call, function-result and reasoning items. Reasoning items are accepted
-and dropped.
+function-call, function-result and reasoning items. You can send the items of an
+answer back unchanged. Reasoning items are accepted and dropped. A function
+result can contain text and [pictures](#pictures-from-your-tools).
 
 Responses are stateless. Send the full conversation in `input` on each request:
 `store: true`, chaining through `previous_response_id`, and `background: true`
-are refused, so omit them or send `false`. See the endpoint table above.
+are refused, so omit them or send `false`. An `item_reference` is refused too:
+send the item itself. See the endpoint table above.
 
 **Tools.** You can send two kinds, and your app runs both:
 
@@ -128,8 +130,8 @@ model in the catalog, not only Claude models. Anthropic clients need their own
 |------|------------|
 | `model`, `max_tokens`, `messages` | Required. `model` can be [`auto`](/ai-gateway/models/#let-varity-choose-auto) |
 | `system` | Text, or a list of text blocks. A `system` message in the middle of the conversation also works |
-| User messages | `text`, `image` (base64 or URL) and `tool_result` blocks |
-| Assistant messages | `text` and `tool_use` blocks. Earlier `thinking` blocks are accepted and dropped |
+| User messages | `text`, `image` (base64 or URL) and `tool_result` blocks. A `tool_result` can contain text and [pictures](#pictures-from-your-tools) |
+| Assistant messages | `text` and `tool_use` blocks. You can send an answer back unchanged. Earlier `thinking` blocks are accepted and dropped |
 | `tools` | Tools that your app runs, each with a `name` and an `input_schema` |
 | `tool_choice` | `auto`, `any`, `none`, or one named tool, with `disable_parallel_tool_use` |
 | `thinking`, `output_config.effort` | A [preferred thinking level](/ai-gateway/models/#ask-for-more-or-less-thinking). Thinking counts toward `max_tokens` and is not returned |
@@ -144,14 +146,32 @@ and for a shorter time than you marked.
 
 **Refused with `400`:**
 
-- tools that Anthropic runs, such as its web search tool: any tool without an
-  `input_schema`
+- tools that Anthropic defines, such as its web search tool: any tool without an
+  `input_schema`. To search the web, use
+  [`POST /v1/web/search`](/ai-gateway/endpoints/#post-v1websearch)
 - any other kind of content block, such as `document`
 - `output_config.format` on a model that does not support it
 - a field that Varity does not support; the error names it
 
-An error on this route has Anthropic's shape:
-`{ "type": "error", "error": { "type": …, "message": … } }`.
+**Not available:** `POST /v1/messages/count_tokens` returns `404`. Varity has no
+exact count before a model runs. The `usage` of each answer has the exact number.
+
+**Token counts.** As with Anthropic, `input_tokens` does not include tokens read
+from a cache. Those are in `cache_read_input_tokens`, when the provider reports
+them.
+
+**Errors** have Anthropic's shape and its error types, such as `not_found_error`
+for a `404`:
+`{ "type": "error", "error": { "type": …, "message": … }, "request_id": … }`.
+The id is also in the `request-id` header, where the Anthropic SDKs read it.
+
+## Pictures From Your Tools
+
+On Responses and Messages, a tool result can contain pictures. The model gets
+them as user pictures after the tool results, so choose a model whose
+`capabilities.input_modalities` include `image`. The
+[size limits](/ai-gateway/limits/#size-ceilings-are-not-request-budgets) are the same as for
+other pictures.
 
 ## Per-Model Capabilities
 
@@ -223,6 +243,7 @@ same as leaving the field out.
 | Field | Behavior |
 |-------|----------|
 | `messages[].content` | Text, or a list of parts. Every role can send `text` parts. Only a `user` message can also carry images and documents |
+| Assistant messages | You can send an answer back as the OpenAI SDK gives it to you, also after streaming or `parse()` |
 | `developer` role | Treated as `system` |
 | `max_tokens` | The same as `max_completion_tokens`. If you send both with different values, the request is refused |
 | `top_k` | Used on models whose provider supports it. On other models it does nothing, and the answer can differ from what you expect |

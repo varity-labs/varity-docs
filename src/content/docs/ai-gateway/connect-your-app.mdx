@@ -266,8 +266,9 @@ things are different:
 - It can print a line that starts with `[claude-code:unrecognized_model]`. This
   is not a fault: Claude Code does not know the name `auto`, and works anyway.
 - Claude Code's own web search does not work through Varity.
-- The cost that Claude Code shows is its own estimate, not the Varity price. To
-  see what you paid, read
+- The cost that Claude Code shows is its own estimate, not the Varity price. Its
+  token counts do show which part was read from a cache, when the provider
+  reports it. To see what you paid, read
   [`GET /v1/inference/requests`](/ai-gateway/endpoints/#your-account-with-an-inference-key).
 
 ## Vercel AI SDK
@@ -311,6 +312,18 @@ Keep both settings:
 |---------|------------|
 | `includeUsage: true` | The token counts of a streamed answer are empty. |
 | `supportsStructuredOutputs: true` | The AI SDK does not send your schema, and answers that must follow a schema can fail with `AI_NoObjectGeneratedError`. |
+
+Do you use `@ai-sdk/openai` instead? Then `openai(model)` expects answers that are
+stored, and Varity stores none. Turn that off in each call, or use the setup
+above:
+
+```javascript
+const result = streamText({
+  model: openai("auto"),
+  prompt: "Count from 1 to 5, separated by spaces.",
+  providerOptions: { openai: { store: false } },
+});
+```
 
 ## Any Other OpenAI-Compatible App
 
