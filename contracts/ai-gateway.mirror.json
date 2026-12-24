@@ -590,7 +590,7 @@
         "post": {
           "operationId": "createResponse",
           "summary": "Create a model response (OpenAI Responses contract)",
-          "description": "The OpenAI Responses request translated onto the chat route for every model chat serves: same routing, limits and billing. Varity stores no responses, so previous_response_id, store:true and background:true are refused by name. Streaming answers Responses SSE events (response.created ... response.completed); reasoning text arrives as a reasoning item where the supplier returns it.",
+          "description": "The OpenAI Responses request translated onto the chat route for every model chat serves: same routing, limits and billing. Varity stores no responses, so previous_response_id, store:true and background:true are refused by name. Streaming answers Responses SSE events (response.created ... response.completed); reasoning text arrives as a reasoning item where the supplier returns it. One request may be up to 16 MB, pictures and documents included, and at most 2 MB of it structure such as tool definitions; a larger one is a 413. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -678,7 +678,8 @@
                         "integer",
                         "null"
                       ],
-                      "minimum": 1
+                      "minimum": 1,
+                      "description": "The limit on thinking and answer together. When you name no limit, it is 2048 tokens, or up to 32000 as far as the model, the length of your input and a share of the balance you can spend allow. It is never above 2048 for a free account, an account or API key with a budget, or a request with an end user, a deadline, a document, web_search, x_search, web_scraping or the provider_default system prompt. The answer's max_output_tokens is the limit used. An answer that needs more has status \"incomplete\": name a higher limit."
                     },
                     "temperature": {
                       "type": [
@@ -713,7 +714,7 @@
                       "description": "function tools, and namespace tools that group them; a call to a grouped function comes back with its name and namespace. web_search is skipped when other tools are sent, so the answer has no web_search_call item, and is a 400 when it is the only tool. Every other built-in or custom tool is a 400."
                     },
                     "tool_choice": {
-                      "description": "none, auto, required, or {type:\"function\",name}, with namespace for a grouped function. A built-in tool cannot be forced."
+                      "description": "none, auto, required, or {type:\"function\",name}, with namespace for a grouped function. A built-in tool cannot be forced. required with the model `auto` at the tee privacy floor, or on an API key's own models: the model may answer without a call, so check for a function_call item."
                     },
                     "parallel_tool_calls": {
                       "type": [
@@ -851,7 +852,7 @@
         "post": {
           "operationId": "createAnthropicMessage",
           "summary": "Create a message (Anthropic Messages contract)",
-          "description": "The Anthropic Messages request translated onto the chat route for every model chat serves: same routing, privacy floor, limits and billing. system is a string or text blocks; messages carry text, image and tool_result/tool_use blocks; Anthropic tools map to OpenAI function tools. tool_choice accepts the string aliases and the object forms, including disable_parallel_tool_use. A non-streaming answer is an Anthropic message object. Stream true answers the Anthropic SSE sequence (message_start, content_block_start/delta/stop, message_delta, message_stop); message_start.model is the served model, not the requested alias. stop_sequences is served, but the answer cannot say that one matched. The credential may be Authorization: Bearer or x-api-key. Errors use the Anthropic error body with the matching status. The request id is in the request-id header too. /v1/messages/count_tokens is not offered (404): the usage of an answer has the exact count.",
+          "description": "The Anthropic Messages request translated onto the chat route for every model chat serves: same routing, privacy floor, limits and billing. system is a string or text blocks; messages carry text, image and tool_result/tool_use blocks; Anthropic tools map to OpenAI function tools. tool_choice accepts the string aliases and the object forms, including disable_parallel_tool_use. A non-streaming answer is an Anthropic message object. Stream true answers the Anthropic SSE sequence (message_start, content_block_start/delta/stop, message_delta, message_stop); message_start.model is the served model, not the requested alias. stop_sequences is served, but the answer cannot say that one matched. The credential may be Authorization: Bearer or x-api-key. Errors use the Anthropic error body with the matching status. The request id is in the request-id header too. /v1/messages/count_tokens is not offered (404): the usage of an answer has the exact count. One request may be up to 16 MB, pictures and documents included, and at most 2 MB of it structure such as tool definitions; a larger one is a 413. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "security": [
             {
               "VarityApiKey": []
@@ -1047,7 +1048,7 @@
         "post": {
           "operationId": "createChatCompletion",
           "summary": "Create a finite text chat completion",
-          "description": "Creates a streaming or non-streaming text response. Tool-call generation and transport supported on eligible models. Tool execution and orchestration are client-managed.",
+          "description": "Creates a streaming or non-streaming text response. Tool-call generation and transport supported on eligible models. Tool execution and orchestration are client-managed. One request may be up to 16 MB, pictures and documents included, and at most 2 MB of it structure such as tool definitions; a larger one is a 413. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -1315,7 +1316,7 @@
         "post": {
           "operationId": "createImageGeneration",
           "summary": "Generate images from a text prompt",
-          "description": "Provider-neutral image generation on image-capable models. Results are returned inline as base64; Varity does not persist generated image bytes. The declared mime_type is the type of the returned bytes, and the returned image's size is the one encoded in those bytes: a model may quantize the requested size to one it supports, as the 2026-09-16 live flux-2-pro route did. You are charged the model's customer_pricing.request for each image returned.",
+          "description": "Provider-neutral image generation on image-capable models. Results are returned inline as base64; Varity does not persist generated image bytes. The declared mime_type is the type of the returned bytes, and the returned image's size is the one encoded in those bytes: a model may quantize the requested size to one it supports, as the 2026-09-16 live flux-2-pro route did. You are charged the model's customer_pricing.request for each image returned. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -1483,7 +1484,7 @@
         "post": {
           "operationId": "createImageEdit",
           "summary": "Edit an image from a source image and prompt",
-          "description": "Provider-neutral image editing on image-capable models. Send the OpenAI SDK multipart/form-data upload (one source image in image or image[], optional mask) or application/json with the source image as image.data (base64) and image.mime_type; both are validated as one contract. More than one source image is rejected (param $.image). A source image or mask above 25 MB is rejected.",
+          "description": "Provider-neutral image editing on image-capable models. Send the OpenAI SDK multipart/form-data upload (one source image in image or image[], optional mask) or application/json with the source image as image.data (base64) and image.mime_type; both are validated as one contract. More than one source image is rejected (param $.image). A source image or mask above 25 MB is rejected. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -1669,7 +1670,7 @@
         "post": {
           "operationId": "createVideo",
           "summary": "Start an asynchronous video generation job",
-          "description": "OpenAI Videos shape. Creates a job on a model whose output_modalities include video and returns the video object (status queued); poll GET /v1/videos/{id} until completed or failed, then download GET /v1/videos/{id}/content. The price of the request, as POST /v1/videos/quote returns it, is held from your balance before the job starts and charged only when the video completes; a failed or expired job is released and never charged. The same Idempotency-Key returns the same job. Neither the prompt nor the video is stored by Varity.",
+          "description": "OpenAI Videos shape. Creates a job on a model whose output_modalities include video and returns the video object (status queued); poll GET /v1/videos/{id} until completed or failed, then download GET /v1/videos/{id}/content. The price of the request, as POST /v1/videos/quote returns it, is held from your balance before the job starts and charged only when the video completes; a failed or expired job is released and never charged. The same Idempotency-Key returns the same job. Neither the prompt nor the video is stored by Varity. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -2022,7 +2023,7 @@
         "post": {
           "operationId": "quoteVideo",
           "summary": "Price a video request without starting it",
-          "description": "Varity extension (OpenAI has none). Takes the same body as POST /v1/videos and returns exactly what it would hold and charge for this credential. No job, no hold. Quotes are point-in-time; the create re-quotes. Paced per API key (the key requests_per_minute, else the standard tier), per replica.",
+          "description": "Varity extension (OpenAI has none). Takes the same body as POST /v1/videos and returns exactly what it would hold and charge for this credential. No job, no hold. Quotes are point-in-time; the create re-quotes. Paced per API key (the key requests_per_minute, else the standard tier), per replica. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/Deadline"
@@ -2511,7 +2512,7 @@
         "post": {
           "operationId": "createAudioTranscription",
           "summary": "Transcribe audio into text",
-          "description": "Send the OpenAI SDK multipart/form-data upload (file field file; the part type, else the filename extension, is the media type) or application/json with the audio as audio.data (base64) and audio.media_type; both are validated as one contract. The accepted media types, the 25 MB byte ceiling, and the 600-second audio-duration admission bound are the provider-neutral contract; the model id must advertise capabilities.transcription. Returns JSON (or plain text when response_format is text). Transcription is request/response with no streaming mode.",
+          "description": "Send the OpenAI SDK multipart/form-data upload (file field file; the part type, else the filename extension, is the media type) or application/json with the audio as audio.data (base64) and audio.media_type; both are validated as one contract. The accepted media types, the 25 MB byte ceiling, and the 600-second audio-duration admission bound are the provider-neutral contract; the model id must advertise capabilities.transcription. Returns JSON (or plain text when response_format is text). Transcription is request/response with no streaming mode. Several requests over 2 MB at the same time can be answered 429 or 503 with Retry-After: send them again after that time. A request over 2 MB whose upload stops moving is a 408. A request that is compressed, or sent without a Content-Length, counts as one over 2 MB whatever its size.",
           "parameters": [
             {
               "$ref": "#/components/parameters/IdempotencyKey"
@@ -4896,7 +4897,7 @@
                     "url": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "An http(s) URL the provider can fetch, or a data:image/<mime>;base64,... URL."
+                      "description": "An http(s) URL the provider can fetch, or a data:image/<mime>;base64,... URL of at most 6 MB decoded."
                     },
                     "detail": {
                       "type": "string",
@@ -4916,7 +4917,7 @@
                 "type",
                 "document"
               ],
-              "description": "A document the model reads. Routed only to models whose capabilities.input_modalities include `document`. The provider extracts it to text before the model sees it, and that text is billed as prompt tokens at the model's input rate. Accepted: PDF, EPUB, DOCX, PPTX, XLSX, XLS, plain text, Markdown, CSV, JSON and common source-code files. A data URL is limited to about 768 KB decoded (the 2 MB request body limit, base64-encoded); a public URL is fetched by the provider, up to 25 MB. One message may carry at most capabilities.max_documents_per_message document parts when the model publishes that bound; a message above it is refused with 400 `too_many_documents` before any supplier call, so put the rest in a later message.",
+              "description": "A document the model reads. Routed only to models whose capabilities.input_modalities include `document`. The provider extracts it to text before the model sees it, and that text is billed as prompt tokens at the model's input rate. Accepted: PDF, EPUB, DOCX, PPTX, XLSX, XLS, plain text, Markdown, CSV, JSON and common source-code files. A data URL is limited to 6 MB decoded, within the 16 MB limit of the whole request; a public URL is fetched by the provider, up to 25 MB. One message may carry at most capabilities.max_documents_per_message document parts when the model publishes that bound; a message above it is refused with 400 `too_many_documents` before any supplier call, so put the rest in a later message.",
               "properties": {
                 "type": {
                   "const": "document"
@@ -5151,8 +5152,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 1000000,
-              "default": 2048,
-              "description": "Upper bound on generated tokens. Varity reserves against this bound before dispatch and forwards it as the upstream hard cap, so a response may stop with finish_reason \"length\" — including when the provider reported another reason for an answer that used the whole bound. Defaults to 2048 when neither this nor max_tokens is sent."
+              "description": "Upper bound on generated tokens. Varity reserves against this bound before dispatch and forwards it as the upstream hard cap, so a response may stop with finish_reason \"length\" — including when the provider reported another reason for an answer that used the whole bound. When you name no limit, it is 2048 tokens, or up to 32000 as far as the model, the length of your input and a share of the balance you can spend allow. It is never above 2048 for a free account, an account or API key with a budget, or a request with an end user, a deadline, a document, web_search, x_search, web_scraping or the provider_default system prompt. An answer that needs more ends with finish_reason \"length\": name a higher limit."
             },
             "max_tokens": {
               "type": "integer",
@@ -5384,7 +5384,7 @@
                     "integer",
                     "null"
                   ],
-                  "description": "Read as the level nearest to its share of the output limit. It is not a separate limit: max_completion_tokens bounds thinking and answer together."
+                  "description": "Read as the level nearest to its share of the output limit you name, or of 2048 when you name none. It is not a separate limit: max_completion_tokens bounds thinking and answer together."
                 }
               }
             },
@@ -5432,6 +5432,7 @@
               }
             },
             "tool_choice": {
+              "description": "required with the model `auto` at the tee privacy floor, or on an API key's own models: the model may answer without a call, so check for tool_calls.",
               "oneOf": [
                 {
                   "type": "string",
@@ -7025,7 +7026,7 @@
                   }
                 }
               ],
-              "description": "disable_parallel_tool_use:true maps onto the chat contract parallel_tool_calls:false."
+              "description": "disable_parallel_tool_use:true maps onto the chat contract parallel_tool_calls:false. any with the model `auto` at the tee privacy floor, or on an API key's own models: the model may answer without a call, so check for a tool_use block."
             }
           }
         },
