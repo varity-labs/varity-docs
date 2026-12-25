@@ -3134,8 +3134,9 @@ moves ahead of the reference's release marker.
 
 For CI or scripts, create a deploy key under **Settings > Deploy keys** in the
 Developer Portal. You can create a deploy key without adding a payment method.
-Varity checks deployment eligibility when you deploy. Without a card, you can
-still put a site online with
+Your first static sites and one Starter app need no card either
+([what is free](/resources/billing/#one-free-starter-app)). Varity checks this
+when you deploy. To build a site without code of your own, use
 [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=mcp-server-spec-chat-build).
 Install the optional `varitykit` CLI (Python 3.11 or newer, `pipx install varitykit`)
 to use `varity_migrate`.
@@ -6456,15 +6457,21 @@ Description: Move your existing Vercel app to Varity. The CLI and MCP tools hand
 
 Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code and checks that the project still builds. You then push the change and deploy it.
 
-## What gets migrated automatically
+## What the migration changes
 
-- `vercel.json`: removed
+- `vercel.json`: moved to the backup folder. Its settings are not carried over
 - `@vercel/*` npm packages: removed from `package.json`
-- Next.js image optimizer config (`unoptimized: true`): set automatically
-- Vercel-specific environment variable names: renamed to Varity equivalents
-- Edge runtime declarations: updated
+- `next.config`: `images.unoptimized: true` and `output: 'standalone'` are added when the file declares a plain `const nextConfig = {` object. For any other form, including the typed `const nextConfig: NextConfig = {`, the tool adds a comment to the file that names the lines to add yourself
+- Vercel-specific environment variable names: renamed in your local `.env` files
 
 All changes are backed up to `.vercel-migration-backup/` so you can roll back.
+
+## What you need to check yourself
+
+- **Scheduled jobs:** Varity does not run cron jobs yet. Jobs listed under `crons` in `vercel.json` stop running after the move, and the current CLI does not warn you. Keep them on a scheduler that calls your app's URL, or stay on your current host until you have one
+- **Headers, redirects and rewrites:** add the ones you need from the backed-up `vercel.json` to `next.config`
+- **Environment variables in your code:** `process.env.VERCEL_URL` and other Vercel names in source files are not changed
+- **Edge routes:** `export const runtime = 'edge'` stays in your files. Varity does not offer an edge runtime, so test those routes or remove the line
 
 ## Preview the migration with AI
 
@@ -6533,6 +6540,7 @@ varitykit migrate rollback ./my-app
 - Your app runs on Varity infrastructure; an attached database adds only its persistent storage to the price
 - Pass the environment variables your app needs with `--env KEY=VALUE`. The CLI does not read `.env` files
 - Review any warnings from the migration output and fix manually if needed
+- Work through [what you need to check yourself](#what-you-need-to-check-yourself)
 - Set a custom subdomain or check the cost of your new deployment
 
 ## Troubleshooting
@@ -6912,23 +6920,19 @@ The CLI is a Python package called `varitykit`. If you are a JavaScript develope
    pipx install varitykit
    ```
 
-   If you do not have `pipx`, you can install it first:
+   If you do not have `pipx`, install it first:
 
    ```bash
-   pip install pipx
+   # Ubuntu or Debian
+   sudo apt install pipx
+
+   # macOS
+   brew install pipx
    ```
 
-   Then run:
+   On Windows, run `py -m pip install --user pipx`. Then run `pipx ensurepath` and open a new terminal.
 
-   ```bash
-   pipx ensurepath
-   ```
-
-   Or use plain `pip` if you prefer:
-
-   ```bash
-   pip install varitykit
-   ```
+   Plain `pip install varitykit` also works inside a Python virtual environment. Current Ubuntu and Debian releases block it outside one.
 
 2. **Sign in**
 
@@ -7045,8 +7049,8 @@ Deploy an existing Next.js app to Varity in one command. Varity detects your fra
 
 ## Prerequisites
 
-- Node.js 20 or later
-- npm, pnpm, or yarn
+- Your project in a GitHub repository. Varity builds it on its own servers, not on your computer
+- Node.js and npm, pnpm, or yarn, only if you want to run the app locally first
 - Python 3.11+ (for the CLI)
 
 ## Deploy your app
@@ -7209,7 +7213,7 @@ Three ways to get started. Pick the one that fits where you are today.
 
     You already have an app on Vercel. The migration tool moves it and deploys it.
 
-    Already have code? Deploy directly from your project folder.
+    Already have code on GitHub? Deploy it with one command.
 
     Using Claude Code or Cursor? Add the Varity MCP server and ask your AI tool to deploy.
 
@@ -7242,7 +7246,7 @@ If you already have a Next.js, React, Vue, Node.js, Python, Astro, Qwik, or Vite
 
    Shows exactly what will change without deploying anything.
 
-The migration tool automatically removes `vercel.json`, `@vercel/*` packages, and Vercel-specific environment variable names. Everything is backed up to `.vercel-migration-backup/` so you can roll back.
+The migration tool removes `vercel.json` and `@vercel/*` packages, and backs everything up to `.vercel-migration-backup/` so you can roll back. Varity does not run cron jobs yet, so scheduled jobs in `vercel.json` stop running after the move. See [what you need to check yourself](/deploy/vercel-migration/#what-you-need-to-check-yourself).
 
 See the full [Migration Guide](/deploy/vercel-migration) for step-by-step details, rollback instructions, and troubleshooting.
 
@@ -7250,9 +7254,11 @@ See the full [Migration Guide](/deploy/vercel-migration) for step-by-step detail
 
 ## Path 2: Deploy your current repo
 
-If your project already runs locally, deploy it directly.
+If your project is on GitHub, install the CLI, sign in, and deploy it.
 
 ```bash
+pipx install varitykit
+varitykit login
 cd my-app
 varitykit app deploy --repo-url https://github.com/you/my-app
 ```
@@ -7289,7 +7295,7 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
        ```
 
    Ask your editor to sign in to Varity. It calls `varity_login` and opens a browser tab for you to confirm the connection.
-   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. You can create a deploy key without adding a payment method. Varity checks deployment eligibility when you deploy. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
+   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. You can create a deploy key without adding a payment method. Your first static sites and one Starter app need no card either ([what is free](/resources/billing/#one-free-starter-app)). To build a site without code of your own, use [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
 
 2. **Open your project and ask your AI tool to deploy**
 
@@ -8724,7 +8730,7 @@ Use the source that matches the workload:
 | Workload | Current source |
 | --- | --- |
 | Managed applications and static sites, plans, Free allowance, and top-ups | `GET https://varity.app/api/pricing` or the [Developer Portal](https://developer.store.varity.so/?utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=pricing-portal) quote shown before deploy |
-| Pre-deploy application estimate | `GET https://varity.app/api/pricing?profile=<profile>` (no key needed) or `varity_cost_calculator`. `GET https://varity.app/api/pricing/estimate` also works but needs your key |
+| Pre-deploy application estimate | `GET https://varity.app/api/pricing?profile=web-app` (no key needed; also `web-app-db`, `ai-agent-cpu` and `static-site`) or `varity_cost_calculator`. `GET https://varity.app/api/pricing/estimate` also works but needs your key |
 | CPU VM or GPU machine | `POST https://varity.app/api/pricing/machine-quote` |
 | AI Gateway request rates | `GET https://ai.varity.app/v1/models` |
 | Your plan, balance, and free allowance | The billing page of the Developer Portal (`GET https://varity.app/api/billing/account`) |

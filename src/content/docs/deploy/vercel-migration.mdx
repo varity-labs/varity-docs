@@ -14,15 +14,21 @@ import PageMeta from '../../../components/PageMeta.astro';
 
 Move your existing Vercel app to Varity. The migration tool removes Vercel-specific code and checks that the project still builds. You then push the change and deploy it.
 
-## What gets migrated automatically
+## What the migration changes
 
-- `vercel.json`: removed
+- `vercel.json`: moved to the backup folder. Its settings are not carried over
 - `@vercel/*` npm packages: removed from `package.json`
-- Next.js image optimizer config (`unoptimized: true`): set automatically
-- Vercel-specific environment variable names: renamed to Varity equivalents
-- Edge runtime declarations: updated
+- `next.config`: `images.unoptimized: true` and `output: 'standalone'` are added when the file declares a plain `const nextConfig = {` object. For any other form, including the typed `const nextConfig: NextConfig = {`, the tool adds a comment to the file that names the lines to add yourself
+- Vercel-specific environment variable names: renamed in your local `.env` files
 
 All changes are backed up to `.vercel-migration-backup/` so you can roll back.
+
+## What you need to check yourself
+
+- **Scheduled jobs:** Varity does not run cron jobs yet. Jobs listed under `crons` in `vercel.json` stop running after the move, and the current CLI does not warn you. Keep them on a scheduler that calls your app's URL, or stay on your current host until you have one
+- **Headers, redirects and rewrites:** add the ones you need from the backed-up `vercel.json` to `next.config`
+- **Environment variables in your code:** `process.env.VERCEL_URL` and other Vercel names in source files are not changed
+- **Edge routes:** `export const runtime = 'edge'` stays in your files. Varity does not offer an edge runtime, so test those routes or remove the line
 
 ## Preview the migration with AI
 
@@ -97,6 +103,7 @@ varitykit migrate rollback ./my-app
 - Your app runs on Varity infrastructure; an attached database adds only its persistent storage to the price
 - Pass the environment variables your app needs with `--env KEY=VALUE`. The CLI does not read `.env` files
 - Review any warnings from the migration output and fix manually if needed
+- Work through [what you need to check yourself](#what-you-need-to-check-yourself)
 - Set a custom subdomain or check the cost of your new deployment
 
 ## Troubleshooting

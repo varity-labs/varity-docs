@@ -19,7 +19,7 @@ Three ways to get started. Pick the one that fits where you are today.
     You already have an app on Vercel. The migration tool moves it and deploys it.
   </Card>
   <Card title="Deploy your current repo" icon="puzzle">
-    Already have code? Deploy directly from your project folder.
+    Already have code on GitHub? Deploy it with one command.
   </Card>
   <Card title="Build from scratch with AI tools" icon="laptop">
     Using Claude Code or Cursor? Add the Varity MCP server and ask your AI tool to deploy.
@@ -60,7 +60,7 @@ If you already have a Next.js, React, Vue, Node.js, Python, Astro, Qwik, or Vite
 </Steps>
 
 <Aside type="tip" icon="approve-check" title="Coming from Vercel?">
-The migration tool automatically removes `vercel.json`, `@vercel/*` packages, and Vercel-specific environment variable names. Everything is backed up to `.vercel-migration-backup/` so you can roll back.
+The migration tool removes `vercel.json` and `@vercel/*` packages, and backs everything up to `.vercel-migration-backup/` so you can roll back. Varity does not run cron jobs yet, so scheduled jobs in `vercel.json` stop running after the move. See [what you need to check yourself](/deploy/vercel-migration/#what-you-need-to-check-yourself).
 </Aside>
 
 See the full [Migration Guide](/deploy/vercel-migration) for step-by-step details, rollback instructions, and troubleshooting.
@@ -69,9 +69,11 @@ See the full [Migration Guide](/deploy/vercel-migration) for step-by-step detail
 
 ## Path 2: Deploy your current repo
 
-If your project already runs locally, deploy it directly.
+If your project is on GitHub, install the CLI, sign in, and deploy it.
 
 ```bash
+pipx install varitykit
+varitykit login
 cd my-app
 varitykit app deploy --repo-url https://github.com/you/my-app
 ```
@@ -112,7 +114,7 @@ If you are using Claude Code or Cursor, the Varity MCP server lets your AI tool 
 
    <Aside type="tip" icon="approve-check" title="First deploy?">
    Ask your editor to sign in to Varity. It calls `varity_login` and opens a browser tab for you to confirm the connection.
-   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. You can create a deploy key without adding a payment method. Varity checks deployment eligibility when you deploy. Without a card, you can still put a site online with [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
+   For CI, create a key on the [Deploy keys page of the developer portal](https://developer.store.varity.so/dashboard/settings?tab=api-keys&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-api-keys), set `VARITY_DEPLOY_KEY` in the MCP server's environment, and restart the client. Keep the key out of chat. You can create a deploy key without adding a payment method. Your first static sites and one Starter app need no card either ([what is free](/resources/billing/#one-free-starter-app)). To build a site without code of your own, use [Chat and Build](https://developer.store.varity.so/dashboard/ai-gateway?tab=chat&mode=build&utm_source=docs&utm_medium=content&utm_campaign=docs-to-portal&utm_content=quickstart-chat-build). See [MCP authentication](/ai-tools/mcp-server-spec/#authentication).
    </Aside>
 
 2. **Open your project and ask your AI tool to deploy**
