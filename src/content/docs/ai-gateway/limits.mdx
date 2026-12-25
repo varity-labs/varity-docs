@@ -323,6 +323,7 @@ request over a ceiling in this table returns `413` or `400` rather than `429`.
 | `/v1/audio/transcriptions` | ~34 MB JSON | Audio must be under 25 MB decoded |
 | `/v1/audio/speech` | 1 MB JSON | — |
 | `/v1/chat/completions` documents per message | — | `capabilities.max_documents_per_message` on `/v1/models` (refused with `400` `too_many_documents`) |
+| `/v1/chat/completions` pictures per message | — | `capabilities.max_images_per_message` on `/v1/models` (refused with `400` `too_many_images`) |
 
 The image and audio body ceilings are derived from the per-part ceiling rather
 than picked independently: base64 inflates by 4/3, and an image-edit request may
@@ -342,7 +343,8 @@ carry both a source image and a mask.
   `capabilities.max_documents_per_message` returns `400` with
   `code: "too_many_documents"` and `param: "$.messages[i].content"`. The bound is
   per message, so send the rest in a later message. A model without the field
-  publishes no bound.
+  publishes no bound. Pictures work the same way, with
+  `capabilities.max_images_per_message` and `code: "too_many_images"`.
 
 ## Retrying Correctly
 

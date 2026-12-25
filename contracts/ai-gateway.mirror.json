@@ -4878,6 +4878,7 @@
             },
             {
               "type": "object",
+              "description": "A picture the model sees. One message may carry at most capabilities.max_images_per_message image_url parts when the model publishes that bound; a message above it is refused with 400 `too_many_images` before any supplier call.",
               "additionalProperties": false,
               "required": [
                 "type",
@@ -5138,7 +5139,7 @@
             "model": {
               "type": "string",
               "minLength": 1,
-              "description": "A model id from /v1/models, or `auto`: Varity tries its Auto models in order (each within your privacy floor, certified and healthy) and moves to the next only when one failed before any output. The response `model` names the model that served, and the charge is that model's."
+              "description": "A model id from /v1/models, or `auto`: Varity tries its Auto models in order (each within your privacy floor, certified and healthy) and moves to the next only before any output, when one failed or sent nothing for too long (15 to 90 seconds); you are charged once. A request under an API key, end-user or account budget keeps waiting for a silent model instead. The response `model` names the model that served, and the charge is that model's."
             },
             "messages": {
               "type": "array",
@@ -5521,6 +5522,10 @@
                     "build"
                   ],
                   "description": "The gateway-owned Auto profile (platform#985). Requires `model: \"auto\"` and cannot be combined with `harness_role`. `chat` selects the Chat model list; `build` names the list `auto` uses by default. A request that carries a picture or a document uses the list for that instead. A model that cannot do the request is passed over, and the request is refused when none can."
+                },
+                "auto_turn_model": {
+                  "type": "string",
+                  "description": "With `model: auto`, the model that answered the earlier steps of the same turn (the `model` of those answers), so that the turn stays on one model. It is a preference: it goes first when Varity would choose from it for this request, and any other value is ignored. It never changes the privacy level, the price limit or what the model must be able to do. Ignored with a named model."
                 }
               },
               "not": {
@@ -5837,7 +5842,7 @@
                       "video"
                     ]
                   },
-                  "description": "Request input modalities every routable candidate accepts."
+                  "description": "Request input modalities every routable candidate accepts. A chat model lists only what a chat message can carry."
                 },
                 "output_modalities": {
                   "type": "array",
@@ -5957,6 +5962,11 @@
                   "type": "integer",
                   "minimum": 1,
                   "description": "The most `document` parts one message may carry: the smallest bound known for any route of the model. Counted per message, not per request, and images are not counted. A message above it is refused with 400 `too_many_documents` before any supplier call. Absent means no bound is known (none published, none measured), never unlimited."
+                },
+                "max_images_per_message": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The most `image_url` parts one message may carry: the smallest bound known for any route of the model that reads images. Counted per message, not per request. A message above it is refused with 400 `too_many_images` before any supplier call. Absent means no bound is known, never unlimited."
                 },
                 "structured_outputs": {
                   "type": "boolean",
@@ -7096,6 +7106,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -7151,6 +7162,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -7635,6 +7647,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -7901,6 +7914,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -7956,6 +7970,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8011,6 +8026,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8066,6 +8082,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8121,6 +8138,7 @@
         "log_probs": false,
         "max_completion_tokens": 32768,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8176,6 +8194,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8231,6 +8250,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8286,6 +8306,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8341,6 +8362,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8396,6 +8418,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8451,6 +8474,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8506,6 +8530,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8561,6 +8586,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8616,6 +8642,7 @@
         "log_probs": false,
         "max_completion_tokens": 64000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8671,6 +8698,7 @@
         "log_probs": false,
         "max_completion_tokens": 64000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8726,6 +8754,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8781,6 +8810,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8890,6 +8920,7 @@
         "log_probs": false,
         "max_completion_tokens": 262144,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -8945,6 +8976,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -9000,6 +9032,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -9055,6 +9088,7 @@
         "log_probs": false,
         "max_completion_tokens": 262144,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -9110,6 +9144,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -9165,6 +9200,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -10425,14 +10461,13 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 32768,
         "max_documents_per_message": 5,
+        "max_images_per_message": 20,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -10482,14 +10517,13 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 20,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -10539,9 +10573,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -10596,9 +10628,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -10653,9 +10683,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -10710,9 +10738,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -10821,14 +10847,13 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -10878,9 +10903,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -10935,9 +10958,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -10992,9 +11013,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -11049,9 +11068,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -11158,9 +11175,7 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
@@ -11770,13 +11785,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -11832,6 +11847,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -11887,6 +11903,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -11942,6 +11959,7 @@
         "log_probs": false,
         "max_completion_tokens": 32768,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -11997,6 +12015,7 @@
         "log_probs": false,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12046,13 +12065,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": true,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12102,13 +12121,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": true,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12164,6 +12183,7 @@
         "log_probs": true,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12219,6 +12239,7 @@
         "log_probs": true,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12328,6 +12349,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -12383,6 +12405,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12438,6 +12461,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12493,6 +12517,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12548,6 +12573,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12603,6 +12629,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12658,6 +12685,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12713,6 +12741,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12768,6 +12797,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12823,6 +12853,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12878,6 +12909,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12933,6 +12965,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -12988,6 +13021,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13043,6 +13077,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13098,6 +13133,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13153,6 +13189,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13208,6 +13245,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13263,6 +13301,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13318,6 +13357,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13373,6 +13413,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13428,6 +13469,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13483,6 +13525,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13538,6 +13581,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -13593,6 +13637,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -14181,6 +14226,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -14236,6 +14282,7 @@
         "log_probs": false,
         "max_completion_tokens": 128000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -14291,6 +14338,7 @@
         "log_probs": false,
         "max_completion_tokens": 32000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -14346,6 +14394,7 @@
         "log_probs": false,
         "max_completion_tokens": 32000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -14401,6 +14450,7 @@
         "log_probs": false,
         "max_completion_tokens": 200000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -14456,6 +14506,7 @@
         "log_probs": false,
         "max_completion_tokens": 200000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -16008,6 +16059,7 @@
         "log_probs": false,
         "max_completion_tokens": 64000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -16222,6 +16274,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -16331,6 +16384,7 @@
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -16386,6 +16440,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -16438,6 +16493,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -16494,6 +16550,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -16549,6 +16606,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -19629,14 +19687,13 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -20699,13 +20756,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": false,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -20755,13 +20812,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": false,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -20811,13 +20868,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": false,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -20929,6 +20986,7 @@
         "log_probs": false,
         "max_completion_tokens": 256000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -20984,6 +21042,7 @@
         "log_probs": false,
         "max_completion_tokens": 256000,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -21039,6 +21098,7 @@
         "log_probs": false,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -21140,13 +21200,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -21308,6 +21368,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -21743,14 +21804,13 @@
         "input_modalities": [
           "text",
           "document",
-          "audio",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -22171,13 +22231,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 102400,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -22233,6 +22293,7 @@
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23011,13 +23072,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": true,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23067,13 +23128,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": true,
         "max_completion_tokens": 32768,
         "max_documents_per_message": 5,
+        "max_images_per_message": 5,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23123,13 +23184,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23182,6 +23243,7 @@
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 3,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -23232,13 +23294,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23288,13 +23350,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": false,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23344,13 +23406,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23454,13 +23516,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23510,13 +23572,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23566,13 +23628,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": false,
         "log_probs": false,
         "max_completion_tokens": 131072,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23838,13 +23900,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -23900,6 +23962,7 @@
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -24536,6 +24599,7 @@
         "log_probs": false,
         "max_completion_tokens": 16384,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -24749,6 +24813,7 @@
         "log_probs": false,
         "max_completion_tokens": 4096,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -25003,13 +25068,13 @@
         "input_modalities": [
           "text",
           "document",
-          "image",
-          "video"
+          "image"
         ],
         "json_schema": true,
         "log_probs": false,
         "max_completion_tokens": 65536,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": true,
         "output_modalities": [
           "text"
@@ -26638,6 +26703,7 @@
         "log_probs": false,
         "max_completion_tokens": 8192,
         "max_documents_per_message": 5,
+        "max_images_per_message": 10,
         "optimized_for_code": false,
         "output_modalities": [
           "text"
@@ -26655,6 +26721,7 @@
         "stop": true,
         "streaming": true,
         "streaming_text": true,
+        "streaming_tool_calls": false,
         "structured_outputs": true,
         "temperature": true,
         "tool_calls": false,

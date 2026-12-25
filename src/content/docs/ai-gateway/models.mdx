@@ -80,6 +80,7 @@ Each entry in `data` carries these Varity fields:
 | `capabilities.tool_calls` | boolean | `true` when the model accepts `tools` / `tool_choice`. Read it per model; a model reporting `false` rejects tools |
 | `capabilities.max_tools` | integer | The most tools one request may carry; above it the request is refused with `400 too_many_tools`. Absent means no bound is published |
 | `capabilities.max_documents_per_message` | integer | The most `document` parts one message may carry, counted per message (images do not count); above it the request is refused with `400 too_many_documents`. Absent means no bound is published |
+| `capabilities.max_images_per_message` | integer | The most pictures (`image_url` parts) one message may carry; above it the request is refused with `400 too_many_images`. Absent means no bound is published |
 | `capabilities.streaming` | boolean | `true` when the model accepts `stream: true`; read it per model |
 | `capabilities.streaming_tool_calls` | boolean | `true` when the model streams tool-call deltas; read it per model. Like every proven flag, absent means unknown, not unsupported |
 | `capabilities.structured_outputs` | boolean | `true` when the model can follow a JSON schema you send |
@@ -287,6 +288,22 @@ chat app, ask for the chat list on `/v1/chat/completions`:
 ```
 
 A request with a picture or a document uses the list for that instead.
+
+### Keep One Turn On One Model
+
+When a model calls your tools, one question takes several requests. Send the
+`model` of the first answer with the next ones, so the whole turn stays on it:
+
+```json
+{
+  "model": "auto",
+  "messages": [{ "role": "user", "content": "What is the weather in Paris?" }],
+  "varity_extensions": { "auto_turn_model": "deepseek-v4-1-flash-1214" }
+}
+```
+
+It is a preference: when that model does not answer, or cannot do what the
+request needs, another one does. Leave the field out for a new question.
 
 ### Ask For More Or Less Thinking
 

@@ -541,11 +541,21 @@
         },
         "responses": {
           "202": {
-            "description": "Deployment accepted",
+            "description": "Deployment accepted. The balance may still decline it while it starts when the amount is not known before the deploy: an image without a size, a repository without hosting or services, or an upload.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AcceptedDeployment"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The account cannot hold what this deployment needs. Nothing was started, and the same Idempotency-Key works afterwards. code: insufficient_credits (the action names the missing amount), spending_limit_reached (raise the monthly spending limit), or the frozen-balance code in credit_policy.errorCodes of GET /pricing (contact support).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
                 }
               }
             }
@@ -729,6 +739,267 @@
                   "properties": {
                     "deployment": {
                       "$ref": "#/components/schemas/Deployment"
+                    },
+                    "failed_app_settings": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "source",
+                        "hosting",
+                        "size",
+                        "port",
+                        "health_path",
+                        "build",
+                        "attached_resources",
+                        "volumes",
+                        "private",
+                        "accelerator",
+                        "variable_names",
+                        "required_inputs",
+                        "not_repeated"
+                      ],
+                      "properties": {
+                        "source": {
+                          "description": "What was deployed. Null when it was not recorded. An uploaded app has to be uploaded again.",
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "type",
+                                "repository_url",
+                                "commit_sha"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "const": "repository"
+                                },
+                                "repository_url": {
+                                  "type": "string"
+                                },
+                                "commit_sha": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]{40}$"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "type",
+                                "image"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "const": "image"
+                                },
+                                "image": {
+                                  "type": "string",
+                                  "description": "The image by its exact digest."
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "type",
+                                "template_id"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "const": "template"
+                                },
+                                "template_id": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "type"
+                              ],
+                              "properties": {
+                                "type": {
+                                  "const": "upload"
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "hosting": {
+                          "type": "string",
+                          "enum": [
+                            "static",
+                            "dynamic"
+                          ]
+                        },
+                        "size": {
+                          "description": "Null for a static site.",
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "cpu_units",
+                                "memory_mb",
+                                "storage_mb"
+                              ],
+                              "properties": {
+                                "cpu_units": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "memory_mb": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "storage_mb": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "port": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Null for a static site, and when Varity was to detect the port of a build."
+                        },
+                        "health_path": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "build": {
+                          "description": "Build choices that were named; null when Varity was to detect all of them.",
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "framework",
+                                "package_manager",
+                                "dockerfile_path",
+                                "docker_context_path"
+                              ],
+                              "properties": {
+                                "framework": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "package_manager": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "dockerfile_path": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "docker_context_path": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "attached_resources": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AttachedServiceVolume"
+                          }
+                        },
+                        "volumes": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/VolumeSpec"
+                          }
+                        },
+                        "private": {
+                          "type": "boolean",
+                          "description": "Whether the app was to open only for its owner."
+                        },
+                        "accelerator": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/AcceleratorRequirement"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A GPU needs a new quote."
+                        },
+                        "variable_names": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Names of the environment variables, never a value. Null when there were some and their names are not known."
+                        },
+                        "required_inputs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "variable_values",
+                              "start_command",
+                              "registry_sign_in",
+                              "private_repository_access"
+                            ]
+                          },
+                          "description": "What Varity does not keep after a failed deploy, so it has to be entered again. None of it is ever served."
+                        },
+                        "not_repeated": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "confidential_compute",
+                              "ingress_policy",
+                              "reclamation_window",
+                              "ai_gateway",
+                              "other"
+                            ]
+                          },
+                          "description": "What was set on this app and is not part of these settings. Set it again yourself, or the next deploy is without it. `other` is a setting this version cannot name."
+                        }
+                      },
+                      "description": "Only on a failed app that never went live: how it was set up, to deploy it again with POST /deployments. Absent on every other deployment."
                     },
                     "inventory_status": {
                       "type": "string",
@@ -1695,11 +1966,21 @@
         },
         "responses": {
           "202": {
-            "description": "Deployment accepted",
+            "description": "Deployment accepted. The balance may still decline it while it starts when the amount is not known before the deploy: an image without a size, a repository without hosting or services, or an upload.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AcceptedDeployment"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The account cannot hold what this deployment needs. Nothing was started, and the same Idempotency-Key works afterwards. code: insufficient_credits (the action names the missing amount), spending_limit_reached (raise the monthly spending limit), or the frozen-balance code in credit_policy.errorCodes of GET /pricing (contact support).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicError"
                 }
               }
             }
@@ -4151,7 +4432,7 @@
               "paused",
               "stopped"
             ],
-            "description": "paused: the machine is not running but has not ended. stopped: the machine has ended."
+            "description": "Billing status only. A stopped state means billing has ended. It does not confirm that the machine was deleted or that access has ended."
           },
           "customer_price": {
             "$ref": "#/components/schemas/MachineHourlyPrice"
@@ -4756,6 +5037,44 @@
               "null"
             ],
             "description": "Durable deployment-operation identity (dashed UUID) when the app was deployed through the durable path; delete by this id for independently reconciled route/compute/billing teardown."
+          },
+          "own_volume": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "serving_status": {
+            "type": "object",
+            "required": [
+              "state",
+              "checked_at",
+              "expires_at"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "live",
+                  "not_responding",
+                  "unverified"
+                ]
+              },
+              "checked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
           },
           "outcome": {
             "anyOf": [
@@ -5602,6 +5921,44 @@
               "string",
               "null"
             ]
+          },
+          "own_volume": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "serving_status": {
+            "type": "object",
+            "required": [
+              "state",
+              "checked_at",
+              "expires_at"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "live",
+                  "not_responding",
+                  "unverified"
+                ]
+              },
+              "checked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
           },
           "public_status": {
             "type": "string",
@@ -7301,14 +7658,14 @@
               "null"
             ],
             "pattern": "^[0-9]+$",
-            "description": "required_e8 minus spendable_e8, never below \"0\"."
+            "description": "What to add to the balance before it covers required_e8, debt included; the amount the 402 of the create names. When the balance covers it and only the monthly limit is in the way, or the balance is frozen: required_e8 minus spendable_e8. \"0\" when nothing is missing."
           },
           "can_start": {
             "type": [
               "boolean",
               "null"
             ],
-            "description": "false: the deploy would be declined. null: not known; let the customer deploy."
+            "description": "false: the deploy would be declined with 402. null: not known, or an app of this name is running or not cleaned up yet; let the customer deploy."
           },
           "blocked_by": {
             "type": [
@@ -7318,9 +7675,10 @@
             "enum": [
               "insufficient_balance",
               "balance_frozen",
+              "monthly_limit_reached",
               null
             ],
-            "description": "Set only when can_start is false. insufficient_balance also covers a monthly spending limit: spendable_e8 is what the limit leaves."
+            "description": "Set only when can_start is false. monthly_limit_reached: the balance covers it and spendable_e8 is what the monthly spending limit leaves."
           }
         },
         "example": {

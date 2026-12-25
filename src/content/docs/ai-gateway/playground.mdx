@@ -21,9 +21,9 @@ limits as your API keys.
 
 The composer has two modes:
 
-- **Build (Beta)**: build and change your app with a verified Build model; new Build
-  chats start on DeepSeek V4.1 Flash, and the model picker lets you choose
-  another available Build model.
+- **Build (Beta)**: build and change your app with a model that can build; new
+  Build chats start on Auto, which picks the model, and the model picker lets you
+  choose one yourself.
 - **Chat**: ask, plan, and read with any model. Nothing is written or deployed.
   The model picker lists your favorites, your recent models, and a short list,
   then **All models** for the rest of the live catalog.
@@ -37,8 +37,9 @@ says why.
 
 - **Files** and **Folder**: attach files, or a whole folder, to your message.
   A document stays on the message it was sent with, and each message holds up
-  to the selected model's per-message document limit
-  (`capabilities.max_documents_per_message`). The **×** on a sent document
+  to the selected model's per-message limits for documents and pictures
+  (`capabilities.max_documents_per_message` and
+  `capabilities.max_images_per_message`). The **×** on a sent document
   removes it from that message. On a model with Varity tools, a dropped
   folder's PDFs join the chat's files as text.
 - **Create image**: choose an image model and open its workspace.
@@ -47,8 +48,12 @@ says why.
 
 - **Web search**: search the web and cite sources.
 - **Read links**: read the pages linked in your message.
-- **Deep research** (Chat): several private web searches, then one cited answer.
+- **Deep research** (Chat): searches the web, reads the pages it finds, and
+  writes one report with its sources.
 - **Compare models** (Chat): send one prompt to 2 or 3 models side by side.
+- **Skills**: instructions you save on your device or import. Type `/` and the
+  name of a skill to use it in a message. Scripts in an imported skill are left
+  out.
 
 **Connect**
 
@@ -71,9 +76,25 @@ there is no switch. With them, the assistant can:
   and plan its merge;
 - plan deploying a commit.
 
-Anything that changes your account is a plan first. You approve each step, such
-as the commit and then the deploy, before it runs. Chat keeps only the reading
-tools: it writes no files and proposes no deploy, commit, or merge.
+Chat keeps only the reading tools: it writes no files and proposes no deploy,
+commit, or merge. In Build, you choose in the "+" menu when it asks you first.
+New Build chats start in Auto:
+
+- **Manual**: before every change to your app's files, every command, every
+  picture, and any change to your account, a repository, or a live app.
+- **Accept edits**: it changes your app's files without asking, and asks before
+  the first command of each message or build and before any change to your
+  account, a repository, or a live app.
+- **Auto**: when you press **Build this plan**, it publishes your app at the
+  price shown and does the work the plan lists. Machines, templates, Docker
+  images, deletes, secret values, risky commands, connected tools, and work
+  outside the plan always wait for your press.
+
+Pictures cost money. Accept edits and Auto make them without asking after you
+press **Build this plan**, or once they have changed a file for your message.
+
+After it reads text from outside the chat, such as a web page, it asks more.
+Your monthly spending limit applies in every mode.
 
 Varity tools add input tokens to every message.
 
