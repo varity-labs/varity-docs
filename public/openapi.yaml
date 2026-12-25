@@ -1787,7 +1787,7 @@
       "get": {
         "operationId": "readDeploymentMetrics",
         "summary": "Read deployment usage metrics",
-        "description": "CPU, memory, network, bandwidth, storage and build usage for any deployment type. A signal that was not observed is null with a status and reason, never 0.",
+        "description": "CPU, memory, network, bandwidth, storage and build usage for any deployment type, plus GPU usage for GPU workloads and the CPU, memory, network and storage of each database of an app. A value that was not read is null with a status and a reason, never 0.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -6222,6 +6222,55 @@
           "unavailable"
         ]
       },
+      "MetricsReason": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Why a value is not fully measured; null when it is measured. The examples are the known reasons. New reasons may be added: treat one you do not know as \"not read\". not_applicable: this kind of deployment has no such value. no_varity_collector_in_image: the image runs without the Varity collector. no_samples_received: nothing has been recorded yet. needs_second_sample: a rate needs two readings. no_storage_volume: the service has no volume, so its files are temporary and are not measured. storage_*: the files could not be read this time.",
+        "examples": [
+          "not_applicable",
+          "never_allocated",
+          "no_samples_received",
+          "no_varity_collector_in_image",
+          "no_guest_collector",
+          "runtime_command_override",
+          "sealed_before_agent_era",
+          "agent_counters_unavailable",
+          "no_durable_deployment_identity",
+          "no_upload_measurement",
+          "no_build_measurement",
+          "cgroup_v1",
+          "cgroup_unreadable",
+          "cgroup_not_namespace_root",
+          "cgroup_limit_absent",
+          "partial_replicas",
+          "reader_missing_in_image",
+          "needs_second_sample",
+          "cpu_counter_missing",
+          "network_counters_missing",
+          "no_storage_volume",
+          "storage_path_invalid",
+          "storage_timeout",
+          "storage_read_busy",
+          "storage_unavailable",
+          "storage_command_failed",
+          "storage_output_invalid",
+          "storage_output_too_large",
+          "storage_service_unsupported",
+          "storage_service_not_owned",
+          "deployment_not_found",
+          "runtime_not_allocated",
+          "runtime_not_started_terminal",
+          "allocation_identity_mismatch",
+          "observation_store_unavailable",
+          "data_disk_not_mounted",
+          "data_disk_unreadable",
+          "gpu_driver_unavailable",
+          "gpu_query_failed",
+          "gpu_not_reported"
+        ]
+      },
       "MetricsSignal": {
         "type": "object",
         "required": [
@@ -6233,11 +6282,7 @@
             "$ref": "#/components/schemas/MeasurementStatus"
           },
           "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why the signal is not fully measured (e.g. no_varity_collector_in_image, no_guest_collector, no_samples_received); null when measured."
+            "$ref": "#/components/schemas/MetricsReason"
           }
         }
       },
@@ -6257,7 +6302,11 @@
             "type": "string"
           },
           "category": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kind of workload: dynamic (an app), static (a site), vm (a machine) or gpu (a GPU container); other for a workload of no known kind. null when the deployment has no run yet."
           },
           "window": {
             "type": "object",
@@ -6307,7 +6356,8 @@
                         "type": [
                           "number",
                           "null"
-                        ]
+                        ],
+                        "description": "CPU cores given to the workload, over all replicas. For an app with databases this is the app's own share, without its databases."
                       }
                     }
                   }
@@ -6325,7 +6375,8 @@
                         "type": [
                           "integer",
                           "null"
-                        ]
+                        ],
+                        "description": "Memory given to the workload, over all replicas. For an app with databases this is the app's own share, without its databases."
                       }
                     }
                   }
@@ -6349,7 +6400,8 @@
                         "type": [
                           "integer",
                           "null"
-                        ]
+                        ],
+                        "description": "Static sites: size of the published files. null on every other deployment."
                       },
                       "basis": {
                         "type": [
@@ -6357,17 +6409,18 @@
                           "null"
                         ],
                         "enum": [
+                          "allocated_file_bytes",
                           "filesystem_used_bytes",
                           null
                         ],
-                        "description": "Present on VM deployments (the guest filesystems' used bytes) and on GPU containers with a sampled root (bytes of the container's own files, against its sealed ephemeral storage). Absent on every other deployment."
+                        "description": "What used_bytes counts. allocated_file_bytes: disk space taken by the files in the storage folders of an app and its databases; it is neither the size of the volume nor the logical size of a database. filesystem_used_bytes: on a machine the used bytes of its disks, on a GPU container with a sampled root the bytes of the container's own files, against its sealed ephemeral storage. Absent on a static site and when storage was not read at all."
                       },
                       "used_bytes": {
                         "type": [
                           "integer",
                           "null"
                         ],
-                        "description": "Sum of volumes[].used_bytes, only when every volume is measured; otherwise null, never 0."
+                        "description": "Sum of components[].used_bytes (apps) or volumes[].used_bytes (machines and GPU containers), only when every one of them is measured; otherwise null, never 0."
                       },
                       "observed_at": {
                         "type": [
@@ -6378,8 +6431,46 @@
                       },
                       "components": {
                         "type": "array",
+                        "description": "Apps: one row for the app and one per database. Empty on machines and GPU containers.",
                         "items": {
-                          "type": "object"
+                          "type": "object",
+                          "required": [
+                            "service",
+                            "status",
+                            "reason",
+                            "used_bytes",
+                            "observed_at"
+                          ],
+                          "properties": {
+                            "service": {
+                              "type": "string",
+                              "description": "app, or the name of the database."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "measured",
+                                "not_measured"
+                              ]
+                            },
+                            "reason": {
+                              "$ref": "#/components/schemas/MetricsReason"
+                            },
+                            "used_bytes": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "description": "Disk space taken by the files of this service; null when not read, never 0."
+                            },
+                            "observed_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          }
                         }
                       },
                       "volumes": {
@@ -6419,22 +6510,21 @@
                               ]
                             },
                             "reason": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
+                              "$ref": "#/components/schemas/MetricsReason"
                             },
                             "used_bytes": {
                               "type": [
                                 "integer",
                                 "null"
-                              ]
+                              ],
+                              "description": "Bytes in use on this disk; null when not read."
                             },
                             "size_bytes": {
                               "type": [
                                 "integer",
                                 "null"
-                              ]
+                              ],
+                              "description": "Size of this disk; null when not read."
                             },
                             "observed_at": {
                               "type": [
@@ -6462,7 +6552,8 @@
                         "type": [
                           "number",
                           "null"
-                        ]
+                        ],
+                        "description": "Seconds the build and its publication took."
                       }
                     }
                   }
@@ -6488,7 +6579,8 @@
                         "type": [
                           "integer",
                           "null"
-                        ]
+                        ],
+                        "description": "GPU memory, summed across the GPUs."
                       },
                       "observed_at": {
                         "type": [
@@ -6503,50 +6595,211 @@
               }
             }
           },
+          "services": {
+            "type": "array",
+            "description": "One entry per database of the app, with its own numbers; totals, runs and series leave databases out. Empty for a static site, a machine and an app without a database. Absent when the deployment record has no durable identity.",
+            "items": {
+              "type": "object",
+              "required": [
+                "service",
+                "observed_at",
+                "cpu",
+                "memory",
+                "network",
+                "storage"
+              ],
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "description": "Name of the database, for example postgres, mysql, mongodb, redis or minio."
+                },
+                "observed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "Time of the newest reading of CPU, memory and network; null when there is none from the last hour."
+                },
+                "cpu": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MetricsSignal"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "cores_used": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "CPU cores in use, averaged between the two newest readings; null when not read, never 0."
+                        },
+                        "window_seconds": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "Seconds between those two readings."
+                        },
+                        "allocated_cores": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "description": "CPU cores given to the database; null when the plan does not say."
+                        }
+                      }
+                    }
+                  ]
+                },
+                "memory": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MetricsSignal"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "working_set_bytes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Memory in use at the newest reading."
+                        },
+                        "limit_bytes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Memory given to the database; null when not known."
+                        }
+                      }
+                    }
+                  ]
+                },
+                "network": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MetricsSignal"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "basis": {
+                          "type": "string",
+                          "enum": [
+                            "since_pod_start"
+                          ],
+                          "description": "The counts start at 0 each time the database starts. They are not limited to the window."
+                        },
+                        "rx_bytes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Bytes received since the database started."
+                        },
+                        "tx_bytes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Bytes sent since the database started."
+                        }
+                      }
+                    }
+                  ]
+                },
+                "storage": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MetricsSignal"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "basis": {
+                          "type": "string",
+                          "enum": [
+                            "allocated_file_bytes"
+                          ],
+                          "description": "Disk space taken by the database files; neither the size of the volume nor the logical size of the database."
+                        },
+                        "used_bytes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "null when not read, never 0."
+                        },
+                        "observed_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "totals": {
             "type": "object",
+            "description": "Sums over all runs of the deployment since its first one, not only over the window. The app only: its databases are in services. null when no run has the value.",
             "properties": {
               "cpu_core_seconds": {
                 "type": [
                   "number",
                   "null"
-                ]
+                ],
+                "description": "CPU time used, in core seconds."
               },
               "mem_peak_bytes": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The highest memory use of one replica in any run."
               },
               "net_rx_bytes": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "Bytes received by the workload, all network traffic."
               },
               "net_tx_bytes": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "Bytes sent by the workload, all network traffic."
               },
               "served_bytes": {
                 "type": [
                   "integer",
                   "null"
                 ],
-                "description": "Response body bytes served through varity.app."
+                "description": "Response body bytes served from the public addresses of the app, custom domains included."
               },
               "requests": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "HTTP requests over all runs to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected. null means no data recorded, never zero."
               }
             }
           },
           "runs": {
             "type": "array",
+            "description": "The newest 100 runs, newest first, each over its whole life. The app only: its databases are in services.",
             "items": {
               "type": "object",
               "required": [
@@ -6576,65 +6829,70 @@
                   "type": [
                     "number",
                     "null"
-                  ]
+                  ],
+                  "description": "CPU time used by the run, in core seconds."
                 },
                 "mem_peak_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The highest memory use of one replica of the run."
                 },
                 "net_rx_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Bytes received by the run, all network traffic."
                 },
                 "net_tx_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Bytes sent by the run, all network traffic."
                 },
                 "served_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Response body bytes served from the public addresses of the app during the run."
                 },
                 "requests": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "HTTP requests of the run to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected. null means no data recorded, never zero."
                 },
                 "oom_events": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "How many times a process was stopped because memory ran out; null when not readable."
                 },
                 "vm_lifetime_seconds": {
                   "type": [
                     "number",
                     "null"
-                  ]
+                  ],
+                  "description": "Machines: seconds the machine has run. null on every other deployment."
                 },
                 "status": {
                   "$ref": "#/components/schemas/MeasurementStatus"
                 },
                 "reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "$ref": "#/components/schemas/MetricsReason"
                 }
               }
             }
           },
           "series": {
             "type": "array",
-            "description": "Buckets of window.step_seconds that hold data, oldest first. A missing bucket is a gap (not measured), never a zero point.",
+            "description": "Time slots of window.step_seconds that hold data, oldest first. A missing slot means no data recorded, never zero. The app only: its databases are in services.",
             "items": {
               "type": "object",
               "required": [
@@ -6651,67 +6909,78 @@
                   "type": [
                     "number",
                     "null"
-                  ]
+                  ],
+                  "description": "CPU cores in use, averaged over the slot; null when no rate could be computed."
                 },
                 "mem_working_set_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The highest memory use in the slot, over all replicas."
                 },
                 "net_rx_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Bytes received in the slot, all network traffic."
                 },
                 "net_tx_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Bytes sent in the slot, all network traffic."
                 },
                 "served_bytes": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Response body bytes served from the public addresses of the app in the slot."
                 },
                 "requests": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "HTTP requests in the slot to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected. null means no data recorded, never zero."
                 },
                 "status_2xx": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Requests answered with a 2xx status."
                 },
                 "status_3xx": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Requests answered with a 3xx status."
                 },
                 "status_4xx": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Requests answered with a 4xx status."
                 },
                 "status_5xx": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "Requests answered with a 5xx status."
                 },
                 "latency_avg_ms": {
                   "type": [
                     "number",
                     "null"
-                  ]
+                  ],
+                  "description": "Average response time of the requests in the slot."
                 },
                 "latency_p95_ms": {
                   "type": [
@@ -6726,7 +6995,7 @@
                     "measured",
                     "partial"
                   ],
-                  "description": "partial only when a signal that has rows in this bucket is incomplete; a bucket with no gateway row means no traffic."
+                  "description": "partial when a CPU rate or a memory value is missing for part of the slot. It says nothing about the web values: null there means no data recorded in this slot, never zero."
                 },
                 "gpu_utilization_percent": {
                   "type": [
