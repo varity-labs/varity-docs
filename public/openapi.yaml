@@ -6337,6 +6337,7 @@
           },
           "signals": {
             "type": "object",
+            "description": "Describes one run: the one that is serving; if none is, the newest that did not fail, otherwise the newest. series and totals cover all measured runs.",
             "required": [
               "cpu",
               "memory",
@@ -6359,7 +6360,7 @@
                           "number",
                           "null"
                         ],
-                        "description": "CPU cores given to the workload, over all replicas. For an app with databases this is the app's own share, without its databases."
+                        "description": "CPU cores given to the workload, over all replicas; null when it is not known. For an app with databases this is the app's own share, without its databases."
                       }
                     }
                   }
@@ -6378,7 +6379,7 @@
                           "integer",
                           "null"
                         ],
-                        "description": "Memory given to the workload, over all replicas. For an app with databases this is the app's own share, without its databases."
+                        "description": "Memory given to the workload, over all replicas; null when it is not known. For an app with databases this is the app's own share, without its databases."
                       }
                     }
                   }
@@ -6899,6 +6900,8 @@
               "type": "object",
               "required": [
                 "t",
+                "cpu_allocated_cores",
+                "mem_limit_bytes",
                 "status"
               ],
               "properties": {
@@ -6914,12 +6917,26 @@
                   ],
                   "description": "CPU cores in use, averaged over the slot; null when no rate could be computed."
                 },
+                "cpu_allocated_cores": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "CPU cores given to the runs that cpu_cores was read from, over all replicas; for an app with databases the app's own share, without its databases. null when the slot has no such reading, when a size is not known, or when it changed within the slot. Never use signals in its place: that is the size of one run."
+                },
                 "mem_working_set_bytes": {
                   "type": [
                     "integer",
                     "null"
                   ],
                   "description": "The highest memory use in the slot, over all replicas."
+                },
+                "mem_limit_bytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Memory given to the runs that mem_working_set_bytes was read from, over all replicas; for an app with databases the app's own share, without its databases. null when the slot has no such reading, when a size is not known, or when it changed within the slot. Never use signals in its place: that is the size of one run."
                 },
                 "net_rx_bytes": {
                   "type": [
