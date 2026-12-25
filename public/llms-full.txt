@@ -2264,7 +2264,7 @@ When a model calls your tools, one question takes several requests. Send the
 {
   "model": "auto",
   "messages": [{ "role": "user", "content": "What is the weather in Paris?" }],
-  "varity_extensions": { "auto_turn_model": "deepseek-v4-1-flash" }
+  "varity_extensions": { "auto_turn_model": "deepseek-v4-1-flash-1214" }
 }
 ```
 
@@ -2322,8 +2322,8 @@ limits as your API keys.
 The composer has two modes:
 
 - **Build (Beta)**: build and change your app with a model that can build; new
-  Build chats start on DeepSeek V4.1 Flash, and the model picker lets you choose
-  another one.
+  Build chats start on Auto, which picks the model, and the model picker lets you
+  choose one yourself.
 - **Chat**: ask, plan, and read with any model. Nothing is written or deployed.
   The model picker lists your favorites, your recent models, and a short list,
   then **All models** for the rest of the live catalog.
@@ -2377,10 +2377,11 @@ there is no switch. With them, the assistant can:
 - plan deploying a commit.
 
 Chat keeps only the reading tools: it writes no files and proposes no deploy,
-commit, or merge. In Build, you choose in the "+" menu when it asks you first:
+commit, or merge. In Build, you choose in the "+" menu when it asks you first.
+New Build chats start in Auto:
 
-- **Manual**: before every change to your app's files, every command, and any
-  change to your account, a repository, or a live app.
+- **Manual**: before every change to your app's files, every command, every
+  picture, and any change to your account, a repository, or a live app.
 - **Accept edits**: it changes your app's files without asking, and asks before
   the first command of each message or build and before any change to your
   account, a repository, or a live app.
@@ -2388,6 +2389,9 @@ commit, or merge. In Build, you choose in the "+" menu when it asks you first:
   price shown and does the work the plan lists. Machines, templates, Docker
   images, deletes, secret values, risky commands, connected tools, and work
   outside the plan always wait for your press.
+
+Pictures cost money. Accept edits and Auto make them without asking after you
+press **Build this plan**, or once they have changed a file for your message.
 
 After it reads text from outside the chat, such as a web page, it asks more.
 Your monthly spending limit applies in every mode.
