@@ -6227,7 +6227,7 @@
           "string",
           "null"
         ],
-        "description": "Why a value is not fully measured; null when it is measured. The examples are the known reasons. New reasons may be added: treat one you do not know as \"not read\". not_applicable: this kind of deployment has no such value. no_varity_collector_in_image: the image runs without the Varity collector. no_samples_received: nothing has been recorded yet. needs_second_sample: a rate needs two readings. no_storage_volume: the service has no volume, so its files are temporary and are not measured. storage_*: the files could not be read this time.",
+        "description": "Why a value is not fully measured; null when it is measured. The examples are the known reasons. New reasons may be added: treat one you do not know as \"not read\". not_applicable: this kind of deployment has no such value. no_varity_collector_in_image: the image runs without the Varity collector. no_samples_received: nothing has been recorded yet. needs_second_sample: a rate needs two readings. usage_read_failed: Varity could not read the usage; it tries again on its own. no_storage_volume: the service has no volume, so its files are temporary and are not measured. storage_unsupported: the server this runs on does not report its storage. Any other storage_*: the files could not be read this time.",
         "examples": [
           "not_applicable",
           "never_allocated",
@@ -6245,6 +6245,7 @@
           "cgroup_not_namespace_root",
           "cgroup_limit_absent",
           "partial_replicas",
+          "usage_read_failed",
           "reader_missing_in_image",
           "needs_second_sample",
           "cpu_counter_missing",
@@ -6254,6 +6255,7 @@
           "storage_timeout",
           "storage_read_busy",
           "storage_unavailable",
+          "storage_unsupported",
           "storage_command_failed",
           "storage_output_invalid",
           "storage_output_too_large",
@@ -6413,7 +6415,7 @@
                           "filesystem_used_bytes",
                           null
                         ],
-                        "description": "What used_bytes counts. allocated_file_bytes: disk space taken by the files in the storage folders of an app and its databases; it is neither the size of the volume nor the logical size of a database. filesystem_used_bytes: on a machine the used bytes of its disks, on a GPU container with a sampled root the bytes of the container's own files, against its sealed ephemeral storage. Absent on a static site and when storage was not read at all."
+                        "description": "What used_bytes counts. allocated_file_bytes: disk space taken by the files in the storage folders of an app and its databases; it is neither the size of the volume nor the logical size of a database. filesystem_used_bytes: on a machine the used bytes of its disks, on a GPU container with a sampled root the bytes of the container's own files, against its sealed ephemeral storage. Absent on a static site; it can be absent when storage was not read."
                       },
                       "used_bytes": {
                         "type": [
