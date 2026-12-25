@@ -26,7 +26,7 @@ All changes are backed up to `.vercel-migration-backup/` so you can roll back.
 
 ## What you need to check yourself
 
-- **`next.config`:** open it and confirm that both settings are in the config object that is exported, and that the file still runs. A last line without a trailing comma can leave it broken. If you use `output: 'export'`, remove the added `output: 'standalone'`, or your app is no longer a static export
+- **`next.config`:** open it and confirm that both settings are in the config object that is exported, and that the file still runs. A last line without a trailing comma can leave it broken. If you use `output: 'export'`, leave out or remove `output: 'standalone'`, or your app is no longer a static export
 - **Scheduled jobs:** Varity does not run cron jobs yet. Jobs listed under `crons` in `vercel.json` stop running after the move, and the current CLI does not warn you. Keep them on a scheduler that calls your app's URL, or stay on your current host until you have one
 - **Headers, redirects and rewrites:** add the ones you need from the backed-up `vercel.json` to `next.config`
 - **Environment variables in your code:** `process.env.VERCEL_URL` and other Vercel names in source files are not changed
@@ -118,7 +118,7 @@ If the transformed app fails to build, common causes are:
 - A `next.config` file that the tool edited incorrectly ([what to check](#what-you-need-to-check-yourself))
 - Edge runtime APIs not available outside Vercel (check warnings in migration output)
 
-Fix the errors in your source repository, then run `varitykit migrate` again.
+When the build check fails, `varitykit migrate` undoes its changes. Use the [step-by-step commands](#advanced-step-by-step-control) instead: run `varitykit migrate apply ./my-app`, fix the errors in your project, then commit, push and deploy.
 
 ### Roll back to Vercel code
 
