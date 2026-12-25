@@ -1795,7 +1795,7 @@
           {
             "name": "window",
             "in": "query",
-            "description": "Lookback window. The bucket size is returned in window.step_seconds.",
+            "description": "Lookback window. It limits only the series, not totals or runs. The length of a time slot is returned in window.step_seconds.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6227,7 +6227,7 @@
           "string",
           "null"
         ],
-        "description": "Why a value is not fully measured; null when it is measured. The examples are the known reasons. New reasons may be added: treat one you do not know as \"not read\". not_applicable: this kind of deployment has no such value. no_varity_collector_in_image: the image runs without the Varity collector. no_samples_received: nothing has been recorded yet. needs_second_sample: a rate needs two readings. usage_read_failed: Varity could not read the usage; it tries again on its own. no_storage_volume: the service has no volume, so its files are temporary and are not measured. storage_unsupported: the server this runs on does not report its storage. Any other storage_*: the files could not be read this time.",
+        "description": "Why a value is not fully measured; null when it is measured. The examples are the known reasons. New reasons may be added: treat one you do not know as \"not read\". not_applicable: this kind of deployment has no such value. no_varity_collector_in_image: the image runs without the Varity collector. no_samples_received: nothing has been recorded in the time looked at. needs_second_sample: a rate needs two readings. usage_read_failed: Varity could not read the usage; it tries again on its own. no_storage_volume: the service has no volume, so its files are temporary and are not measured. storage_unsupported: the server this runs on does not report its storage. Any other storage_*: the files could not be read this time.",
         "examples": [
           "not_applicable",
           "never_allocated",
@@ -6331,7 +6331,7 @@
                   "integer",
                   "null"
                 ],
-                "description": "Bucket size chosen by the server (400 for windows up to 48h, 3600 for 7d and 30d). null ONLY when series is empty (no durable deployment identity); read each signal reason instead."
+                "description": "Length of a time slot in seconds, chosen by the server (400 for windows up to 48h, 3600 for 7d and 30d). null ONLY when series is empty (no durable deployment identity); read each signal reason instead."
               }
             }
           },
@@ -6415,14 +6415,14 @@
                           "filesystem_used_bytes",
                           null
                         ],
-                        "description": "What used_bytes counts. allocated_file_bytes: disk space taken by the files in the storage folders of an app and its databases; it is neither the size of the volume nor the logical size of a database. filesystem_used_bytes: on a machine the used bytes of its disks, on a GPU container with a sampled root the bytes of the container's own files, against its sealed ephemeral storage. Absent on a static site; it can be absent when storage was not read."
+                        "description": "What used_bytes counts. allocated_file_bytes: disk space taken by the files in the storage folders of an app and its databases, or of a GPU container whose own files were not sampled; it is neither the size of the volume nor the logical size of a database. filesystem_used_bytes: on a machine the used bytes of its disks, on a GPU container with a sampled root the bytes of the container's own files, against its sealed ephemeral storage. Absent on a static site; it can be absent when storage was not read."
                       },
                       "used_bytes": {
                         "type": [
                           "integer",
                           "null"
                         ],
-                        "description": "Sum of components[].used_bytes (apps) or volumes[].used_bytes (machines and GPU containers), only when every one of them is measured; otherwise null, never 0."
+                        "description": "Total bytes used, counted as basis says, only when every part of it (each entry of components or volumes) is measured; otherwise null, never 0."
                       },
                       "observed_at": {
                         "type": [
@@ -6433,7 +6433,7 @@
                       },
                       "components": {
                         "type": "array",
-                        "description": "Apps: one row for the app and one per database. Empty on machines and GPU containers.",
+                        "description": "Apps: one row for the app and one per database. A GPU container whose own files were not sampled has the row app. Empty on a machine, on any other GPU container, and when the whole read failed.",
                         "items": {
                           "type": "object",
                           "required": [
@@ -6477,7 +6477,7 @@
                       },
                       "volumes": {
                         "type": "array",
-                        "description": "VM deployments: one row per disk (boot first). A volume that was not measured has null bytes and a reason (no_samples_received, no_guest_collector, data_disk_not_mounted, data_disk_unreadable).",
+                        "description": "Machines: one row per disk (boot first). A GPU container whose own files were sampled: one row (boot) for those files. A volume that was not measured has null bytes and a reason (no_samples_received, no_guest_collector, data_disk_not_mounted, data_disk_unreadable).",
                         "items": {
                           "type": "object",
                           "required": [
@@ -6621,7 +6621,7 @@
                     "null"
                   ],
                   "format": "date-time",
-                  "description": "Time of the newest reading of CPU, memory and network; null when there is none from the last hour."
+                  "description": "Time of the newest reading of CPU, memory and network; null when there is none from the last hour, or when newer readings have failed for more than 15 minutes."
                 },
                 "cpu": {
                   "allOf": [
@@ -6753,7 +6753,7 @@
           },
           "totals": {
             "type": "object",
-            "description": "Sums over all runs of the deployment since its first one, not only over the window. The app only: its databases are in services. null when no run has the value.",
+            "description": "Totals add up all measured runs of the deployment, whatever the window. A run without a measurement adds nothing. The app only: its databases are left out and are in services. null when no run has the value.",
             "properties": {
               "cpu_core_seconds": {
                 "type": [
@@ -6767,7 +6767,7 @@
                   "integer",
                   "null"
                 ],
-                "description": "The highest memory use of one replica in any run."
+                "description": "The highest memory use of one replica in all measured runs; the highest value, not a sum."
               },
               "net_rx_bytes": {
                 "type": [
@@ -6795,7 +6795,7 @@
                   "integer",
                   "null"
                 ],
-                "description": "HTTP requests over all runs to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected. null means no data recorded, never zero."
+                "description": "HTTP requests over all measured runs to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected; a few newer counts may include such a check. null means no data recorded, never zero."
               }
             }
           },
@@ -6867,21 +6867,21 @@
                     "integer",
                     "null"
                   ],
-                  "description": "HTTP requests of the run to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected. null means no data recorded, never zero."
+                  "description": "HTTP requests of the run to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected; a few newer counts may include such a check. null means no data recorded, never zero."
                 },
                 "oom_events": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "description": "How many times a process was stopped because memory ran out; null when not readable."
+                  "description": "How many times a process was stopped because memory ran out; null when it was not read or none was seen."
                 },
                 "vm_lifetime_seconds": {
                   "type": [
                     "number",
                     "null"
                   ],
-                  "description": "Machines: seconds the machine has run. null on every other deployment."
+                  "description": "Machines and GPU containers billed by the hour: seconds the run has been up. null on every other deployment, and before it was first reachable."
                 },
                 "status": {
                   "$ref": "#/components/schemas/MeasurementStatus"
@@ -6905,7 +6905,7 @@
                 "t": {
                   "type": "string",
                   "format": "date-time",
-                  "description": "Bucket start."
+                  "description": "Start of the slot."
                 },
                 "cpu_cores": {
                   "type": [
@@ -6947,7 +6947,7 @@
                     "integer",
                     "null"
                   ],
-                  "description": "HTTP requests in the slot to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected. null means no data recorded, never zero."
+                  "description": "HTTP requests in the slot to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app and cannot be corrected; a few newer counts may include such a check. null means no data recorded, never zero."
                 },
                 "status_2xx": {
                   "type": [
@@ -6989,7 +6989,7 @@
                     "number",
                     "null"
                   ],
-                  "description": "p95 (bucketed): estimated from the gateway latency histogram, not an exact percentile."
+                  "description": "p95 response time of the requests in the slot, estimated from how many of them fell in each range of response times, not an exact percentile."
                 },
                 "status": {
                   "type": "string",
@@ -6997,21 +6997,21 @@
                     "measured",
                     "partial"
                   ],
-                  "description": "partial when a CPU rate or a memory value is missing for part of the slot. It says nothing about the web values: null there means no data recorded in this slot, never zero."
+                  "description": "partial when the slot has CPU and memory readings but a replica has no CPU rate or no memory value. With no such reading at all, cpu_cores and mem_working_set_bytes are null and the status stays measured. It says nothing about the web values: null there means no data recorded in this slot, never zero."
                 },
                 "gpu_utilization_percent": {
                   "type": [
                     "number",
                     "null"
                   ],
-                  "description": "GPU workloads only (absent otherwise): mean utilization across GPUs and samples in the bucket; null when not measured."
+                  "description": "GPU workloads only (absent otherwise): mean utilization across GPUs and samples in the slot; null when not measured."
                 },
                 "gpu_memory_used_bytes": {
                   "type": [
                     "integer",
                     "null"
                   ],
-                  "description": "GPU workloads only (absent otherwise): the bucket's maximum GPU memory used, summed across GPUs; null when not measured."
+                  "description": "GPU workloads only (absent otherwise): the slot's maximum GPU memory used, summed across GPUs; null when not measured."
                 }
               }
             }

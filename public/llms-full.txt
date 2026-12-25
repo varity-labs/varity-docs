@@ -2977,6 +2977,7 @@ The live OpenAPI document at `https://varity.app/api/openapi.json` is authoritat
 | `GET` | `/api/deployments/{deployment_id}/logs` | Read deployment logs |
 | `GET` | `/api/deployments/{deployment_id}/events` | Read deployment events |
 | `GET` | `/api/deployments/{deployment_id}/health-history` | Read durable runtime and route health history |
+| `GET` | `/api/deployments/{deployment_id}/metrics` | Read CPU, memory, network, storage, GPU, and request numbers; see [Deployment Metrics](#deployment-metrics) |
 | `GET`, `PATCH` | `/api/deployments/{deployment_id}/env` | List environment variable keys or update values |
 | `POST` | `/api/deployments/{deployment_id}/redeploy` | Start the last successful release again |
 | `POST` | `/api/deployments/{deployment_id}/restart` | Restart; the same operation as redeploy |
@@ -2992,6 +2993,19 @@ To read a private application credential, use the deployment owner's deploy key 
 | `GET`, `POST` | `/api/machines` | List or create self-managed machines |
 | `GET`, `DELETE` | `/api/machines/{machine_id}` | Read or delete one machine |
 | `POST` | `/api/machines/{machine_id}/actions` | Run a bounded synchronous action |
+
+### Deployment Metrics
+
+`GET /api/deployments/{deployment_id}/metrics?window=24h` returns the usage of one deployment.
+
+- **Window:** `1h`, `24h` (default), `48h`, `7d`, or `30d`. It limits only `series`, the numbers over time. A time slot in `series` is 400 seconds long up to `48h`, and one hour for `7d` and `30d`.
+- **Runs and totals:** `runs` lists the newest 100 runs, each over its whole life. `totals` add up all measured runs, whatever the window. A run without a measurement adds nothing. `mem_peak_bytes` is the highest value, not a sum.
+- **Databases:** each database of an app has its own entry in `services`. `totals`, `runs`, and `series` leave databases out.
+- **Units:** memory, network, and storage are in bytes, CPU use is in cores, CPU time is in core seconds, response time is in milliseconds, and GPU use is in percent.
+- **No value:** `null` means Varity has no value to show. It never means 0, with one exception: `oom_events` is also `null` when no stop for lack of memory was seen. Where a value was not measured, `signals`, `services`, and each run give the `reason`. A time slot missing from `series` means no data was recorded.
+- **Requests:** `requests` counts HTTP requests to the public addresses of the app, custom domains included. WebSocket connections are not counted. Older counts include Varity's own checks of the app, and a few newer counts may include such a check.
+
+The [OpenAPI file](/openapi.yaml) describes every field and lists the known reasons.
 
 ### Catalog And Pricing
 
