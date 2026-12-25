@@ -2549,7 +2549,7 @@ Create deploy keys in the [Developer Portal settings page](https://developer.sto
 
 ## Deploy
 
-`POST /api/deployments` creates a deployment from one source: repository, image, or template. It returns `202 Accepted`. Creation is asynchronous, and your balance can still decline the deploy while it starts when its price was not known before: an image without a size, a repository without `hosting` or `services`, or an upload.
+`POST /api/deployments` creates a deployment from one source: repository, image, or template. It returns `202 Accepted`. Creation is asynchronous, and your balance can still decline the deploy while it starts when its price was not known before: an image without a size, or a repository without `hosting` or `services`.
 
 Send an `Idempotency-Key` on creates so a retry cannot produce a duplicate deployment:
 
@@ -3838,7 +3838,7 @@ Validation errors may carry a `field` naming the offending property.
 
 ### Capacity And Billing
 
-Billing refusals are `402` and a billing outage is `503`. These codes are the complete set every Varity service uses, rendered from the billing contract. A refused action starts nothing and charges nothing. A deploy accepted with `202` can still be declined for balance while it starts, when its price was not known before: an image without a size, a repository without `hosting` or `services`, or an upload. Read the run's status to see it.
+Billing refusals are `402` and a billing outage is `503`. These codes are the complete set every Varity service uses, rendered from the billing contract. A refused action starts nothing and charges nothing. A deploy accepted with `202` can still be declined for balance while it starts, when its price was not known before: an image without a size, or a repository without `hosting` or `services`. Read the run's status to see it.
 
 | Code | HTTP | Retryable | Meaning |
 | --- | --- | --- | --- |
