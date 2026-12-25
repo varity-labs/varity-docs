@@ -58,7 +58,7 @@ Create deploy keys in the [Developer Portal settings page](https://developer.sto
 
 ## Deploy
 
-`POST /api/deployments` creates a deployment from one source: repository, image, or template. It returns `202 Accepted`. Creation is asynchronous.
+`POST /api/deployments` creates a deployment from one source: repository, image, or template. It returns `202 Accepted`. Creation is asynchronous, and your balance can still decline the deploy while it starts when its price was not known before: an image without a size, a repository without `hosting` or `services`, or an upload.
 
 Send an `Idempotency-Key` on creates so a retry cannot produce a duplicate deployment:
 

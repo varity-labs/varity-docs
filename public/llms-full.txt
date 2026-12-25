@@ -2549,7 +2549,7 @@ Create deploy keys in the [Developer Portal settings page](https://developer.sto
 
 ## Deploy
 
-`POST /api/deployments` creates a deployment from one source: repository, image, or template. It returns `202 Accepted`. Creation is asynchronous.
+`POST /api/deployments` creates a deployment from one source: repository, image, or template. It returns `202 Accepted`. Creation is asynchronous, and your balance can still decline the deploy while it starts when its price was not known before: an image without a size, a repository without `hosting` or `services`, or an upload.
 
 Send an `Idempotency-Key` on creates so a retry cannot produce a duplicate deployment:
 
@@ -3838,7 +3838,7 @@ Validation errors may carry a `field` naming the offending property.
 
 ### Capacity And Billing
 
-Billing refusals are `402` and a billing outage is `503`. These codes are the complete set every Varity service uses, rendered from the billing contract. A refused action starts nothing and charges nothing.
+Billing refusals are `402` and a billing outage is `503`. These codes are the complete set every Varity service uses, rendered from the billing contract. A refused action starts nothing and charges nothing. A deploy accepted with `202` can still be declined for balance while it starts, when its price was not known before: an image without a size, a repository without `hosting` or `services`, or an upload. Read the run's status to see it.
 
 | Code | HTTP | Retryable | Meaning |
 | --- | --- | --- | --- |
@@ -8414,7 +8414,9 @@ You can add funds at any time, on any plan.
 Your balance is spent oldest first: plan usage before top-ups.
 
 A paid action that your balance cannot cover is refused with a `402`
-before anything is started or charged. Every billing code is listed in
+before anything is started or charged. When a deploy's price is not known
+before it starts, such as an image without a size, it can be accepted first and
+declined while it starts. Every billing code is listed in
 [API Errors](/api/errors/#capacity-and-billing).
 
 ## What You're Charged For
