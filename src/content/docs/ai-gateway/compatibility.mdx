@@ -322,6 +322,7 @@ use the HTTP status.
 | `confidential_feature_unsupported` | `400` | no | A TEE request asked for web search, X search, link reading, or the provider's default system prompt. Remove the feature. |
 | `too_many_tools` | `400` | no | The request carries more tools than the model's `capabilities.max_tools` on `/v1/models`. Send fewer tools. |
 | `too_many_documents` | `400` | no | A message carries more `document` parts than the model's `capabilities.max_documents_per_message`; `param` names the message (`$.messages[i].content`). Send the rest in a later message. |
+| `too_many_images` | `400` | no | A message carries more pictures than the model's `capabilities.max_images_per_message`; `param` names the message. Send the rest in a later message. |
 | `model_not_found` | `404` | no | The id is not in the live catalog. |
 | `model_not_allowed` | `403` | no | The model exists but this credential's model scope excludes it. |
 | `tenant_not_admitted` | `403` | no | Managed inference is not enabled for the account, or the key is expired. |
