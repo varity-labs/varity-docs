@@ -293,6 +293,8 @@ Varity sends every event by itself. You do not have to read the run.
 | `deployment.failed` | The run failed for another reason | The same fields as `deployment.live` |
 | `deployment.deleted` | The app is deleted. An older static app that has no run sends it when the delete is accepted | The same fields as `deployment.live`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
 
+To see an unpaid app without a webhook, read `billing.payment_due` of the deployment, or open the app's page in the Developer Portal. Both show since when the app is unpaid and what refuses the charge now. They clear about 15 minutes after the charge can be made.
+
 The last five events give the result of a run, and each run has one result. They are also sent for:
 
 - a run that you did not start through the API, for example a push that the GitHub App deploys, or an app that Varity moved to another server;

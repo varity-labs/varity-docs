@@ -351,7 +351,7 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 | `confidential_attestation_unbound` | `502` | no | The provider did not confirm that the confidential route served the answer. Varity withholds the answer. |
 | `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
-| `upstream_unavailable` | `503` | yes | No qualified route answered. |
+| `upstream_unavailable` | `502`, `503` | `502`: see `retryable`; `503`: yes | `502`: the model provider could not be reached or gave no usable answer. For a [video job](/ai-gateway/endpoints/#video-jobs), the download failed or the deletion was not confirmed. `503`: no qualified route answered. |
 | `web_fetch_failed` | `502` | yes | The page that `/v1/web/fetch` asked for answered with an error or did not connect. |
 | `upstream_timeout` | varies | yes | The provider did not answer in time. Retry only if the request is known not to have taken effect. |
 | `stream_terminated` | — | no | A stream ended mid-flight. Do not replay an ambiguously chargeable stream; inspect the correlated request instead. |

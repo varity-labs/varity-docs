@@ -1896,7 +1896,7 @@
                           "integer",
                           "null"
                         ],
-                        "description": "When the downloadable video is deleted (24 hours)."
+                        "description": "When the completed video stops being downloadable and is deleted: 23.5 hours after the job was created, however long it took to generate. Null until it completes."
                       },
                       "seconds": {
                         "type": [
@@ -2307,7 +2307,7 @@
                           "integer",
                           "null"
                         ],
-                        "description": "When the downloadable video is deleted (24 hours)."
+                        "description": "When the completed video stops being downloadable and is deleted: 23.5 hours after the job was created, however long it took to generate. Null until it completes."
                       },
                       "seconds": {
                         "type": [
@@ -2384,7 +2384,7 @@
         "delete": {
           "operationId": "deleteVideo",
           "summary": "Delete a completed or failed video",
-          "description": "Deletes the generated media and the job. A job still generating answers 409 video_not_ready (no supplier can cancel a started generation).",
+          "description": "Deletes the generated media and the job. A job still generating answers 409 video_not_ready (no supplier can cancel a started generation). When the supplier does not confirm the deletion the answer is a retryable 502 upstream_unavailable: the video is no longer served (its content answers 410 video_expired) and Varity keeps trying to delete it.",
           "parameters": [
             {
               "name": "id",
@@ -2456,7 +2456,7 @@
         "get": {
           "operationId": "downloadVideoContent",
           "summary": "Download a completed video",
-          "description": "The MP4 bytes, streamed to the job owner only (Cache-Control: private, no-store). No public or shareable URL exists. 409 video_not_ready while generating; 410 video_expired after expires_at (24 hours) or deletion.",
+          "description": "The MP4 bytes, streamed to the job owner only (Cache-Control: private, no-store). No public or shareable URL exists. 409 video_not_ready while generating; 410 video_expired from expires_at, 23.5 hours after the job was created.",
           "parameters": [
             {
               "name": "id",
@@ -16587,6 +16587,62 @@
         "status": "configured",
         "unit": "per_million_tokens",
         "version": "2026-10-18.ai-api.v5.7d4339e3039b0975"
+      }
+    },
+    {
+      "id": "kimi-k3-2-flash",
+      "privacy": "anonymized",
+      "context_window": 1000000,
+      "max_completion_tokens": 131072,
+      "capabilities": {
+        "chat_completions": true,
+        "context_window": 1000000,
+        "input_modalities": [
+          "text",
+          "document",
+          "image"
+        ],
+        "json_schema": true,
+        "log_probs": false,
+        "max_completion_tokens": 131072,
+        "max_documents_per_message": 5,
+        "max_images_per_message": 10,
+        "optimized_for_code": true,
+        "output_modalities": [
+          "text"
+        ],
+        "parallel_tool_calls": true,
+        "privacy": "anonymized",
+        "privacy_routes": [
+          "anonymized"
+        ],
+        "reasoning_controls": true,
+        "reasoning_effort": true,
+        "seed": true,
+        "speech": false,
+        "speech_formats": [],
+        "stop": true,
+        "streaming": true,
+        "streaming_text": true,
+        "streaming_tool_calls": true,
+        "structured_outputs": true,
+        "temperature": true,
+        "tool_calls": true,
+        "top_p": true,
+        "transcription": false,
+        "uncensored": false,
+        "version": 1,
+        "web_search": true,
+        "x_search": false
+      },
+      "customer_pricing": {
+        "cached_input": 0.0063,
+        "currency": "usd",
+        "input": 0.315,
+        "output": 1.26,
+        "status": "configured",
+        "unit": "per_million_tokens",
+        "version": "2026-10-18.ai-api.v5.3d080a56c96a3546"
       }
     },
     {

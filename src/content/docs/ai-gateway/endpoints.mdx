@@ -301,14 +301,22 @@ once every five seconds.
 ### `GET /v1/videos/{id}/content`
 
 Download the completed MP4 as the job owner. There is no public URL.
-While generating, the endpoint returns `409 video_not_ready`. After explicit
-deletion, it returns `404 video_not_found`. If the completed video expires,
+While generating, the endpoint returns `409 video_not_ready`.
+
+You can download the video until `expires_at`, which is 23.5 hours after the job
+was created, however long it took to generate. Once the completed video expires,
 the download returns `410 video_expired`. Expiry does not refund the charge.
+After a confirmed explicit deletion, it returns `404 video_not_found`.
 
 ### `DELETE /v1/videos/{id}`
 
 Delete a completed or failed job and its media. This does not cancel generation.
 If the job is still running, the endpoint returns `409 video_not_ready`.
+
+If the deletion is not confirmed, the endpoint returns a retryable
+`502 upstream_unavailable`. A completed video can then no longer be downloaded:
+its content endpoint returns `410 video_expired`. Varity keeps trying to delete
+it. Repeat the request later to confirm the deletion.
 
 ## Your Account, With An Inference Key
 

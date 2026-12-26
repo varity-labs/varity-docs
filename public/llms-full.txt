@@ -776,7 +776,7 @@ Billing refusals (`402`) and billing outages (`503`) use the codes listed in
 | `confidential_attestation_unbound` | `502` | no | The provider did not confirm that the confidential route served the answer. Varity withholds the answer. |
 | `confidential_attestation_unavailable` | `503` | yes | The confidential route lacks current attestation. Retry after it is attested again. |
 | `upstream_rate_limited` | `429` | yes | The provider is rate-limiting. Carries `Retry-After` only when the provider published its own reset. |
-| `upstream_unavailable` | `503` | yes | No qualified route answered. |
+| `upstream_unavailable` | `502`, `503` | `502`: see `retryable`; `503`: yes | `502`: the model provider could not be reached or gave no usable answer. For a [video job](/ai-gateway/endpoints/#video-jobs), the download failed or the deletion was not confirmed. `503`: no qualified route answered. |
 | `web_fetch_failed` | `502` | yes | The page that `/v1/web/fetch` asked for answered with an error or did not connect. |
 | `upstream_timeout` | varies | yes | The provider did not answer in time. Retry only if the request is known not to have taken effect. |
 | `stream_terminated` | — | no | A stream ended mid-flight. Do not replay an ambiguously chargeable stream; inspect the correlated request instead. |
@@ -1544,14 +1544,22 @@ once every five seconds.
 ### `GET /v1/videos/{id}/content`
 
 Download the completed MP4 as the job owner. There is no public URL.
-While generating, the endpoint returns `409 video_not_ready`. After explicit
-deletion, it returns `404 video_not_found`. If the completed video expires,
+While generating, the endpoint returns `409 video_not_ready`.
+
+You can download the video until `expires_at`, which is 23.5 hours after the job
+was created, however long it took to generate. Once the completed video expires,
 the download returns `410 video_expired`. Expiry does not refund the charge.
+After a confirmed explicit deletion, it returns `404 video_not_found`.
 
 ### `DELETE /v1/videos/{id}`
 
 Delete a completed or failed job and its media. This does not cancel generation.
 If the job is still running, the endpoint returns `409 video_not_ready`.
+
+If the deletion is not confirmed, the endpoint returns a retryable
+`502 upstream_unavailable`. A completed video can then no longer be downloaded:
+its content endpoint returns `410 video_expired`. Varity keeps trying to delete
+it. Repeat the request later to confirm the deletion.
 
 ## Your Account, With An Inference Key
 
@@ -2777,6 +2785,8 @@ Varity sends every event by itself. You do not have to read the run.
 | `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.live` |
 | `deployment.failed` | The run failed for another reason | The same fields as `deployment.live` |
 | `deployment.deleted` | The app is deleted. An older static app that has no run sends it when the delete is accepted | The same fields as `deployment.live`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
+
+To see an unpaid app without a webhook, read `billing.payment_due` of the deployment, or open the app's page in the Developer Portal. Both show since when the app is unpaid and what refuses the charge now. They clear about 15 minutes after the charge can be made.
 
 The last five events give the result of a run, and each run has one result. They are also sent for:
 
@@ -9706,7 +9716,7 @@ Source: https://ai.varity.app/v1/openapi.json (Varity AI Gateway API 2026-09-17)
 - `refreshed_at`: The route's own honest observation time (when this model's routes were last observed or certified). The `/v1/models` envelope carries the catalog snapshot refresh instant instead.
 - `evidence`: see #/components/schemas/CapabilityEvidenceMap
 
-### Models (337)
+### Models (338)
 
 For confidential model IDs and current attestation details, consult the [live model catalog](https://ai.varity.app/v1/models).
 
@@ -9869,6 +9879,7 @@ For confidential model IDs and current attestation details, consult the [live mo
 - `kimi-k3`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 3.9375 output 19.6875 cached_input 0.39375 (price set 2026-10-18.ai-api.v5.baf7b6084985ad01)
 - `kimi-k3-1-pro`: privacy private; in text -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 2.1 output 10.5 cached_input 0.21 (price set 2026-10-18.ai-api.v5.19daeab245314f4f)
 - `kimi-k3-1-pro-highspeed`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 5.25 output 26.25 cached_input 0.39375 (price set 2026-10-18.ai-api.v5.7d4339e3039b0975)
+- `kimi-k3-2-flash`: privacy anonymized; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 0.315 output 1.26 cached_input 0.0063 (price set 2026-10-18.ai-api.v5.3d080a56c96a3546)
 - `kimi-k3-fast`: privacy private; in text,document,image -> out text; chat yes; tool_calls yes; streaming_tool_calls yes; max_tools not known; context 1000000; max completion 131072; usd per_million_tokens input 4.725 output 23.625 cached_input 0.4725 (price set 2026-10-18.ai-api.v5.76adc35e241bb225)
 - `kling-2-5-turbo-pro`: privacy anonymized; in text,image -> out video; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; per_video_quote: POST /v1/videos/quote for the current price
 - `kling-2-6-pro`: privacy anonymized; in text,image -> out video; chat no; tool_calls no; streaming_tool_calls no; max_tools not known; context 0; max completion 0; per_video_quote: POST /v1/videos/quote for the current price
