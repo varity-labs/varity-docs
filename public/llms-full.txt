@@ -2786,6 +2786,8 @@ Varity sends every event by itself. You do not have to read the run.
 | `deployment.failed` | The run failed for another reason | The same fields as `deployment.live` |
 | `deployment.deleted` | The app is deleted. An older static app that has no run sends it when the delete is accepted | The same fields as `deployment.live`; without a run: `deployment_id`, `app_name`, `subdomain`, `public_url` |
 
+Without a webhook, read `billing.payment_due` of the deployment, or look at the app's page in the Developer Portal: both show the same cause until the amount can be charged.
+
 The last five events give the result of a run, and each run has one result. They are also sent for:
 
 - a run that you did not start through the API, for example a push that the GitHub App deploys, or an app that Varity moved to another server;
