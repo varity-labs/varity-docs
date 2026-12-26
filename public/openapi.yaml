@@ -1390,6 +1390,9 @@
                     "id": {
                       "type": "string"
                     },
+                    "deployment_id": {
+                      "type": "string"
+                    },
                     "app_name": {
                       "type": "string"
                     },
@@ -1493,6 +1496,9 @@
                     "id": {
                       "type": "string"
                     },
+                    "deployment_id": {
+                      "type": "string"
+                    },
                     "app_name": {
                       "type": "string"
                     },
@@ -1538,7 +1544,7 @@
       "post": {
         "operationId": "restartDeployment",
         "summary": "Restart a deployment",
-        "description": "Restarts the app from its saved deployment configuration. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A deployment that has no restart answers 409 restart_unavailable: a static site has no running process (deploy again with the same name to change it), an app with its own volume is not restarted because its data is on that volume, and some apps cannot be reconstructed from saved configuration.",
+        "description": "Restarts the app from its saved deployment configuration. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with its own volume, an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A deployment that has no restart answers 409 restart_unavailable: a static site has no running process (deploy again with the same name to change it), an app with its own volume is not restarted if its image tag can change, because another version could start on its data, and some apps cannot be reconstructed from saved configuration. After a failed update of an app with its own volume, 409 with retryable true means that its previous version is being put back: try again in a few minutes. An app with its own volume cannot get a new version, image, size, port or start command yet.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -1854,7 +1860,7 @@
       "patch": {
         "operationId": "patchDeploymentEnv",
         "summary": "Update environment variables",
-        "description": "Restarts a dynamic app with the new values. The app stops for a short time while it restarts, and data in its attached services is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values. An app with its own volume also answers 409, because its data is on that volume.",
+        "description": "Restarts a dynamic app with the new values. The app stops for a short time while it restarts, and data on its own volume and in its attached services is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values. An app with its own volume answers 409 if its image tag can change, if the change touches PATH or a variable that PATH or its start command uses, or if its variables would be larger than 128 KB together. After a failed update of such an app, 409 with retryable true means that its previous version is being put back: try again in a few minutes.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -4308,6 +4314,20 @@
             "type": "boolean",
             "description": "Whether this machine kind can open a browser console for this caller now. False is definitive. True does not say the machine is ready, and consoles open only from the signed-in Portal. Absent from a backend that predates the field."
           },
+          "access_end": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unconfirmed_since"
+            ],
+            "properties": {
+              "unconfirmed_since": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "Present while a GPU machine you deleted has ended and billing has stopped, but we have not yet confirmed that nobody can connect to it any more. unconfirmed_since is when it ended. The delete stays open until this is confirmed, usually within 40 minutes; you do not need to do anything. Absent in every other case, and from a backend that does not check this yet: its absence does not prove that access ended."
+          },
           "supplier_stop": {
             "type": "object",
             "additionalProperties": false,
@@ -5648,6 +5668,30 @@
               "unavailable"
             ],
             "description": "How this deployment is billed now, from the billing meter's own charging records. Independent of the nominal hardware tariff, accrual state and current charging waiver. Unavailable when not proved."
+          },
+          "payment_due": {
+            "type": "object",
+            "required": [
+              "since",
+              "cause"
+            ],
+            "description": "A month that this deployment owes could not be charged, and the deployment still runs. Present once the balance was short for 48 hours; cause says what refuses the charge now. It clears at the next check, about every 15 minutes, after every owed month can be charged. Absent when nothing is due, and when billing_basis is unavailable because the billing read failed.",
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "description": "From when the balance was short. Before the notice, time that was not checked, or in which the balance was frozen or a spending limit refused the charge, is not counted. After the notice it does not change."
+              },
+              "cause": {
+                "type": "string",
+                "enum": [
+                  "balance",
+                  "frozen",
+                  "limit"
+                ],
+                "description": "What refused the charge at the last check. balance: not enough balance, so add funds. frozen: the balance is frozen. limit: a spending limit, so raise it."
+              }
+            }
           },
           "fixed_monthly_cost_usd": {
             "type": "number"
@@ -8490,7 +8534,7 @@
       },
       "WebhookEventType": {
         "type": "string",
-        "description": "Sent when a change is accepted: deployment.accepted, deployment.env_updated, deployment.redeploy_requested, deployment.restart_requested. Sent once when a run ends, with its run_id and app_name: deployment.live, deployment.redeploy_completed (also after a restart or an environment change), deployment.deleted, deployment.failed, and deployment.unhealthy when the app did not pass its health check. A delivery that does not get a 2xx answer within 5 seconds is tried again after 5 seconds, 5 minutes, 30 minutes, 2, 5 and 10 hours. After the last try the event is given up and its delivery is listed as failed. A finished delivery stays in the list for 30 days; the list shows the newest 1,000. An event can arrive more than once: X-Varity-Event-Id stays the same. In every event data.deployment_id is the deployment_id that the create answered, and GET /deployments/{deployment_id} takes it. An older app without that ID has its id there.",
+        "description": "Sent when a change is accepted: deployment.accepted, deployment.env_updated, deployment.redeploy_requested, deployment.restart_requested. Sent once when a run ends, with its run_id and app_name: deployment.live, deployment.redeploy_completed (also after a restart or an environment change), deployment.deleted, deployment.failed, and deployment.unhealthy when the app did not pass its health check. A delivery that does not get a 2xx answer within 5 seconds is tried again after 5 seconds, 5 minutes, 30 minutes, 2, 5 and 10 hours. After the last try the event is given up and its delivery is listed as failed. A finished delivery stays in the list for 30 days; the list shows the newest 1,000. An event can arrive more than once: X-Varity-Event-Id stays the same. In every event data.deployment_id is the deployment_id that the create answered, and GET /deployments/{deployment_id} takes it. An older app without that ID has its id there. deployment.payment_due is sent once when the balance was short for 48 hours for an app or static site that still runs, with since and cause as in billing.payment_due. Only a webhook subscribed to deployment.payment_due gets it, and it is not in the default set: without one, read billing.payment_due.",
         "enum": [
           "deployment.accepted",
           "deployment.live",
@@ -8500,7 +8544,8 @@
           "deployment.redeploy_requested",
           "deployment.redeploy_completed",
           "deployment.restart_requested",
-          "deployment.deleted"
+          "deployment.deleted",
+          "deployment.payment_due"
         ]
       },
       "Webhook": {

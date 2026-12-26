@@ -219,7 +219,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables. The app restarts with the new values at the same URL and stops for a short time; data in its attached databases is kept. A static site answers `409`: deploy it again with the same name and the new values.
+Update environment variables. The app restarts with the new values at the same URL and stops for a short time; data on its own persistent volume and in its attached databases is kept. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
@@ -228,7 +228,7 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -d '{ "env": { "FEATURE_FLAG": "on" } }'
 ```
 
-Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
+Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with its own persistent volume or an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
 
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \
@@ -286,6 +286,7 @@ Varity sends every event by itself. You do not have to read the run.
 | `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env.keys`, never their values |
 | `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
 | `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
+| `deployment.payment_due` | Once, when your balance was too low for 48 hours to pay for an app or static site that still runs. Only a webhook that names this event gets it | `deployment_id`, `since`, and `cause`: `balance`, `frozen` or `limit` |
 | `deployment.live` | A created deployment is live, also one that updated an app of the same name | `run_id`, `deployment_id`, `app_name`, `status`, `stage` |
 | `deployment.redeploy_completed` | A redeploy, restart, environment change, new commit, or new upload is live | The same fields as `deployment.live` |
 | `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.live` |
