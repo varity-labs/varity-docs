@@ -1304,6 +1304,7 @@
       "post": {
         "operationId": "redeployDeployment",
         "summary": "Redeploy in place",
+        "description": "409 deployment_update_in_progress means that another change to the app is still running: wait for it to finish, then try again. After a failed update of an app with its own volume, 409 redeploy_failed with retryable true means that its previous version is being put back: try again in a few minutes.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -1544,7 +1545,7 @@
       "post": {
         "operationId": "restartDeployment",
         "summary": "Restart a deployment",
-        "description": "Restarts the app from its saved deployment configuration. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with its own volume, an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A deployment that has no restart answers 409 restart_unavailable: a static site has no running process (deploy again with the same name to change it), an app with its own volume is not restarted if its image tag can change, because another version could start on its data, and some apps cannot be reconstructed from saved configuration. After a failed update of an app with its own volume, 409 with retryable true means that its previous version is being put back: try again in a few minutes. An app with its own volume cannot get a new version, image, size, port or start command yet.",
+        "description": "Restarts the app from its saved deployment configuration. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with its own volume, an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A deployment that has no restart answers 409 restart_unavailable: a static site has no running process (deploy again with the same name to change it), and some apps cannot be reconstructed from saved configuration. 409 deployment_update_in_progress means that another change to the app is still running: wait for it to finish, then try again. After a failed update of an app with its own volume, 409 restart_unavailable with retryable true means that its previous version is being put back: try again in a few minutes. An app with its own volume cannot get a new version, image, size, port or start command yet.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
@@ -1860,7 +1861,7 @@
       "patch": {
         "operationId": "patchDeploymentEnv",
         "summary": "Update environment variables",
-        "description": "Restarts a dynamic app with the new values. The app stops for a short time while it restarts, and data on its own volume and in its attached services is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values. An app with its own volume answers 409 if its image tag can change, if the change touches PATH or a variable that PATH or its start command uses, or if its variables would be larger than 128 KB together. After a failed update of such an app, 409 with retryable true means that its previous version is being put back: try again in a few minutes.",
+        "description": "Restarts a dynamic app with the new values. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with its own volume, an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values. An app with its own volume answers 409 if the change touches PATH or a variable that PATH or its start command uses, or if its variables would be larger than 128 KB together. After a failed update of such an app, 409 env_update_failed with retryable true means that its previous version is being put back: try again in a few minutes. 409 deployment_update_in_progress means that another change to the app is still running: wait for it to finish, then try again.",
         "parameters": [
           {
             "$ref": "#/components/parameters/DeploymentId"
