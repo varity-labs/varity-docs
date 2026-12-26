@@ -219,7 +219,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables. The app restarts with the new values at the same URL and stops for a short time; data on its own persistent volume and in its attached databases is kept. A static site answers `409`: deploy it again with the same name and the new values.
+Update environment variables. The app restarts with the new values at the same URL. An app without stored data keeps serving until its replacement passes health and routing checks. An app with its own persistent volume, an attached database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. If another change to the app is still running, the answer is `409` [`deployment_update_in_progress`](/api/errors/#deployment_update_in_progress): wait for it to finish, then try again. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
@@ -228,7 +228,7 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -d '{ "env": { "FEATURE_FLAG": "on" } }'
 ```
 
-Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with its own persistent volume or an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
+Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. The app keeps serving or stops for a short time by the same rule as for environment variables, and `deployment_update_in_progress` means the same. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
 
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \

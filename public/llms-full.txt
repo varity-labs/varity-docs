@@ -2712,7 +2712,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables. The app restarts with the new values at the same URL and stops for a short time; data on its own persistent volume and in its attached databases is kept. A static site answers `409`: deploy it again with the same name and the new values.
+Update environment variables. The app restarts with the new values at the same URL. An app without stored data keeps serving until its replacement passes health and routing checks. An app with its own persistent volume, an attached database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. If another change to the app is still running, the answer is `409` [`deployment_update_in_progress`](/api/errors/#deployment_update_in_progress): wait for it to finish, then try again. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
@@ -2721,7 +2721,7 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -d '{ "env": { "FEATURE_FLAG": "on" } }'
 ```
 
-Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. An app with its own persistent volume or an attached database [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
+Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. The app keeps serving or stops for a short time by the same rule as for environment variables, and `deployment_update_in_progress` means the same. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
 
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \
@@ -3839,6 +3839,8 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="idempotency_key_reused"></span>`idempotency_key_reused` | 409 | no | The key was reused with a different request body. |
 | <span id="legacy_deployment_retired"></span>`legacy_deployment_retired` | 409 | no | The deployment predates the current runtime contract. |
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
+| <span id="deployment_update_in_progress"></span>`deployment_update_in_progress` | 409 | yes | A restart, redeploy, environment change, or deploy of a commit was refused because another change to the app is still running. Wait for it to finish, then try again. |
+| <span id="update_in_progress"></span>`update_in_progress` | 409 | no | A new deploy to an existing app name was refused because another change to that app is still running, or the app is being deleted. Wait for it to finish, then deploy again. |
 | <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume can be restarted and keeps its data. If its last update failed, `409` with `retryable: true` means that its previous version is being put back. `503`: the restart could not be accepted right now, and is retryable. |
 | <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the request changed nothing. `5xx` is retryable. |
 | <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. An app with its own persistent volume can change its variables and keeps its data. It cannot change `PATH` or a variable that `PATH` or its start command uses, or have more than 128 KB of variables together. If its last update failed, `409` with `retryable: true` means that its previous version is being put back. `5xx` is retryable. |
@@ -3866,7 +3868,7 @@ Billing refusals are `402` and a billing outage is `503`. These codes are the co
 |------|------|-----------|-------|
 | <span id="gpu_capacity_unavailable"></span>`gpu_capacity_unavailable` | 409 | yes | No accelerator capacity right now for the requested profile. |
 
-`gpu_capacity_unavailable` is the one common `409` you should retry. Capacity is a moving target; back off and retry, or quote a different profile.
+`gpu_capacity_unavailable` is a `409` you should retry. Capacity is a moving target; back off and retry, or quote a different profile.
 
 ### Upstream And Platform Unavailability
 
