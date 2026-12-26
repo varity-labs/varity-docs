@@ -286,6 +286,7 @@ Varity sends every event by itself. You do not have to read the run.
 | `deployment.env_updated` | An environment change is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`, and the names of the variables in `env.keys`, never their values |
 | `deployment.redeploy_requested` | A redeploy, or a new commit or upload for a live app, is accepted through the API. A push that the GitHub App deploys does not send it | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id`; a new commit adds `commit_sha`, a new upload adds `source_id` |
 | `deployment.restart_requested` | A restart is accepted | `deployment_id`, `app_name`, `subdomain`, `public_url`, `run_id` |
+| `deployment.payment_due` | Once, when your balance was too low for 48 hours to pay for an app or static site that still runs. Only a webhook that names this event gets it | `deployment_id`, `since`, and `cause`: `balance`, `frozen` or `limit` |
 | `deployment.live` | A created deployment is live, also one that updated an app of the same name | `run_id`, `deployment_id`, `app_name`, `status`, `stage` |
 | `deployment.redeploy_completed` | A redeploy, restart, environment change, new commit, or new upload is live | The same fields as `deployment.live` |
 | `deployment.unhealthy` | The run failed because the app did not pass its health check | The same fields as `deployment.live` |
