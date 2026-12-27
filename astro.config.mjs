@@ -384,6 +384,7 @@ export default defineConfig({
           items: [
             { label: "How pricing works", slug: "resources/pricing" },
             { label: "Billing", slug: "resources/billing" },
+            { label: "Organizations", slug: "resources/organizations" },
             { label: "FAQ", slug: "resources/faq" },
           ],
         },
