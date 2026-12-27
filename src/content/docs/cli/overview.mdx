@@ -56,14 +56,14 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 | [`varitykit app deploy`](/cli/commands/deploy) | Deploy your application |
 | `varitykit app list` | List all deployments |
 | `varitykit app info NAME` | Show deployment details and price |
-| `varitykit app delete NAME` | Delete a deployment and stop its billing |
+| `varitykit app delete NAME` | Delete a deployment, stop its billing, and delete the data it stores, such as an attached database |
 | `varitykit app status [RUN_ID_OR_NAME]` | Show one deployment operation, one app, or your most recent deployment. `--wait` follows an operation to its end |
 | `varitykit app templates` | List certified templates (`--json` for the raw catalog) |
 | `varitykit app env NAME` | List the names of a web app's environment variables. Values are never shown |
 | `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live web app, then redeploy in place (`--replace` overwrites the set) |
 | `varitykit app domain NAME [HOSTNAME]` | Serve an app at your own domain, or check its DNS records (`--remove` stops it) |
 | `varitykit app redeploy NAME` | Reapply a web app's saved configuration on the same URL. To change a static site, deploy it again |
-| `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
+| `varitykit app restart NAME` | Restart a web app on the same URL. An app with an attached database or object storage stops for a short time and keeps its data. An app without stored data keeps serving until its replacement is ready |
 | `varitykit app logs NAME` | Show the logs of a running web app, or why a build failed (`--limit 1000` for more lines). Static sites have no runtime logs |
 
 ### Machines (CPU and GPU virtual machines)

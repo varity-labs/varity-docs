@@ -133,6 +133,8 @@ Important lifecycle semantics:
 
 - A deploy, environment update, redeploy, or delete request can return before
   every runtime effect has converged. Track the returned state or operation.
+- `varity_delete_deployment` also deletes the data the app stores, such as an
+  attached database. Copy the data you need first.
 - Deletion acceptance is not proof that routing, allocation release, and
   billing closure are all complete. `varity_delete_deployment` returns as soon
   as the delete is accepted and does not wait: poll `varity_deploy_status` until

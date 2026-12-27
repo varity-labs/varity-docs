@@ -3262,6 +3262,8 @@ Important lifecycle semantics:
 
 - A deploy, environment update, redeploy, or delete request can return before
   every runtime effect has converged. Track the returned state or operation.
+- `varity_delete_deployment` also deletes the data the app stores, such as an
+  attached database. Copy the data you need first.
 - Deletion acceptance is not proof that routing, allocation release, and
   billing closure are all complete. `varity_delete_deployment` returns as soon
   as the delete is accepted and does not wait: poll `varity_deploy_status` until
@@ -3841,6 +3843,7 @@ Validation errors may carry a `field` naming the offending property.
 | <span id="legacy_run_retired"></span>`legacy_run_retired` | 410 | no | The run record is retired and permanently gone. |
 | <span id="deployment_update_in_progress"></span>`deployment_update_in_progress` | 409 | yes | A restart, redeploy, environment change, or deploy of a commit was refused because another change to the app is still running. Wait for it to finish, then try again. |
 | <span id="update_in_progress"></span>`update_in_progress` | 409 | no | A new deploy to an existing app name was refused because another change to that app is still running, or the app is being deleted. Wait for it to finish, then deploy again. |
+| <span id="persistent_data_would_be_lost"></span>`persistent_data_would_be_lost` | 409 | no | A new deploy to an existing app name was refused because it would delete data that the live app stores. The app is unchanged. If the deploy left out a database or storage, deploy again with the same databases and storage to keep the data. An app with its own persistent volume cannot be replaced by a new deploy. To start without the data, use a new app name, or delete the app first, which deletes its data. |
 | <span id="restart_unavailable"></span>`restart_unavailable` | 409/503 | varies | `409`: this deployment cannot be restarted. A static site has no running process, so deploy it again with the same name. An app with its own persistent volume can be restarted and keeps its data. If its last update failed, `409` with `retryable: true` means that its previous version is being put back. `503`: the restart could not be accepted right now, and is retryable. |
 | <span id="redeploy_failed"></span>`redeploy_failed` | 409/5xx | varies | `409`: the redeploy could not start, for the same reasons as a restart; the request changed nothing. `5xx` is retryable. |
 | <span id="env_update_failed"></span>`env_update_failed` | 409/5xx | varies | `409`: the change was not accepted. The values of a static site are built into its files, so deploy it again with the same name and the new values. An app with its own persistent volume can change its variables and keeps its data. It cannot change `PATH` or a variable that `PATH` or its start command uses, or have more than 128 KB of variables together. If its last update failed, `409` with `retryable: true` means that its previous version is being put back. `5xx` is retryable. |
@@ -4413,6 +4416,9 @@ Remove a deployment:
 varitykit app delete my-app
 ```
 
+This also deletes the data the app stores, such as an attached database. Copy
+the data you need first.
+
 It asks first; `--yes` skips the question. Follow it with the
 `varitykit app status <run id> --wait` command it prints: that says "Billing
 stopped" as soon as Varity confirms it.
@@ -4553,14 +4559,14 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 | [`varitykit app deploy`](/cli/commands/deploy) | Deploy your application |
 | `varitykit app list` | List all deployments |
 | `varitykit app info NAME` | Show deployment details and price |
-| `varitykit app delete NAME` | Delete a deployment and stop its billing |
+| `varitykit app delete NAME` | Delete a deployment, stop its billing, and delete the data it stores, such as an attached database |
 | `varitykit app status [RUN_ID_OR_NAME]` | Show one deployment operation, one app, or your most recent deployment. `--wait` follows an operation to its end |
 | `varitykit app templates` | List certified templates (`--json` for the raw catalog) |
 | `varitykit app env NAME` | List the names of a web app's environment variables. Values are never shown |
 | `varitykit app env NAME KEY=VALUE...` | Set environment variables on a live web app, then redeploy in place (`--replace` overwrites the set) |
 | `varitykit app domain NAME [HOSTNAME]` | Serve an app at your own domain, or check its DNS records (`--remove` stops it) |
 | `varitykit app redeploy NAME` | Reapply a web app's saved configuration on the same URL. To change a static site, deploy it again |
-| `varitykit app restart NAME` | Restart with a verified replacement on the same URL |
+| `varitykit app restart NAME` | Restart a web app on the same URL. An app with an attached database or object storage stops for a short time and keeps its data. An app without stored data keeps serving until its replacement is ready |
 | `varitykit app logs NAME` | Show the logs of a running web app, or why a build failed (`--limit 1000` for more lines). Static sites have no runtime logs |
 
 ### Machines (CPU and GPU virtual machines)
@@ -5300,7 +5306,8 @@ Everything after deploy lives in the dashboard:
     See the monthly maximum for each app, prorated by running time. It doesn't move with traffic.
 
     Request app teardown from the dashboard, then verify terminal cleanup and
-    billing state. Acceptance is not closure proof.
+    billing state. Acceptance is not closure proof. This also deletes the data
+    the app stores, such as an attached database, so copy what you need first.
 
 ## What Varity Handles for You
 
@@ -8333,9 +8340,12 @@ are not independent assumptions.
 
 - The binding price is the quote accepted by the create request, not a catalog
   snapshot or a value copied from this page.
-- GPU machines carry the documented minimum authorization shown by the current
-  quote flow.
-- Additional storage is not accepted for GPU machines.
+- A GPU machine is charged for at least 2 hours, even if you delete it sooner.
+  The quote shows this minimum charge as `authorization_usd`.
+- Additional storage depends on the machine. A GPU virtual machine that offers it
+  shows the storage field. A quote that asks for storage on any other GPU machine
+  is refused, and bare metal never takes additional storage.
+- Storage is deleted with the machine. Keep your own backup.
 - Restart and soft reboot preserve the reservation and billing.
 
 ```bash
@@ -8468,6 +8478,9 @@ rather than showing a zero balance.
 Deleting an app requests teardown. Follow the resulting operation or resource
 state until billing reports a terminal stopped state; request acceptance is not
 proof that resource release and billing closure are complete.
+
+Deleting an app also deletes the data the app stores, such as an attached
+database. Copy the data you need first.
 
 ## Related
 
