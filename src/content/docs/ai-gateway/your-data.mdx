@@ -23,17 +23,28 @@ site data removes them. To keep a copy or move a chat, use Export in the chat's
 menu; Import brings a JSON export back. An incognito chat is not saved to
 history.
 
-An app saved or published from Build is different: its code is in its GitHub
-repository and its deployment runs on Varity Cloud.
+Signing out normally leaves your chats and workspace files on this device.
+On a shared computer, close other Varity tabs and choose **Sign out and remove
+this device's chats, files and memory**. If removal fails, sign back in and
+try that option again. Signing out clears connector credentials but keeps
+the connector list.
+
+Removing a chat does not stop a deployed app or delete code saved to a
+repository. Manage those separately.
 
 ## Where a message goes
 
 Every message you send leaves your device. Your browser sends it over HTTPS to
-the Varity AI Gateway, which passes it to the provider that runs the model you
-chose. The conversation so far, including earlier attachments, is sent again
-with each new message, and your memory notes are included while memory is on.
+the Varity AI Gateway, which passes it to the provider that runs the model
+used for the reply. The request can include earlier messages and attachments,
+and your memory notes are included while memory is on.
 When you switch on Web search, the request is sent to the model's provider with
 web search enabled.
+
+When a connected tool runs, its connector receives the tool arguments.
+Review them before you approve a call. A previously allowed read-only tool
+can run without another prompt under the
+[Playground's connector rules](/ai-gateway/playground/).
 
 Chat is not end-to-end encrypted: Varity and the model's provider process the
 message to answer it.

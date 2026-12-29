@@ -140,7 +140,8 @@ if (/auto-wir(?:e|ed|ing)[^.]*ollama/i.test(normalizedReadme)) {
 const PLAYGROUND_PATH = path.join(DOCS_SRC, 'ai-gateway/playground.mdx');
 const playground = fs.readFileSync(PLAYGROUND_PATH, 'utf8').replace(/\s+/g, ' ');
 const playgroundRequirements = [
-  [/\*\*Build \(Beta\)\*\*[^.]*start on Auto[^.]*model picker/i, 'the Beta-labelled Build default and model picker'],
+  [/ask questions[^.]+build[^.]+same conversation/i, 'questions and building in one conversation'],
+  [/model picker[^.]+defaults to \*\*Auto\*\*/i, 'the Auto default in the model picker'],
   [/\*\*Preview\*\*/, 'the Preview pane'],
   [/\*\*Code\*\*/, 'the Code pane'],
   [/\*\*Logs\*\*/, 'the Logs pane'],
@@ -152,6 +153,10 @@ for (const [pattern, requirement] of playgroundRequirements) {
     console.error(`FAIL [ai-gateway/playground.mdx] must document ${requirement}`);
     totalViolations++;
   }
+}
+if (/Build \(Beta\)|composer has two modes|new Build chats|switch (?:between Chat and Build|to (?:Chat|Build))|Build (?:is the default|by default)/i.test(playground.replace(/\*/g, ''))) {
+  console.error('FAIL [ai-gateway/playground.mdx] must not teach the retired Build default or Chat/Build switch');
+  totalViolations++;
 }
 if (/Terminal\*\*:\s+follow a deployment's runtime logs/i.test(playground)) {
   console.error('FAIL [ai-gateway/playground.mdx] must not describe the interactive Terminal as runtime logs');

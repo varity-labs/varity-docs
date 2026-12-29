@@ -390,6 +390,40 @@ if (!/^Contact: mailto:security@varity\.so$/m.test(securityTxt) || !/^Policy: ht
 scanTree('src', []);
 scanTree('public', []);
 
+// Check the guide a reader sees as well as the source, without depending on
+// Starlight's emphasis, heading links or line wrapping.
+function gatewayGuide(slug, rules) {
+  const file = process.env.VERIFY_DIST === '1'
+    ? `dist/ai-gateway/${slug}/index.html`
+    : `src/content/docs/ai-gateway/${slug}.mdx`;
+  const text = read(file).replace(/<[^>]+>|[*`]/g, '').replace(/\s+/g, ' ');
+  const obsolete = /composer has two modes|Build \(Beta\)|New Build chats|in Build, you choose|Chat keeps only|from Build is different|(?:Deep research|Compare models) \(Chat\)/i.exec(text);
+  if (obsolete) errors.push(`${file} still teaches a mode switch: ${obsolete[0]}`);
+  for (const [topic, pattern] of Object.entries(rules)) {
+    if (!pattern.test(text)) errors.push(`${file} must explain ${topic}`);
+  }
+}
+
+gatewayGuide('playground', {
+  'one conversation': /ask questions[^.]+build[^.]+same conversation/i,
+  'model choice versus permission': /choosing a model does not grant permission/i,
+  'plan review': /Plan first[^.]+next message.*Build this plan/,
+  'permission choices': /Manual.*Accept edits.*Auto[^.]+edit drafts without asking/i,
+  'inline output': /tables[^.]+document[^.]+slides[^.]+in the reply[^.]+not as downloadable files/i,
+  'existing downloads': /earlier replies[^.]+Download/i,
+  'connector consent': /adding a connector does not authorize[^.]+tools/i,
+  'one call versus a workspace grant': /Run tool approves one call.*read-only tool.*Allow in this workspace.*30 days.*Revoke/i,
+});
+gatewayGuide('models', {
+  'optional catalog fields': /auto_models.*request_limits.*older catalogs may omit both/i,
+  'model routing, not consent': /Auto[^.]+chooses a model\. It does not approve actions/i,
+});
+gatewayGuide('your-data', {
+  'device retention': /signing out normally leaves[^.]+on this device/i,
+  'local removal versus live apps': /Sign out and remove.*does not stop a deployed app/i,
+  'connector disclosure': /connector[^.]+receives[^.]+arguments/i,
+});
+
 if (process.env.VERIFY_DIST === '1') {
   for (const artifact of ['openapi.yaml', 'mcp-schema.json', 'llms.txt', 'llms-full.txt', '.well-known/security.txt']) {
     const publicPath = path.join(root, 'public', artifact);
