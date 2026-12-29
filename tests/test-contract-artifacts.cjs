@@ -408,6 +408,8 @@ gatewayGuide('playground', {
   'one conversation': /ask questions[^.]+build[^.]+same conversation/i,
   'model choice versus permission': /choosing a model does not grant permission/i,
   'plan review': /Plan first[^.]+next message.*Build this plan/,
+  'building without publishing': /Build this plan starts work without approving publication/,
+  'publishing at the displayed price': /Build this plan and publish approves publishing[^.]+at the price shown/,
   'permission choices': /Manual.*Accept edits.*Auto[^.]+edit drafts without asking/i,
   'inline output': /tables[^.]+document[^.]+slides[^.]+in the reply[^.]+not as downloadable files/i,
   'existing downloads': /earlier replies[^.]+Download/i,
