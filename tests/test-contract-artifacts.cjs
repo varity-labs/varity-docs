@@ -396,7 +396,7 @@ function gatewayGuide(slug, rules) {
   const file = process.env.VERIFY_DIST === '1'
     ? `dist/ai-gateway/${slug}/index.html`
     : `src/content/docs/ai-gateway/${slug}.mdx`;
-  const text = read(file).replace(/<[^>]+>|[*`]/g, '').replace(/\s+/g, ' ');
+  const text = read(file).replace(/<[^>]+>|[*`]/g, '').replace(/’/g, "'").replace(/\s+/g, ' ');
   const obsolete = /composer has two modes|Build \(Beta\)|New Build chats|in Build, you choose|Chat keeps only|from Build is different|(?:Deep research|Compare models) \(Chat\)/i.exec(text);
   if (obsolete) errors.push(`${file} still teaches a mode switch: ${obsolete[0]}`);
   for (const [topic, pattern] of Object.entries(rules)) {
@@ -405,6 +405,12 @@ function gatewayGuide(slug, rules) {
 }
 
 gatewayGuide('playground', {
+  'one automatic retry per broken reply': /if a reply breaks off, the Playground automatically sends a new request at most once per reply/i,
+  'when the Playground never retries': /never retries[^.]+Deep research, Web search, Read links[^.]+model's own web tool[^.]+X search/i,
+  'possible charges for both requests': /you may also be charged for the first request/i,
+  'when to continue a broken reply': /if a second break ends the reply, press Continue/i,
+  'single confirmation and unknown results': /confirm each plan only once[^.]*\. If the Playground can't tell[^.]+it says so[^.]+won't run the plan again/i,
+  'where to check a publish result': /Publish tells you[^.]+repository[^.]+Deployments/i,
   'one conversation': /ask questions[^.]+build[^.]+same conversation/i,
   'model choice versus permission': /choosing a model does not grant permission/i,
   'plan review': /Plan first[^.]+next message.*Build this plan/,
@@ -417,6 +423,7 @@ gatewayGuide('playground', {
   'one call versus a workspace grant': /Run tool approves one call.*read-only tool.*Allow in this workspace.*30 days.*Revoke/i,
 });
 gatewayGuide('models', {
+  'model fallback versus a new request': /gateway tries the next model within the same request[^.]*\. [^.]+new request[^.]+Playground[^.]+reply breaks off/i,
   'optional catalog fields': /auto_models.*request_limits.*older catalogs may omit both/i,
   'model routing, not consent': /Auto[^.]+chooses a model\. It does not approve actions/i,
 });
