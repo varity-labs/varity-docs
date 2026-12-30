@@ -404,13 +404,22 @@ function gatewayGuide(slug, rules) {
   }
 }
 
+const retryExclusions = /The Playground skips this automatic retry for Deep research, Web search, Read links \(reading a page with the model's own web tool\), and X search\./i;
+const modelFallback = /The gateway tries the next model within the same request\. This is different from the \[?new request the Playground sends when a reply breaks off(?:\]\(\/ai-gateway\/playground\/\))?\./i;
+if (retryExclusions.test("It never retries anything except Deep research, Web search, Read links (reading a page with the model's own web tool), or X search.")) {
+  errors.push('retry exclusions accepted the opposite list');
+}
+if (modelFallback.test('The gateway tries the next model within the same request. This is identical to the new request the Playground sends when a reply breaks off.')) {
+  errors.push('model fallback accepted identical requests');
+}
+
 gatewayGuide('playground', {
-  'one automatic retry per broken reply': /if a reply breaks off, the Playground automatically sends a new request at most once per reply/i,
-  'when the Playground never retries': /never retries[^.]+Deep research, Web search, Read links[^.]+model's own web tool[^.]+X search/i,
-  'possible charges for both requests': /you may also be charged for the first request/i,
-  'when to continue a broken reply': /if a second break ends the reply, press Continue/i,
-  'single confirmation and unknown results': /confirm each plan only once[^.]*\. If the Playground can't tell[^.]+it says so[^.]+won't run the plan again/i,
-  'where to check a publish result': /Publish tells you[^.]+repository[^.]+Deployments/i,
+  'one automatic retry per broken reply': /if a reply breaks off, the Playground automatically sends a new request at most once per reply\./i,
+  'when the Playground skips this automatic retry': retryExclusions,
+  'possible charges for both requests': /you may also be charged for the first request\./i,
+  'when to continue a broken reply': /if a second break ends the reply, press Continue\./i,
+  'single confirmation and unknown results': /You can confirm each plan only once\. If the Playground can't tell whether the plan finished, it says so and won't run the plan again\./i,
+  'where to check a publish result': /Publish tells you where to check: your repository for saved changes or Deployments for your app\./i,
   'one conversation': /ask questions[^.]+build[^.]+same conversation/i,
   'model choice versus permission': /choosing a model does not grant permission/i,
   'plan review': /Plan first[^.]+next message.*Build this plan/,
@@ -423,7 +432,7 @@ gatewayGuide('playground', {
   'one call versus a workspace grant': /Run tool approves one call.*read-only tool.*Allow in this workspace.*30 days.*Revoke/i,
 });
 gatewayGuide('models', {
-  'model fallback versus a new request': /gateway tries the next model within the same request[^.]*\. [^.]+new request[^.]+Playground[^.]+reply breaks off/i,
+  'model fallback versus a new request': modelFallback,
   'optional catalog fields': /auto_models.*request_limits.*older catalogs may omit both/i,
   'model routing, not consent': /Auto[^.]+chooses a model\. It does not approve actions/i,
 });
