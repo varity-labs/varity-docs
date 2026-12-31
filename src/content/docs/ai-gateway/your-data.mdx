@@ -16,24 +16,42 @@ This page covers chat messages and attached files in the
 
 ## Where it is saved
 
-Your chats, attached files, projects, memory and saved prompts are saved in
-your browser, on the device you are using. They are not saved on Varity's
-servers. They do not sync to your other devices, and clearing your browser's
-site data removes them. To keep a copy or move a chat, use Export in the chat's
-menu; Import brings a JSON export back. An incognito chat is not saved to
-history.
+Your chats, attached files, projects, memory, saved prompts, skills and plugins
+are saved in your browser, on the device you are using. They are not saved on
+Varity's servers. They do not sync to your other devices, and clearing your browser's
+site data removes them. An incognito chat is not saved to history.
 
-An app saved or published from Build is different: its code is in its GitHub
-repository and its deployment runs on Varity Cloud.
+To keep a readable copy of a chat, choose **Markdown (.md)** in its menu. To move
+it, choose **Move to another device**, then **Import from JSON** in the history
+menu on the other device. A project's menu exports its chats and instructions
+together; only **JSON (.json)** also holds its files. If the file you import holds a chat or project that is already in that
+browser, you are asked before it is replaced.
+
+**Export memory and prompts** saves both as one readable file. The Playground
+can't import that file, so copy back what you need.
+
+Signing out normally leaves your chats and workspace files on this device.
+On a shared computer, close other Varity tabs and choose **Sign out and remove
+this device's chats, files and memory**. If removal fails, sign back in and
+try that option again. Signing out clears connector credentials but keeps
+the connector list.
+
+Removing a chat does not stop a deployed app or delete code saved to a
+repository. Manage those separately.
 
 ## Where a message goes
 
 Every message you send leaves your device. Your browser sends it over HTTPS to
-the Varity AI Gateway, which passes it to the provider that runs the model you
-chose. The conversation so far, including earlier attachments, is sent again
-with each new message, and your memory notes are included while memory is on.
+the Varity AI Gateway, which passes it to the provider that runs the model
+used for the reply. The request can include earlier messages and attachments,
+and your memory notes are included while memory is on.
 When you switch on Web search, the request is sent to the model's provider with
 web search enabled.
+
+When a connected tool runs, its connector receives the tool arguments.
+Review them before you approve a call. A previously allowed read-only tool
+can run without another prompt under the
+[Playground's connector rules](/ai-gateway/playground/).
 
 Chat is not end-to-end encrypted: Varity and the model's provider process the
 message to answer it.

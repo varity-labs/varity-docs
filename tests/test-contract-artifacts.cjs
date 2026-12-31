@@ -390,6 +390,64 @@ if (!/^Contact: mailto:security@varity\.so$/m.test(securityTxt) || !/^Policy: ht
 scanTree('src', []);
 scanTree('public', []);
 
+// Check the guide a reader sees as well as the source, without depending on
+// Starlight's emphasis, heading links or line wrapping.
+function gatewayGuide(slug, rules) {
+  const file = process.env.VERIFY_DIST === '1'
+    ? `dist/ai-gateway/${slug}/index.html`
+    : `src/content/docs/ai-gateway/${slug}.mdx`;
+  const text = read(file).replace(/<[^>]+>|[*`]/g, '').replace(/’/g, "'").replace(/\s+/g, ' ');
+  const obsolete = /composer has two modes|Build \(Beta\)|New Build chats|in Build, you choose|Chat keeps only|from Build is different|(?:Deep research|Compare models) \(Chat\)/i.exec(text);
+  if (obsolete) errors.push(`${file} still teaches a mode switch: ${obsolete[0]}`);
+  for (const [topic, pattern] of Object.entries(rules)) {
+    if (!pattern.test(text)) errors.push(`${file} must explain ${topic}`);
+  }
+}
+
+const retryExclusions = /The Playground skips this automatic retry for Deep research, Web search, Read links \(reading a page with the model's own web tool\), and X search\./i;
+const modelFallback = /The gateway tries the next model within the same request\. This is different from the \[?new request the Playground sends when a reply breaks off(?:\]\(\/ai-gateway\/playground\/\))?\./i;
+if (retryExclusions.test("It never retries anything except Deep research, Web search, Read links (reading a page with the model's own web tool), or X search.")) {
+  errors.push('retry exclusions accepted the opposite list');
+}
+if (modelFallback.test('The gateway tries the next model within the same request. This is identical to the new request the Playground sends when a reply breaks off.')) {
+  errors.push('model fallback accepted identical requests');
+}
+
+gatewayGuide('playground', {
+  'one automatic retry per broken reply': /if a reply breaks off, the Playground automatically sends a new request at most once per reply\./i,
+  'when the Playground skips this automatic retry': retryExclusions,
+  'possible charges for both requests': /you may also be charged for the first request\./i,
+  'when to continue a broken reply': /if a second break ends the reply, press Continue\./i,
+  'single confirmation and unknown results': /You can confirm each plan only once\. If the Playground can't tell whether the plan finished, it says so and won't run the plan again\./i,
+  'where to check a publish result': /Publish tells you where to check: your repository for saved changes or Deployments for your app\./i,
+  'one conversation': /ask questions[^.]+build[^.]+same conversation/i,
+  'model choice versus permission': /choosing a model does not grant permission/i,
+  'plan review': /Plan first[^.]+next message.*Build this plan/,
+  'building without publishing': /Build this plan starts work without approving publication/,
+  'publishing at the displayed price': /Build this plan and publish approves publishing[^.]+at the price shown/,
+  'permission choices': /Manual.*Accept edits.*Auto[^.]+edit drafts without asking/i,
+  'inline output': /tables[^.]+document[^.]+slides[^.]+in the reply[^.]+not as downloadable files/i,
+  'existing downloads': /earlier replies[^.]+Download/i,
+  'connector consent': /adding a connector does not authorize[^.]+tools/i,
+  'one call versus a workspace grant': /Run tool approves one call.*read-only tool.*Allow in this workspace.*30 days.*Revoke/i,
+});
+gatewayGuide('models', {
+  'model fallback versus a new request': modelFallback,
+  'optional catalog fields': /auto_models.*request_limits.*older catalogs may omit both/i,
+  'model routing, not consent': /Auto[^.]+chooses a model\. It does not approve actions/i,
+});
+gatewayGuide('your-data', {
+  'device retention': /signing out normally leaves[^.]+on this device/i,
+  'local removal versus live apps': /Sign out and remove.*does not stop a deployed app/i,
+  'connector disclosure': /connector[^.]+receives[^.]+arguments/i,
+});
+gatewayGuide('skills-plugins-connectors', {
+  'skills grant nothing': /runs no code and grants no permission/i,
+  'plugins connect nothing': /installing a plugin never connects anything/i,
+  'connector consent': /adding a connector does not authorize its tools/i,
+  'device storage': /saved in this browser, not on Varity's servers/i,
+});
+
 if (process.env.VERIFY_DIST === '1') {
   for (const artifact of ['openapi.yaml', 'mcp-schema.json', 'llms.txt', 'llms-full.txt', '.well-known/security.txt']) {
     const publicPath = path.join(root, 'public', artifact);

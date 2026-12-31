@@ -12,8 +12,7 @@ import PageMeta from '../../../components/PageMeta.astro';
   stability="beta"
 />
 
-The catalog is served live. This page is a snapshot of it; the endpoint is the
-source of truth:
+Read the live catalog for current models, capabilities and prices:
 
 ```bash
 curl https://ai.varity.app/v1/models
@@ -27,6 +26,12 @@ fields OpenAI does not return on each entry: `display_name`, `maker`,
 `capabilities`, `context_window`, `max_completion_tokens`, `privacy`,
 `privacy_routes`, `availability`, `refreshed_at`, and `customer_pricing`. A
 model that is leaving also has [`deprecation`](#when-a-model-leaves-the-catalog).
+
+Two optional fields sit alongside `data`. `auto_models` lists candidate model
+IDs in order by privacy floor and task. `request_limits` describes how the
+gateway counts input and reserves space for the reply. Older catalogs may
+omit both. If they're absent, don't assume a particular model order or that
+a request will fit.
 
 <Aside type="tip" icon="approve-check">
 Do not hardcode the catalog. Resolve models at runtime from `/v1/models` and read
@@ -216,7 +221,7 @@ the current managed rate for the model's preferred route, not a permanent
 guarantee: each admitted request snapshots its own price before it runs.
 
 These are the rates for requests sent with an inference key: the provider's
-cost plus 5%, with cached-input discounts passed through. Chat and Build in the
+cost plus 5%, with cached-input discounts passed through. Playground requests in the
 Developer Portal are charged to the same balance, have no per-action price, and
 are not priced from this field.
 
@@ -235,6 +240,10 @@ smaller ceiling on any single response. A large context window does not imply a
 large answer, so read both fields per model.
 
 ## Let Varity Choose: `auto`
+
+In the [Playground](/ai-gateway/playground/), **Auto** in the model picker
+chooses a model. It does not approve actions. The separate **Auto** permission
+setting controls what the assistant can do with an approved plan.
 
 Send `"model": "auto"` and Varity chooses the model for you. It works on
 `/v1/chat/completions`, `/v1/responses` and `/v1/messages`.
@@ -263,6 +272,9 @@ key allows, within your privacy floor.
 
 **If a model fails.** Varity tries the next one, but only when nothing has been
 sent to you yet.
+
+The gateway tries the next model within the same request. This is different
+from the [new request the Playground sends when a reply breaks off](/ai-gateway/playground/).
 
 **What you see and pay.** The `model` field of the answer names the model that
 answered. You pay that model's price.
