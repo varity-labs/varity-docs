@@ -1,0 +1,145 @@
+---
+title: Skills, Plugins And Connectors
+description: Give the Playground assistant reusable instructions, install a package of skills and prompts, and connect outside tools. Nothing is connected or allowed until you say so.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import PageMeta from '../../../components/PageMeta.astro';
+
+<PageMeta
+  author="Varity Team"
+  authorRole="Core Contributors"
+  stability="beta"
+/>
+
+**Skills and connectors** in the Developer Portal's sidebar holds everything you
+can add to the [Playground](/ai-gateway/playground/).
+
+| | What it is | What it can do |
+|---|---|---|
+| **Skill** | Written instructions for one kind of work | Guides the assistant. Runs no code and grants no permission |
+| **Plugin** | A package of skills, prompts and connector suggestions | Adds its texts. Connects nothing |
+| **Connector** | A link to an outside tool, such as an issue tracker | Lets the assistant call that tool, with your approval |
+
+The same page has your **Saved prompts** and **Memory**.
+
+<Aside type="note">
+These plugins work inside the Playground. To use Varity from Claude Code,
+Gemini CLI or another editor, install the
+[Varity plugin for AI editors](/ai-tools/plugin/) instead.
+</Aside>
+
+## Skills
+
+### Skills that come with Varity
+
+| Skill | Use it to |
+|---|---|
+| `/web-design` | Design or revise a web page |
+| `/repair` | Reproduce a fault, fix its cause and check the same action again |
+| `/spreadsheets` | Analyze a table or check formulas |
+| `/research` | Compare sources and say what is not known |
+| `/operate-deployment` | Look into a running app or virtual machine, or change something in it |
+
+Each skill has its own switch. You can read the text of every skill before you
+use it.
+
+### Use A Skill
+
+Turn the skill on first. Then:
+
+- Type `/` and the skill's name at the start of your message, followed by your
+  request.
+- Or just ask. The assistant sees the names of the skills that are on and can
+  load one when it fits your request.
+- Or choose **Use in chat** in the skill's menu. It puts the skill in the message
+  box and sends nothing.
+
+Skills are off in Incognito chats. The skills that come with Varity are also off
+in chats that require TEE models.
+
+### Add Your Own
+
+- **Create skill**: write a name, a purpose and the instructions. **Draft with
+  the assistant** puts a request in the chat for you to send. Check the draft
+  before you save it.
+- **Import file** or **Import folder**: add a `SKILL.md` file, a `.zip` or
+  `.skill` archive, or a folder. You see the full text before you add it. Varity
+  keeps text files only, and names the scripts, pictures and other files it left
+  out.
+
+Read an imported skill first: someone else may have written it. After a skill
+you wrote or imported is used in a chat, the assistant asks before publishing or
+saving to a repository. A skill that asks for tools does not get them.
+
+You can export every skill and delete your own. Skills are text in the
+`SKILL.md` format, so an exported skill can be read without Varity.
+
+## Plugins
+
+Two plugins come with Varity:
+
+- **Research brief**: the research skill, a prompt for a one-page brief, and
+  Notion as a suggested connector.
+- **Repair report**: the repair skill, a prompt for an issue report, and Linear
+  as a suggested connector.
+
+Press **Review** to read a plugin's skills, prompts and suggested connectors, and
+a list of the web addresses found in its text. After you press **Install**, the
+plugin is saved and stays off until you press **Turn on**. Installing a plugin
+never connects anything. You connect each suggested connector yourself.
+
+While a plugin is on, type `/` and the name of its skill or prompt to use it. A
+Varity skill that you turned off yourself stays off.
+
+An update shows what changed before you install it. **Remove** deletes the plugin
+from this browser. It does not change your connections.
+
+### Import A Plugin
+
+**Import Varity plugin (JSON)** reads one file of at most 256 KB. Together, your
+installed plugins can hold up to 4 skills, 4 prompts and 4 connector names.
+
+```json
+{
+  "schema": 1,
+  "id": "release-notes",
+  "version": 1,
+  "name": "Release notes",
+  "description": "Turn a list of changes into notes for customers.",
+  "skills": [],
+  "prompts": [
+    {
+      "name": "write-release-notes",
+      "text": "Write release notes from the changes I paste. Group them by what customers notice."
+    }
+  ],
+  "connectorIds": ["Linear"]
+}
+```
+
+`connectorIds` takes names from the connector directory. A plugin with an unknown
+field, a script, an archive or a key in its text is refused, and the message
+names the reason. The format is Varity's own; other assistants may not read it.
+
+## Connectors
+
+Choose a tool from the directory, or add a remote MCP server by its address. Some
+servers ask you to sign in, others need an access token.
+
+**Listed** means that the tool's maker published the address. It doesn't mean
+that Varity has tested the tools. **Tools checked by Varity** marks the ones with
+checked tools.
+
+Adding a connector does not authorize its tools. When a tool asks for approval,
+you see its name and the inputs it receives. The result goes to the model. See
+[Connectors in the Playground](/ai-gateway/playground/#the--menu) for **Run
+tool** and **Allow in this workspace**.
+
+## Where They Are Saved
+
+Your skills, plugins, prompts, memory and connector list are saved in this
+browser, not on Varity's servers. Clearing the browser's site data deletes them.
+Skills that are on, and memory that applies, can be sent to the model with your
+message. Signing out clears connector sign-ins and tokens but keeps the list.
+See [Where your data goes](/ai-gateway/your-data/).

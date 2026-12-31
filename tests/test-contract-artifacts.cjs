@@ -441,6 +441,12 @@ gatewayGuide('your-data', {
   'local removal versus live apps': /Sign out and remove.*does not stop a deployed app/i,
   'connector disclosure': /connector[^.]+receives[^.]+arguments/i,
 });
+gatewayGuide('skills-plugins-connectors', {
+  'skills grant nothing': /runs no code and grants no permission/i,
+  'plugins connect nothing': /installing a plugin never connects anything/i,
+  'connector consent': /adding a connector does not authorize its tools/i,
+  'device storage': /saved in this browser, not on Varity's servers/i,
+});
 
 if (process.env.VERIFY_DIST === '1') {
   for (const artifact of ['openapi.yaml', 'mcp-schema.json', 'llms.txt', 'llms-full.txt', '.well-known/security.txt']) {

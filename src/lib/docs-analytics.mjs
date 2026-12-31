@@ -13,6 +13,7 @@ const PAGE_CATALOG = Object.freeze({
   '/ai-gateway/limits/': ['ai-gateway-limits', 'ai-gateway'],
   '/ai-gateway/models/': ['ai-gateway-models', 'ai-gateway'],
   '/ai-gateway/playground/': ['ai-gateway-playground', 'ai-gateway'],
+  '/ai-gateway/skills-plugins-connectors/': ['ai-gateway-skills-plugins-connectors', 'ai-gateway'],
   '/ai-gateway/your-data/': ['ai-gateway-your-data', 'ai-gateway'],
   '/ai-tools/api-reference/': ['ai-tools-api-reference', 'ai-tools'],
   '/ai-tools/lm-studio/': ['ai-tools-lm-studio', 'ai-tools'],
