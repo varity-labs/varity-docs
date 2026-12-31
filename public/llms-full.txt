@@ -2344,6 +2344,9 @@ model's own web tool), and X search.
 You may also be charged for the first request. If a second break ends the
 reply, press **Continue**.
 
+When today's free AI usage does not cover a request, the Playground says when it
+resets. Choose **Add funds** to continue sooner.
+
 ## Start A Conversation
 
 Ask questions, plan a change, and build an app in the same conversation.
@@ -2351,7 +2354,11 @@ For example, ask “What would a loan calculator need?” Then ask “Build it
 and show me a preview.” You don't need to switch modes.
 
 The model picker defaults to **Auto** unless your project sets another
-default. Let Varity choose the model or pick one by name.
+default. Let Varity choose the model or pick one by name. The picker shows each
+model's price, context size and privacy.
+Auto thinks longer on harder tasks, and on questions with two or more figures.
+That takes longer and can cost more. A **Reasoning effort** you chose yourself
+stays as you set it.
 A model without tool support can answer questions but
 can't edit your app. Choosing a model does not grant permission to act.
 Use the **+** menu to [choose when to approve changes](#permissions).
@@ -2373,19 +2380,26 @@ files in the workspace.
   `capabilities.max_images_per_message`). The **×** on a sent document
   removes it from that message. On a model with Varity tools, a dropped
   folder's PDFs join the chat's files as text.
-- **Create image**: choose an image model and open its workspace.
+- **Create image**: choose an image model and open its workspace. Pictures follow
+  your privacy level too. If no picture model meets it, no picture is made.
 
 **Tools**
 
-- **Web search**: search the web and cite sources.
+- **Investigate a deployment**: choose a running app or virtual machine. The
+  Playground writes a question about it in the message box, switches the chat to
+  Manual and sends nothing.
+- **Web search**: always search the web. When it is off, supported models may
+  still search when needed. Searches can cost extra.
 - **Read links**: read the pages linked in your message.
 - **Plan first**: ask to see a plan before work starts, for your next message only.
+  Plan first and Web search also have switches beside the message box.
 - **Deep research**: searches the web, reads the pages it finds, and
   writes one report with its sources.
 - **Compare models**: send one prompt to 2 or 3 models side by side.
-- **Skills**: instructions you save on your device or import. Type `/` and the
-  name of a skill to use it in a message. Scripts in an imported skill are left
-  out. A skill supplies instructions, not permission to run tools.
+- **Skills**: written instructions for one kind of work. Some come with Varity;
+  you can write or import your own. Type `/` and the name of a skill to use it in
+  a message. A skill supplies instructions, not permission to run tools. See
+  [Skills, plugins and connectors](/ai-gateway/skills-plugins-connectors/).
 
 **Connect**
 
@@ -2412,7 +2426,25 @@ builds. With an eligible model, the assistant can:
   and plan its merge;
 - plan deploying a commit.
 
+After a command that clearly changes something in an app or a virtual machine,
+such as restarting a service, the assistant is asked once to look at the result.
+In Manual and Accept edits, that look can ask for your approval too. If nobody
+looked, the reply says that the result was not checked.
+
 Varity tools add input tokens to messages that include them.
+
+### What It Can Do In Each Deployment
+
+| Deployment | The assistant can | Limits |
+|---|---|---|
+| **Static site** | Create it, read its status, delete it | It has no Console. To change it, edit its files and publish again |
+| **Web service or API**, also from a Docker image or a template | Create it, read status, logs and metrics, run commands in it, redeploy it, delete it | If it has no Console, no commands run |
+| **App with a database** | The same, and read the app's data with commands in the app | Commands run in the app, with its access to the database |
+| **CPU VM** | Create it, read status and metrics, run commands, restart it when the machine allows it, delete it | Commands need its Console |
+| **GPU VM** | Create it, read status and metrics, run commands, delete it | Commands need its Console. No restart |
+| **GPU bare metal** | Create it with your SSH public key, read status and metrics, delete it | No Console and no restart. Run commands from your own SSH client |
+
+Metrics that Varity could not measure are marked as not measured, not as zero.
 
 ## Permissions
 
@@ -2436,6 +2468,13 @@ You can confirm each plan only once. If the Playground can't tell whether
 the plan finished, it says so and won't run the plan again. **Publish** tells
 you where to check: your repository for saved changes or **Deployments**
 for your app.
+
+In Auto, a few fixed checks, such as uptime or free disk space, run without
+asking in apps this chat created. This applies only to a message you just sent,
+in a chat without outside text. Once the assistant has read the output of such a
+check, at most five more run in one reply without asking. On a virtual machine
+these checks need your approval like other commands. Before any command runs, the
+Playground shows where it runs and, when the assistant gave a reason, what it is for.
 
 Machines, deletes and risky commands still need review.
 Every command in an app this chat didn't create needs approval.
@@ -2462,10 +2501,11 @@ Open the side panel for three views:
   file in the editor.
 - **Logs**: follow a deployment's runtime logs.
 
-## View Code
+## Get API Code
 
-**View code** shows the exact request the Playground would send for the current
-message, so you can copy it into your own app.
+**Get API code**, in the chat's **More** menu, shows a one-message example for
+your own app in curl, Python and JavaScript. It uses the chat's model and
+settings. It does not contain earlier messages, attachments, tools or memory.
 
 ## History, Projects, Memory, And Incognito
 
@@ -2479,11 +2519,14 @@ message, so you can copy it into your own app.
   to text; Word, PowerPoint, and Excel files are not added to projects. Every
   chat in the project reads these files with any model that supports Varity
   tools; a model without them gets the files as context while they
-  fit. Each project holds up to 5 MB of files, stored on your device.
-- **Memory**: notes you save on your device. A note added inside a project
-  applies only to that project's chats; deleting the project deletes it. While
-  memory is on, notes are sent with each message, and you can see them in View
-  code.
+  fit. The files are stored on your device. The project page shows how much
+  space is left.
+- **Memory**: notes saved on your device. Add them in **Memory & prompts** in the
+  chat's **More** menu, or start a message with “Remember that”. The Playground
+  also notes a few preferences when you state them directly, such as “I prefer
+  short answers”, and offers **Undo**. A note added inside a project applies only
+  to that project's chats; deleting the project deletes it. While memory is on,
+  the notes that apply are sent with each message.
 - **Incognito**: an incognito chat is not saved to history and does not use
   memory. It ends when you leave it.
 
@@ -2497,6 +2540,143 @@ The Playground uses the same privacy floor as your account. See
 
 ---
 
+## Skills, Plugins And Connectors
+
+URL: https://docs.varity.so/ai-gateway/skills-plugins-connectors/
+Description: Give the Playground assistant reusable instructions, install a package of skills and prompts, and connect outside tools. Nothing is connected or allowed until you say so.
+
+**Skills and connectors** in the Developer Portal's sidebar holds everything you
+can add to the [Playground](/ai-gateway/playground/).
+
+| | What it is | What it can do |
+|---|---|---|
+| **Skill** | Written instructions for one kind of work | Guides the assistant. Runs no code and grants no permission |
+| **Plugin** | A package of skills, prompts and connector suggestions | Adds its texts. Connects nothing |
+| **Connector** | A link to an outside tool, such as an issue tracker | Lets the assistant call that tool, with your approval |
+
+The same page has your **Saved prompts** and **Memory**.
+
+These plugins work inside the Playground. To use Varity from Claude Code,
+Gemini CLI or another editor, install the
+[Varity plugin for AI editors](/ai-tools/plugin/) instead.
+
+## Skills
+
+### Skills that come with Varity
+
+| Skill | Use it to |
+|---|---|
+| `/web-design` | Design or revise a web page |
+| `/repair` | Reproduce a fault, fix its cause and check the same action again |
+| `/spreadsheets` | Analyze a table or check formulas |
+| `/research` | Compare sources and say what is not known |
+| `/operate-deployment` | Look into a running app or virtual machine, or change something in it |
+
+Each skill has its own switch. You can read the text of every skill before you
+use it.
+
+### Use A Skill
+
+Turn the skill on first. Then:
+
+- Type `/` and the skill's name at the start of your message, followed by your
+  request.
+- Or just ask. The assistant sees the names of the skills that are on and can
+  load one when it fits your request.
+- Or choose **Use in chat** in the skill's menu. It puts the skill in the message
+  box and sends nothing.
+
+Skills are off in Incognito chats. The skills that come with Varity are also off
+in chats that require TEE models.
+
+### Add Your Own
+
+- **Create skill**: write a name, a purpose and the instructions. **Draft with
+  the assistant** puts a request in the chat for you to send. Check the draft
+  before you save it.
+- **Import file** or **Import folder**: add a `SKILL.md` file, a `.zip` or
+  `.skill` archive, or a folder. You see the full text before you add it. Varity
+  keeps text files only, and names the scripts, pictures and other files it left
+  out.
+
+Read an imported skill first: someone else may have written it. After a skill
+you wrote or imported is used in a chat, the assistant asks before publishing or
+saving to a repository. A skill that asks for tools does not get them.
+
+You can export every skill and delete your own. Skills are text in the
+`SKILL.md` format, so an exported skill can be read without Varity.
+
+## Plugins
+
+Two plugins come with Varity:
+
+- **Research brief**: the research skill, a prompt for a one-page brief, and
+  Notion as a suggested connector.
+- **Repair report**: the repair skill, a prompt for an issue report, and Linear
+  as a suggested connector.
+
+Press **Review** to read a plugin's skills, prompts and suggested connectors, and
+a list of the web addresses found in its text. After you press **Install**, the
+plugin is saved and stays off until you press **Turn on**. Installing a plugin
+never connects anything. You connect each suggested connector yourself.
+
+While a plugin is on, type `/` and the name of its skill or prompt to use it. A
+Varity skill that you turned off yourself stays off.
+
+An update shows what changed before you install it. **Remove** deletes the plugin
+from this browser. It does not change your connections.
+
+### Import A Plugin
+
+**Import Varity plugin (JSON)** reads one file of at most 256 KB. Together, your
+installed plugins can hold up to 4 skills, 4 prompts and 4 connector names.
+
+```json
+{
+  "schema": 1,
+  "id": "release-notes",
+  "version": 1,
+  "name": "Release notes",
+  "description": "Turn a list of changes into notes for customers.",
+  "skills": [],
+  "prompts": [
+    {
+      "name": "write-release-notes",
+      "text": "Write release notes from the changes I paste. Group them by what customers notice."
+    }
+  ],
+  "connectorIds": ["Linear"]
+}
+```
+
+`connectorIds` takes names from the connector directory. A plugin with an unknown
+field, a script, an archive or a key in its text is refused, and the message
+names the reason. The format is Varity's own; other assistants may not read it.
+
+## Connectors
+
+Choose a tool from the directory, or add a remote MCP server by its address. Some
+servers ask you to sign in, others need an access token.
+
+**Listed** means that the tool's maker published the address. It doesn't mean
+that Varity has tested the tools. **Tools checked by Varity** marks the ones with
+checked tools.
+
+Adding a connector does not authorize its tools. When a tool asks for approval,
+you see its name and the inputs it receives. The result goes to the model. See
+[Connectors in the Playground](/ai-gateway/playground/#the--menu) for **Run
+tool** and **Allow in this workspace**.
+
+## Where They Are Saved
+
+Your skills, plugins, prompts, memory and connector list are saved in this
+browser, not on Varity's servers. Clearing the browser's site data deletes them.
+Skills that are on, and memory that applies, can be sent to the model with your
+message. Signing out clears connector sign-ins and tokens but keeps the list.
+See [Where your data goes](/ai-gateway/your-data/).
+
+---
+
 ## Where your data goes
 
 URL: https://docs.varity.so/ai-gateway/your-data/
@@ -2507,12 +2687,19 @@ This page covers chat messages and attached files in the
 
 ## Where it is saved
 
-Your chats, attached files, projects, memory and saved prompts are saved in
-your browser, on the device you are using. They are not saved on Varity's
-servers. They do not sync to your other devices, and clearing your browser's
-site data removes them. To keep a copy or move a chat, use Export in the chat's
-menu; Import brings a JSON export back. An incognito chat is not saved to
-history.
+Your chats, attached files, projects, memory, saved prompts, skills and plugins
+are saved in your browser, on the device you are using. They are not saved on
+Varity's servers. They do not sync to your other devices, and clearing your browser's
+site data removes them. An incognito chat is not saved to history.
+
+To keep a readable copy of a chat, choose **Markdown (.md)** in its menu. To move
+it, choose **Move to another device**, then **Import from JSON** in the history
+menu on the other device. A project's menu exports its chats, instructions and
+files together. If the file holds a chat or project that is already in that
+browser, you are asked before it is replaced.
+
+**Export memory and prompts** saves both as one readable file. The Playground
+can't import that file, so copy back what you need.
 
 Signing out normally leaves your chats and workspace files on this device.
 On a shared computer, close other Varity tabs and choose **Sign out and remove

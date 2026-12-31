@@ -113,6 +113,19 @@ looked, the reply says that the result was not checked.
 
 Varity tools add input tokens to messages that include them.
 
+### What It Can Do In Each Deployment
+
+| Deployment | The assistant can | Limits |
+|---|---|---|
+| **Static site** | Create it, read its status, delete it | It has no Console. To change it, edit its files and publish again |
+| **Web service or API**, also from a Docker image or a template | Create it, read status, logs and metrics, run commands in it, redeploy it, delete it | If it has no Console, no commands run |
+| **App with a database** | The same, and read the app's data with commands in the app | Commands run in the app, with its access to the database |
+| **CPU VM** | Create it, read status and metrics, run commands, restart it when the machine allows it, delete it | Commands need its Console |
+| **GPU VM** | Create it, read status and metrics, run commands, delete it | Commands need its Console. No restart |
+| **GPU bare metal** | Create it with your SSH public key, read status and metrics, delete it | No Console and no restart. Run commands from your own SSH client |
+
+Metrics that Varity could not measure are marked as not measured, not as zero.
+
 ## Permissions
 
 The permission setting in the **+** menu controls when the assistant asks
