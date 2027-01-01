@@ -97,16 +97,19 @@ calls. The built site does not depend on those repositories or their secrets.
   platform document and its own mirror. `llms-full.txt`
   also renders the AI Gateway capability matrix, operations, capability fields
   and one line per non-TEE model from `contracts/ai-gateway.mirror.json`. That
-  mirror holds only what the docs print: the printed parts of
+  mirror holds only what the docs state: the printed parts of
   `https://ai.varity.app/v1/openapi.json`, and per `/v1/models` row the privacy
-  class, limits, printed capabilities and all price fields. Confidential rows are
+  class, limits, all price fields and the capabilities whose values
+  `llms-full.txt` or a hand-written page states (`STATED_CAPABILITIES` in the
+  generator). Confidential rows are
   validated and left out, because their membership depends on fresh replica-local
   attestation; readers look them up in the live catalog. Pages also state request
   bounds, error codes and retention from the contract, so `openapi_sha256` in the
   mirror holds one hash per contract path, component and top-level block.
-  `check:live` compares the whole mirror byte for byte, so it reports any contract
-  change and any printed model field, but not a changed value of a model
-  capability that the docs do not print.
+  `check:live` compares the whole mirror byte for byte. It reports every contract
+  change, naming the parts that moved, and every change of a mirrored model field.
+  It does not report a changed value of any other model capability, so a page that
+  starts to state one adds it to `STATED_CAPABILITIES` in the same change.
   The corpus also renders the funding terms (plans, Free allowance, top-ups, closed
   billing codes) from `contracts/credit-policy.mirror.json` (`credit_policy` in
   `https://varity.app/api/pricing`). Pages render the same credit-policy fields

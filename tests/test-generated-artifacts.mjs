@@ -6,11 +6,13 @@
 //   node tools/generate-ai-gateway-artifacts.mjs --update
 //
 // Check name: generated AI gateway artifacts match their sources
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
-import { check, fetchCreditPolicyMirror, projectModel, renderAiGatewayCatalog, renderAiGatewayMirror } from '../tools/generate-ai-gateway-artifacts.mjs';
+import { check, checkAiGatewayMirror, fetchCreditPolicyMirror, projectModel, renderAiGatewayCatalog, renderAiGatewayMirror } from '../tools/generate-ai-gateway-artifacts.mjs';
 import { CREDIT_POLICY_FIELDS, creditPolicyMarkdown, creditPolicyField } from '../src/lib/credit-policy.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -323,7 +325,10 @@ const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1
   for (const change of [{ id: 'other' }, { privacy: 'anonymized',
     capabilities: { ...standard.capabilities, privacy: 'anonymized', privacy_routes: ['anonymized'] } },
     { context_window: -1 }, { max_completion_tokens: -1 },
-    ...['input_modalities', 'output_modalities', 'chat_completions', 'tool_calls', 'streaming_tool_calls', 'max_tools']
+    { capabilities: { ...standard.capabilities, privacy_routes: ['private', 'anonymized'] } },
+    ...['input_modalities', 'output_modalities', 'chat_completions', 'tool_calls', 'streaming_tool_calls', 'max_tools',
+      // Stated by hand-written pages (limits, compatibility, index), not by llms-full.txt's model lines.
+      'max_images_per_message', 'streaming', 'speech', 'transcription']
       .map((field) => ({ capabilities: { ...standard.capabilities, [field]: 'changed' } })),
     ...['status', 'unit', 'currency', 'input', 'output', 'cached_input', 'request', 'version']
       .map((field) => ({ customer_pricing: { ...standard.customer_pricing, [field]: 'changed' } }))]) {
@@ -351,6 +356,20 @@ const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1
     const after = fingerprints(change);
     const moved = Object.keys(after).filter((name) => after[name] !== before[name]);
     if (moved.join() !== part) errors.push(`contract drift in ${part} must move exactly its fingerprint (moved: ${moved.join() || 'none'})`);
+  }
+  // The live check names the parts that moved, so a reader knows which pages to reread.
+  const dir = mkdtempSync(join(tmpdir(), 'docs-mirror-'));
+  try {
+    mkdirSync(join(dir, 'contracts'));
+    writeFileSync(join(dir, 'contracts/ai-gateway.mirror.json'), renderAiGatewayMirror(contract, { data: [standard] }));
+    const report = async (live, row) => (await checkAiGatewayMirror(dir, async (url) =>
+      new Response(JSON.stringify(String(url).endsWith('/models') ? { data: [row] } : live)))).join();
+    const keyMoved = { ...contract, components: { schemas: { Key: { maxLength: 81 } } } };
+    if (await report(contract, standard) !== '') errors.push('an equal AI Gateway mirror must not be reported');
+    if (!(await report(keyMoved, standard)).includes('contract parts that moved: components.schemas.Key)')) errors.push('the live check must name the contract part that moved');
+    if (!(await report(contract, { ...standard, context_window: -1 })).includes('contract parts that moved: none)')) errors.push('the live check must say when only models moved');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
   for (const rows of [[tee], [standard, { ...tee, id: '' }], [standard, { ...tee, privacy: 'unknown' }],
     [standard, { ...tee, privacy: 'private' }], [standard, tee, tee],
@@ -456,8 +475,8 @@ for (const dir of ['contracts', 'public']) {
     if (match) errors.push(`${dir}/${name} exposes internal Chat/Build economics ("${match[0]}")`);
   }
 }
-// Per-replica health and timestamps must never enter the mirror, or the daily
-// live check would fail on every read instead of on a real catalog change.
+// Per-replica health and timestamps must never enter the mirror, or
+// check:live would fail on every read instead of on a real catalog change.
 const volatile = /"(availability|refreshed_at|evidence|observed_at)":/;
 if (volatile.test(JSON.stringify(mirror.models))) errors.push('contracts/ai-gateway.mirror.json models carry volatile fields');
 const projected = projectModel({ id: 'm', privacy: 'private', context_window: 1, max_completion_tokens: 1,

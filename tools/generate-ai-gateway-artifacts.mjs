@@ -214,18 +214,16 @@ function renderLlmsIndex(pages, schema) {
 }
 
 /**
- * The part of one /v1/models entry that modelLine prints, and every price field
- * except `observed_at`: `customer_pricing.version` already names the immutable
- * price set.
+ * The part of one /v1/models entry whose values the docs state: what modelLine
+ * prints, then what only hand-written pages state (limits, compatibility and
+ * index), and every price field except `observed_at`. Add a field here before a page states its value.
  */
+const STATED_CAPABILITIES = ['input_modalities', 'output_modalities', 'chat_completions', 'tool_calls', 'streaming_tool_calls', 'max_tools',
+  'max_images_per_message', 'privacy_routes', 'streaming', 'speech', 'transcription'];
 export function projectModel({ id, privacy, context_window, max_completion_tokens, capabilities, customer_pricing }) {
-  const { input_modalities, output_modalities, chat_completions, tool_calls, streaming_tool_calls, max_tools } = capabilities ?? {};
   const { observed_at, ...pricing } = customer_pricing ?? {};
-  return {
-    id, privacy, context_window, max_completion_tokens,
-    capabilities: { input_modalities, output_modalities, chat_completions, tool_calls, streaming_tool_calls, max_tools },
-    customer_pricing: pricing,
-  };
+  const stated = Object.fromEntries(STATED_CAPABILITIES.map((field) => [field, capabilities?.[field]]));
+  return { id, privacy, context_window, max_completion_tokens, capabilities: stated, customer_pricing: pricing };
 }
 
 /** The part of the AI Gateway contract that renderAiGatewayCatalog prints, and the managed rate that models.mdx states. */
@@ -436,14 +434,14 @@ async function checkPlatformOpenApi(root, fetchImpl) {
   return [];
 }
 
-async function checkAiGatewayMirror(root, fetchImpl) {
-  const aiGatewayLive = await fetchAiGatewayMirror(fetchImpl);
-  if (aiGatewayLive !== readText(join(root, AI_GATEWAY_MIRROR_PATH))) {
-    return [
-      `${AI_GATEWAY_MIRROR_PATH} is stale vs ${AI_GATEWAY_OPENAPI_URL} + ${AI_GATEWAY_MODELS_URL} (refresh with --refresh-mirror)`,
-    ];
-  }
-  return [];
+export async function checkAiGatewayMirror(root, fetchImpl) {
+  const live = await fetchAiGatewayMirror(fetchImpl);
+  const stored = readText(join(root, AI_GATEWAY_MIRROR_PATH));
+  if (live === stored) return [];
+  const [now, was] = [live, stored].map((text) => JSON.parse(text).openapi_sha256 ?? {});
+  const moved = Object.keys({ ...was, ...now }).filter((part) => was[part] !== now[part]);
+  return [`${AI_GATEWAY_MIRROR_PATH} is stale vs ${AI_GATEWAY_OPENAPI_URL} + ${AI_GATEWAY_MODELS_URL} `
+    + `(refresh with --refresh-mirror; contract parts that moved: ${moved.join(', ') || 'none'})`];
 }
 
 async function checkCreditPolicyMirror(root, fetchImpl) {
