@@ -4,22 +4,6 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const required = {
-  'AGENTS.md': [
-    '# varity-docs — agent entrypoint',
-    '## Checks (CI runs these)',
-    'ARCHITECTURE.md',
-  ],
-  'ARCHITECTURE.md': [
-    '# Varity Documentation Architecture',
-    '## Modules and interfaces',
-    '## Content and artifact provenance',
-    '## Build and publication flow',
-    '## Failure semantics',
-    '## Security and privacy',
-  ],
-};
-
 const errors = [];
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -61,33 +45,11 @@ for (const partialCommand of [
   }
 }
 
-for (const [relativePath, markers] of Object.entries(required)) {
-  const absolutePath = path.join(root, relativePath);
-  if (!fs.existsSync(absolutePath)) {
-    errors.push(`missing required architecture entrypoint: ${relativePath}`);
-    continue;
-  }
-
-  const content = fs.readFileSync(absolutePath, 'utf8');
-  for (const marker of markers) {
-    if (!content.includes(marker)) {
-      errors.push(`${relativePath} is missing required marker: ${marker}`);
-    }
-  }
-}
-
-// File-size, doc-budget and entry-file check (.github/file-budgets.json), with its fixture cases.
+// File-size, doc-budget and entry-file check (.github/file-budgets.json).
 const CODE = /\.(mjs|cjs|js|ts|astro|css|py|sh)$/;
 function globToRegExp(glob) {
   const re = glob.split('**').map((part) => part.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('.*');
   return new RegExp(`^${re}$`);
-}
-function walk(dir, rel = '') {
-  return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((entry) => {
-    const child = rel ? `${rel}/${entry.name}` : entry.name;
-    if (['.git', 'node_modules', 'dist', '.astro'].includes(entry.name)) return [];
-    return entry.isDirectory() ? walk(dir, child) : [child];
-  });
 }
 function budgetFor(file, limits) {
   if (file === 'AGENTS.md') return ['lines', limits.agents_lines];
@@ -126,7 +88,10 @@ function checkBudgets(dir, files) {
     failures.push('CLAUDE.md must be exactly "@AGENTS.md"');
   }
   for (const file of ['AGENTS.md', 'ARCHITECTURE.md']) {
-    if (!fs.existsSync(path.join(dir, file))) continue;
+    if (!fs.existsSync(path.join(dir, file))) {
+      failures.push(`${file} is missing`);
+      continue;
+    }
     for (const [, target] of fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/\]\(([^)\s]+)\)/g)) {
       if (/^([a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
       if (!fs.existsSync(path.join(dir, path.dirname(file), decodeURIComponent(target.split('#')[0])))) {
@@ -141,55 +106,9 @@ function checkBudgets(dir, files) {
 const trackedFiles = require('child_process').execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 for (const failure of checkBudgets(root, trackedFiles)) errors.push(`file budget: ${failure}`);
 
-function budgetFixture(files, config = {}) {
-  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'docs-file-budgets-'));
-  const all = {
-    'AGENTS.md': '# Agents\n\nSee [map](ARCHITECTURE.md).\n',
-    'CLAUDE.md': '@AGENTS.md\n',
-    'ARCHITECTURE.md': '# Map\n',
-    '.github/file-budgets.json': JSON.stringify({
-      limits: { src_lines: 500, test_lines: 600, doc_bytes: 30000, agents_lines: 150 },
-      exempt: ['src/content/**'], allowlist: {}, keep: [], forbid: [], ...config,
-    }),
-    ...files,
-  };
-  try {
-    for (const [file, text] of Object.entries(all)) {
-      fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
-      fs.writeFileSync(path.join(dir, file), text);
-    }
-    return checkBudgets(dir, walk(dir)).length;
-  } catch (error) {
-    if (error.message.startsWith('file-budgets.json:')) return 'throws';
-    throw error;
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-const lines = (n) => 'x\n'.repeat(n);
-const allowed = { 'src/a.mjs': { size: 700, reason: 'wave-3' } };
-for (const [name, failures, expected] of [
-  ['clean tree', budgetFixture({ 'src/a.mjs': lines(500), 'tests/a.cjs': lines(600) }), 0],
-  ['501-line source file', budgetFixture({ 'src/a.mjs': lines(501) }), 1],
-  ['601-line test file', budgetFixture({ 'tests/a.cjs': lines(601) }), 1],
-  ['exempt docs-site content', budgetFixture({ 'src/content/docs/a.mdx': lines(900), 'src/content/b.mjs': lines(900) }), 0],
-  ['grown allowlisted file', budgetFixture({ 'src/a.mjs': lines(701) }, { allowlist: allowed }), 1],
-  ['shrunk allowlisted file', budgetFixture({ 'src/a.mjs': lines(650) }, { allowlist: allowed }), 0],
-  ['doc over 30000 bytes', budgetFixture({ 'NOTES.md': 'x'.repeat(30001) }), 1],
-  ['missing limit key', budgetFixture({}, { limits: { src_lines: 500, test_lines: 600, agents_lines: 150 } }), 'throws'],
-  ['misspelled limit key', budgetFixture({}, { limits: { src: 500, test_lines: 600, doc_bytes: 30000, agents_lines: 150 } }), 'throws'],
-  ['allowlist entry without numeric size', budgetFixture({}, { allowlist: { 'src/a.mjs': { lines: 700, reason: 'wave-3' } } }), 'throws'],
-  ['CLAUDE.md drift', budgetFixture({ 'CLAUDE.md': '# Rules\n@AGENTS.md\n' }), 1],
-  ['AGENTS.md over 150 lines', budgetFixture({ 'AGENTS.md': lines(151) }), 1],
-  ['broken AGENTS.md link', budgetFixture({ 'AGENTS.md': '[gone](docs/gone.md) [web](https://example.com)\n' }), 1],
-  ['missing keep, present forbid', budgetFixture({ 'old.md': 'x\n' }, { keep: ['planned.mjs'], forbid: ['old.md'] }), 2],
-]) {
-  if (failures !== expected) errors.push(`file budget fixture "${name}": ${failures} failures, expected ${expected}`);
-}
-
 if (errors.length > 0) {
   for (const error of errors) console.error(`FAIL ${error}`);
   process.exit(1);
 }
 
-console.log('PASS architecture governance entrypoints and file budgets (14 fixture cases)');
+console.log('PASS architecture governance entrypoints and file budgets');

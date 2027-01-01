@@ -657,6 +657,33 @@
         }
       }
     },
+    "/deployments/request": {
+      "get": {
+        "operationId": "getDeploymentRequest",
+        "summary": "Find out what became of a create by its Idempotency-Key",
+        "description": "For a create whose answer was lost. found: false means no create of this owner was accepted with the key, so the same create may be sent again with the same key. A machine created with a key that starts with public-api is not found by this read. 503 means the question was not answered: keep the key and ask again. After an automatic failover, run_id and state are those of the run that took over.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequiredIdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What became of the create",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
     "/deployments/runs/{run_id}": {
       "get": {
         "operationId": "getDeploymentRun",
@@ -1320,6 +1347,102 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
+    "/deployments/by-id/{deployment_id}/redeploy": {
+      "post": {
+        "operationId": "redeployDeploymentById",
+        "summary": "Redeploy in place",
+        "description": "Requires the exact deployment ID, never an app name. 404 deployment_not_found means the deployment is missing or you do not own it. 409 deployment_identity_mismatch means you own an app with that name but its deployment ID is missing or different. This mismatch does not consume approval; do not retry. 503 ownership_check_unavailable means ownership could not be verified or the deployment ID is ambiguous. 409 deployment_update_in_progress means that another change to the app is still running: wait for it to finish, then try again. After a failed update of an app with its own volume, 409 redeploy_failed with retryable true means that its previous version is being put back: try again in a few minutes.",
+        "parameters": [
+          {
+            "name": "deployment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Redeploy accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedMutation"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "409": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "503": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "default": {
+            "$ref": "#/components/responses/PublicError"
+          }
+        }
+      }
+    },
+    "/deployments/by-id/{deployment_id}/env": {
+      "patch": {
+        "operationId": "patchDeploymentEnvById",
+        "summary": "Update environment variables",
+        "description": "Requires the exact deployment ID, never an app name. 404 deployment_not_found means the deployment is missing or you do not own it. 409 deployment_identity_mismatch means you own an app with that name but its deployment ID is missing or different. This mismatch does not consume approval; do not retry. 503 ownership_check_unavailable means ownership could not be verified or the deployment ID is ambiguous. Restarts a dynamic app with the new values. An app without attached services that store data keeps serving until a replacement passes health and routing checks, then traffic switches to it. An app with its own volume, an attached database, or another attached service that stores data, stops for a short time while it restarts; its data is kept. A static site answers 409: its values are built into its files, so deploy it again with the same name and the new values. An app with its own volume answers 409 if the change touches PATH or a variable that PATH or its start command uses, or if its variables would be larger than 128 KB together. After a failed update of such an app, 409 env_update_failed with retryable true means that its previous version is being put back: try again in a few minutes. 409 deployment_update_in_progress means that another change to the app is still running: wait for it to finish, then try again.",
+        "parameters": [
+          {
+            "name": "deployment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Update accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedMutation"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "409": {
+            "$ref": "#/components/responses/PublicError"
+          },
+          "503": {
+            "$ref": "#/components/responses/PublicError"
           },
           "default": {
             "$ref": "#/components/responses/PublicError"
@@ -5929,6 +6052,40 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "DeploymentRequest": {
+        "type": "object",
+        "required": [
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "ambiguous": {
+            "type": "boolean",
+            "description": "true, and no further field: the key was used for more than one kind of create."
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "in_progress",
+              "live",
+              "failed",
+              "deleted"
+            ],
+            "description": "failed is final."
           }
         }
       },

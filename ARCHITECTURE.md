@@ -93,14 +93,23 @@ calls. The built site does not depend on those repositories or their secrets.
 - **Implementation:** `tools/generate-ai-gateway-artifacts.mjs` generates
   `public/llms.txt` and `public/llms-full.txt` from the checked-in pages under
   `src/content/docs/` plus the MCP catalog machine-readable fields in
-  `public/mcp-schema.json`, and generates `public/openapi.yaml` from the
-  checked-in mirror `contracts/openapi.platform.mirror.json`. `llms-full.txt`
+  `public/mcp-schema.json`. `public/openapi.yaml` is the pretty-printed live
+  platform document and its own mirror. `llms-full.txt`
   also renders the AI Gateway capability matrix, operations, capability fields
-  and one line per non-TEE model from `contracts/ai-gateway.mirror.json` (exact
-  `https://ai.varity.app/v1/openapi.json` plus a stable projection of
-  `/v1/models` excluding confidential rows, whose membership depends on fresh
-  replica-local attestation). Readers look up confidential models in the live
-  catalog. `check:live` compares the entire serialized projection byte for byte.
+  and one line per non-TEE model from `contracts/ai-gateway.mirror.json`. That
+  mirror holds only what the docs state: the printed parts of
+  `https://ai.varity.app/v1/openapi.json`, and per `/v1/models` row the privacy
+  class, limits, all price fields and the capabilities whose values
+  `llms-full.txt` or a hand-written page states (`STATED_CAPABILITIES` in the
+  generator). Confidential rows are
+  validated and left out, because their membership depends on fresh replica-local
+  attestation; readers look them up in the live catalog. Pages also state request
+  bounds, error codes and retention from the contract, so `openapi_sha256` in the
+  mirror holds one hash per contract path, component and top-level block.
+  `check:live` compares the whole mirror byte for byte. It reports every contract
+  change, naming the parts that moved, and every change of a mirrored model field.
+  It does not report a changed value of any other model capability, so a page that
+  starts to state one adds it to `STATED_CAPABILITIES` in the same change.
   The corpus also renders the funding terms (plans, Free allowance, top-ups, closed
   billing codes) from `contracts/credit-policy.mirror.json` (`credit_policy` in
   `https://varity.app/api/pricing`). Pages render the same credit-policy fields
@@ -108,10 +117,9 @@ calls. The built site does not depend on those repositories or their secrets.
   `src/lib/credit-policy.mjs`, so no page copies a credit-policy value. The
   mirror's status is `live`; the generator also accepts a `pending_fixture`
   mirror while the producer does not serve `credit_policy`.
-  `--refresh-mirror` replaces the mirrors: the platform one with the exact
-  body of the live platform document `https://varity.app/api/openapi.json`, the
-  AI Gateway one from its two live endpoints, and the credit-policy one once
-  live pricing serves `credit_policy`.
+  `--refresh-mirror` rewrites `public/openapi.yaml` from
+  `https://varity.app/api/openapi.json`, the AI Gateway mirror from its two live
+  endpoints, and the credit-policy one once live pricing serves `credit_policy`.
   `public/mcp-schema.json` is a checked-in safety-oriented documentation
   reference tied to the latest package actually published at the public npm
   registry, not an MCP wire-contract mirror and not an unreleased source-branch
@@ -123,10 +131,12 @@ calls. The built site does not depend on those repositories or their secrets.
   drift check `tests/test-generated-artifacts.mjs`, followed by the Astro build
   and `npm run test:built-contracts`.
 
-None of the generated files is hand-edited. The drift check regenerates each in
-memory from its checked-in source and fails on any byte difference, so a stale
-projection cannot become LLM authority. `--check-live` additionally proves the
-OpenAPI mirror still equals its live upstream and the MCP reference's release
+None of the generated files is hand-edited. The drift check regenerates both
+LLM files in memory from their checked-in sources and fails on any byte
+difference, so a stale projection cannot become LLM authority. `--check-live`
+additionally proves that `public/openapi.yaml` and the mirrors still equal their
+live upstreams (the only check that notices a changed value in
+`public/openapi.yaml`) and that the MCP reference's release
 marker still names npm's published latest release. This network step belongs to
 release verification, not the offline merge check.
 
@@ -188,7 +198,7 @@ identify users.
 | Published surface | Checked-in owner | Narrower authority to reconcile | Required verification |
 |---|---|---|---|
 | Human pages | `src/content/docs/` | Workspace manifest, positioning, pricing, security, and current public behavior | `npm run check` plus browser review when visual/navigation behavior changes |
-| OpenAPI | `public/openapi.yaml` (generated) | `contracts/openapi.platform.mirror.json`, refreshed from live `https://varity.app/api/openapi.json`; gateway-owned public platform interface | Generated-artifact drift check, JSON/OpenAPI structure, internal references, unique operation IDs, API-reference link, build copy |
+| OpenAPI | `public/openapi.yaml` (generated) | Live `https://varity.app/api/openapi.json`, the gateway-owned public platform interface | `check:live` before a docs release, JSON/OpenAPI structure, internal references, unique operation IDs, API-reference link, build copy |
 | MCP safety reference | `public/mcp-schema.json` | Installed published package `tools/list` response owns the executable contract; this reference may narrow prose that overclaims lifecycle guarantees | Release-identity drift, JSON/schema structure, tool-count/name uniqueness, reference-page links, build copy |
 | LLM summary | `public/llms.txt` (generated) | `src/content/docs/` and `public/mcp-schema.json` | Generated-artifact drift check, required identity/artifact links, no placeholder content, build copy |
 | LLM full context | `public/llms-full.txt` (generated) | `src/content/docs/`, `contracts/ai-gateway.mirror.json` (refreshed from live `https://ai.varity.app/v1/openapi.json` + `/v1/models`) and `contracts/credit-policy.mirror.json` (refreshed from live `https://varity.app/api/pricing` `credit_policy`) | Generated-artifact drift check, every mirrored model id and credit-policy field present, no superseded funding fee, no page copying a billing code or the credit rate, required identity/artifact links, nontrivial full-content size, `check:live` before a docs release, build copy |
@@ -227,7 +237,7 @@ and requires no production credential.
   `npm test` until it is regenerated with
   `node tools/generate-ai-gateway-artifacts.mjs --update`.
 - A high-severity public terminology violation fails `npm test`.
-- A missing required architecture file or marker fails `npm test`.
+- A missing `AGENTS.md`, `ARCHITECTURE.md` or `CLAUDE.md` fails `npm test`.
 - An Astro type or rendering error fails lint/build.
 - External-link availability is not a deterministic merge assertion. Verify
   relevant external links during review or a separately governed scheduled
