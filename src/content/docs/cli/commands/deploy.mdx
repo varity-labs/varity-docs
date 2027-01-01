@@ -192,7 +192,11 @@ Remove a deployment:
 varitykit app delete my-app
 ```
 
-It asks first; `--yes` skips the question. Follow it with the
+Deleting an app also deletes the data it stores: its attached databases, object
+storage, and persistent volume. Varity cannot restore it, so copy what you need
+first.
+
+The command asks first; `--yes` skips the question. Follow it with the
 `varitykit app status <run id> --wait` command it prints: that says "Billing
 stopped" as soon as Varity confirms it.
 

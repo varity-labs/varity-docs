@@ -138,9 +138,14 @@ Important lifecycle semantics:
   as the delete is accepted and does not wait: poll `varity_deploy_status` until
   it shows status `deleted` and billing `stopped`. `varity_machines_delete`
   waits up to 10 minutes for the machine's billing to read stopped.
-- A redeploy request reapplies saved configuration and can be a no-op. Do not
-  describe it as a verified restart or image refresh without runtime evidence.
-  It never builds newly pushed code: to ship pushed changes, call
+- Deleting an app also deletes the data it stores: its attached databases, object
+  storage, and persistent volume. Varity cannot restore it, so copy what you need
+  first.
+- `varity_redeploy` and `varity_set_env` restart the app. An app with an
+  attached Postgres, MySQL, or MongoDB database, or object storage
+  [stops for a short time](/deploy/databases/#updates-and-persistent-data); the
+  data in that storage is kept.
+- A redeploy never builds newly pushed code: to ship pushed changes, call
   `varity_deploy` again with the same `app_name`. Do not do this for an app with
   [services you named](/deploy/auto-wired-services/#name-services-yourself): this tool
   cannot name them.
@@ -159,7 +164,7 @@ Important lifecycle semantics:
   at your domain provider; verify checks them.
 - The machine tools list, create, and delete SSH-accessible virtual machines.
   Create takes your SSH public key, and a machine bills hourly until it is
-  deleted.
+  deleted. Deleting a machine destroys its disk, so copy what you need first.
 - `varity_balance` reads your available, set-aside, and owed balance in USD. An
   unavailable read is reported as unavailable, never as zero.
 - Templates are listed, inspected, and deployed through the Varity public API.
