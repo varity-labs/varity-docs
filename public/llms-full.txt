@@ -5382,6 +5382,8 @@ When you deploy new code or a new image, include the same services. If the new v
 
 Updates can interrupt the app while a version starts. This protection does not undo changes your code makes to database data or schema. Files on temporary container disk may not survive an update.
 
+Deleting an app also deletes the data it stores: its attached databases, object storage, and persistent volume. Varity cannot restore it, so copy what you need first.
+
 ## Durability in Beta: Read This
 
 Auto-wired databases are real and your data survives container restarts within a deployment. They are **not** yet a managed database product: there are no automated backups, no high availability, and no point-in-time recovery. Do not store data you cannot afford to lose without your own backups.
