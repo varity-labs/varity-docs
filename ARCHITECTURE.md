@@ -234,7 +234,7 @@ and requires no production credential.
   `npm test` until it is regenerated with
   `node tools/generate-ai-gateway-artifacts.mjs --update`.
 - A high-severity public terminology violation fails `npm test`.
-- A missing required architecture file or marker fails `npm test`.
+- A missing `AGENTS.md`, `ARCHITECTURE.md` or `CLAUDE.md` fails `npm test`.
 - An Astro type or rendering error fails lint/build.
 - External-link availability is not a deterministic merge assertion. Verify
   relevant external links during review or a separately governed scheduled

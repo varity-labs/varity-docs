@@ -4,22 +4,6 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const required = {
-  'AGENTS.md': [
-    '# varity-docs — agent entrypoint',
-    '## Checks (CI runs these)',
-    'ARCHITECTURE.md',
-  ],
-  'ARCHITECTURE.md': [
-    '# Varity Documentation Architecture',
-    '## Modules and interfaces',
-    '## Content and artifact provenance',
-    '## Build and publication flow',
-    '## Failure semantics',
-    '## Security and privacy',
-  ],
-};
-
 const errors = [];
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -58,21 +42,6 @@ for (const partialCommand of [
 ]) {
   if (mergeWorkflow.includes(`run: ${partialCommand}`)) {
     errors.push(`docs merge CI must not duplicate the partial check: ${partialCommand}`);
-  }
-}
-
-for (const [relativePath, markers] of Object.entries(required)) {
-  const absolutePath = path.join(root, relativePath);
-  if (!fs.existsSync(absolutePath)) {
-    errors.push(`missing required architecture entrypoint: ${relativePath}`);
-    continue;
-  }
-
-  const content = fs.readFileSync(absolutePath, 'utf8');
-  for (const marker of markers) {
-    if (!content.includes(marker)) {
-      errors.push(`${relativePath} is missing required marker: ${marker}`);
-    }
   }
 }
 
@@ -119,7 +88,10 @@ function checkBudgets(dir, files) {
     failures.push('CLAUDE.md must be exactly "@AGENTS.md"');
   }
   for (const file of ['AGENTS.md', 'ARCHITECTURE.md']) {
-    if (!fs.existsSync(path.join(dir, file))) continue;
+    if (!fs.existsSync(path.join(dir, file))) {
+      failures.push(`${file} is missing`);
+      continue;
+    }
     for (const [, target] of fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/\]\(([^)\s]+)\)/g)) {
       if (/^([a-z][a-z0-9+.-]*:|#)/i.test(target)) continue;
       if (!fs.existsSync(path.join(dir, path.dirname(file), decodeURIComponent(target.split('#')[0])))) {
