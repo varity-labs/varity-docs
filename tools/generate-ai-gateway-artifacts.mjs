@@ -9,16 +9,16 @@
  *   public/llms.txt        compact page index     <- src/content/docs/** + public/mcp-schema.json
  *   public/llms-full.txt   full retrieval corpus  <- src/content/docs/** + contracts/ai-gateway.mirror.json
  *                                                   + contracts/credit-policy.mirror.json
- *   public/openapi.yaml    platform API contract  <- contracts/openapi.platform.mirror.json
+ *   public/openapi.yaml    platform API contract  <- https://varity.app/api/openapi.json, pretty-printed
  *
- * `contracts/openapi.platform.mirror.json` is the exact upstream body of
- * https://varity.app/api/openapi.json (the platform resource API that
- * public/openapi.yaml has always mirrored).
+ * public/openapi.yaml is its own mirror: `--refresh-mirror` writes it and only
+ * `--check-live` notices a hand edit of it.
  *
- * `contracts/ai-gateway.mirror.json` holds the AI Gateway's two public facts:
- * the exact https://ai.varity.app/v1/openapi.json ("Varity AI Gateway API", a
- * DIFFERENT document from the platform one, R41) and a stable projection of
- * non-TEE rows from https://ai.varity.app/v1/models. llms-full.txt renders the funding terms, the
+ * `contracts/ai-gateway.mirror.json` holds what the docs print of the AI
+ * Gateway's two public documents: https://ai.varity.app/v1/openapi.json
+ * ("Varity AI Gateway API", a DIFFERENT document from the platform one, R41),
+ * with a fingerprint of each of its parts, and the non-TEE rows of
+ * https://ai.varity.app/v1/models. llms-full.txt renders the funding terms, the
  * capability field meanings and one line per model from it, so an LLM reading
  * the docs gets the live catalog instead of prose quantifiers ("most", "a
  * subset", a named cheapest model) that went stale within a week of being
@@ -33,18 +33,17 @@
  * the producer serves the field the file is a marked `pending_fixture`, which
  * `--refresh-mirror` keeps and `--check-live` accepts.
  *
- * All three mirrors are refreshed by `--refresh-mirror`.
- *
  * Usage:
  *   node tools/generate-ai-gateway-artifacts.mjs                 # hermetic drift check (default)
- *   node tools/generate-ai-gateway-artifacts.mjs --update        # regenerate all three from checked-in sources
- *   node tools/generate-ai-gateway-artifacts.mjs --refresh-mirror  # fetch the live OpenAPI mirror, then --update
- *   node tools/generate-ai-gateway-artifacts.mjs --check-live    # drift check + prove the mirror equals the live endpoint
+ *   node tools/generate-ai-gateway-artifacts.mjs --update        # regenerate both llms files from checked-in sources
+ *   node tools/generate-ai-gateway-artifacts.mjs --refresh-mirror  # fetch openapi.yaml and both mirrors, then --update
+ *   node tools/generate-ai-gateway-artifacts.mjs --check-live    # drift check + prove the copies equal the live endpoints
  *
  * The default and `--update` paths are offline and deterministic; only
  * `--refresh-mirror` and `--check-live` touch the network.
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +53,7 @@ const SITE = 'https://docs.varity.so';
 
 const DOCS_DIR = 'src/content/docs';
 const MCP_SCHEMA_PATH = 'public/mcp-schema.json';
-const OPENAPI_MIRROR_PATH = 'contracts/openapi.platform.mirror.json';
+const OPENAPI_PATH = 'public/openapi.yaml';
 const AI_GATEWAY_MIRROR_PATH = 'contracts/ai-gateway.mirror.json';
 const CREDIT_POLICY_MIRROR_PATH = 'contracts/credit-policy.mirror.json';
 
@@ -65,7 +64,7 @@ const MCP_PACKAGE_URL = 'https://registry.npmjs.org/@varity-labs%2Fmcp/latest';
 const AI_GATEWAY_OPENAPI_URL = 'https://ai.varity.app/v1/openapi.json';
 const AI_GATEWAY_MODELS_URL = 'https://ai.varity.app/v1/models';
 
-const GENERATED_ARTIFACTS = ['public/llms.txt', 'public/llms-full.txt', 'public/openapi.yaml'];
+const GENERATED_ARTIFACTS = ['public/llms.txt', 'public/llms-full.txt'];
 
 const HEADER_PREAMBLE =
   'Use these docs as the public Varity documentation context. Current MCP install command:';
@@ -215,27 +214,48 @@ function renderLlmsIndex(pages, schema) {
 }
 
 /**
- * The stable part of one /v1/models entry. Dropped: `availability` and
- * `refreshed_at` (per-replica, per-minute health state, see models.mdx
- * "Availability Is Withheld"), capability `evidence` (certification
- * timestamps) and the price `observed_at`; `customer_pricing.version` already
- * names the immutable price set. Everything a caller chooses a model by stays.
+ * The part of one /v1/models entry that modelLine prints, and every price field
+ * except `observed_at`: `customer_pricing.version` already names the immutable
+ * price set.
  */
-export function projectModel(model) {
-  const { availability, refreshed_at, evidence, ...capabilities } = model.capabilities ?? {};
-  const { observed_at, ...pricing } = model.customer_pricing ?? {};
+export function projectModel({ id, privacy, context_window, max_completion_tokens, capabilities, customer_pricing }) {
+  const { input_modalities, output_modalities, chat_completions, tool_calls, streaming_tool_calls, max_tools } = capabilities ?? {};
+  const { observed_at, ...pricing } = customer_pricing ?? {};
   return {
-    id: model.id,
-    privacy: model.privacy,
-    context_window: model.context_window,
-    max_completion_tokens: model.max_completion_tokens,
-    capabilities,
+    id, privacy, context_window, max_completion_tokens,
+    capabilities: { input_modalities, output_modalities, chat_completions, tool_calls, streaming_tool_calls, max_tools },
     customer_pricing: pricing,
   };
 }
 
-// The projection drops the top-level routes and confidential metadata. Check
-// both copies first, including on rows that will not enter the static mirror.
+/** The part of the AI Gateway contract that renderAiGatewayCatalog prints, and the managed rate that models.mdx states. */
+function projectOpenApi(openapi) {
+  const fields = openapi.components?.schemas?.Model?.properties?.capabilities?.properties ?? {};
+  const mapValues = (object, project) => Object.fromEntries(Object.entries(object).map(([key, value]) => [key, project(value)]));
+  return {
+    info: { title: openapi.info?.title, version: openapi.info?.version },
+    'x-varity-capability-matrix': openapi['x-varity-capability-matrix'],
+    'x-varity-commercial-contract': { managed_rate: openapi['x-varity-commercial-contract']?.managed_rate },
+    paths: mapValues(openapi.paths ?? {}, ({ parameters, ...operations }) => mapValues(operations, ({ summary }) => ({ summary }))),
+    components: { schemas: { Model: { properties: { capabilities: {
+      properties: mapValues(fields, ({ description, $ref }) => ({ description, $ref })) } } } } },
+  };
+}
+
+// One short hash per path, component and top-level block. Pages also state request bounds, error
+// codes and retention from the contract; the hash that moves names the part whose pages need a look.
+function fingerprintOpenApi({ paths, components, ...blocks }) {
+  const parts = { ...blocks };
+  for (const [route, item] of Object.entries(paths ?? {})) parts[`paths.${route}`] = item;
+  for (const [kind, items] of Object.entries(components ?? {})) {
+    for (const [name, item] of Object.entries(items)) parts[`components.${kind}.${name}`] = item;
+  }
+  return Object.fromEntries(Object.entries(parts).map(([name, part]) =>
+    [name, createHash('sha256').update(JSON.stringify(part)).digest('hex').slice(0, 16)]));
+}
+
+// The projection drops both copies of the routes and the confidential metadata.
+// Check them first, including on rows that will not enter the static mirror.
 function consistentRoutes({ privacy, privacy_routes: routes, capabilities, confidential }) {
   if (privacy !== 'tee' && confidential !== undefined) return false;
   const copy = capabilities.privacy_routes;
@@ -267,7 +287,7 @@ export function renderAiGatewayMirror(openapi, models) {
   }
   const projected = models.data.filter(isStaticModel).map(projectModel).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (!projected.length) throw new Error('refusing to mirror an empty static catalog');
-  return `${JSON.stringify({ openapi, models: projected }, null, 2)}\n`;
+  return `${JSON.stringify({ openapi: projectOpenApi(openapi), openapi_sha256: fingerprintOpenApi(openapi), models: projected }, null, 2)}\n`;
 }
 
 const isStaticModel = (model) => model.privacy !== 'tee' && !model.id.endsWith('-confidential');
@@ -295,9 +315,7 @@ export function renderAiGatewayCatalog(mirror) {
   const fields = mirror.openapi.components?.schemas?.Model?.properties?.capabilities?.properties ?? {};
   const matrix = mirror.openapi['x-varity-capability-matrix'] ?? {};
   const models = mirror.models.filter(isStaticModel);
-  const operations = Object.entries(mirror.openapi.paths ?? {}).flatMap(([route, ops]) => Object.entries(ops)
-    .filter(([method]) => method !== 'parameters')
-    .map(([method, op]) => `- ${method.toUpperCase()} ${route}${op.summary ? `: ${op.summary}` : ''}`));
+  const operations = Object.entries(mirror.openapi.paths ?? {}).flatMap(([route, ops]) => Object.entries(ops).map(([method, op]) => `- ${method.toUpperCase()} ${route}${op.summary ? `: ${op.summary}` : ''}`));
   return [
     '## AI Gateway live contract snapshot',
     '',
@@ -349,22 +367,20 @@ function renderLlmsFull(pages, schema, aiGatewayMirror, creditPolicyMirror) {
   return `${renderHeader(pages, schema)}\n\n${sections.join('\n\n---\n\n')}\n`;
 }
 
-/** public/openapi.yaml is a deterministic pretty-print of the canonical mirror. */
-function renderOpenApi(mirrorText) {
-  return `${JSON.stringify(JSON.parse(mirrorText), null, 2)}\n`;
+/** public/openapi.yaml is a deterministic pretty-print of the live platform document. */
+async function fetchPlatformOpenApi(fetchImpl) {
+  return `${JSON.stringify(await fetchJson(CANONICAL_OPENAPI_URL, fetchImpl), null, 2)}\n`;
 }
 
-/** Compute every generated artifact in memory from sources checked into `root`. */
+/** Compute both llms files in memory from sources checked into `root`. */
 export function generate(root) {
   const creditPolicyMirror = JSON.parse(readText(join(root, CREDIT_POLICY_MIRROR_PATH)));
   const pages = loadPages(root, creditPolicyMirror);
   const schema = JSON.parse(readText(join(root, MCP_SCHEMA_PATH)));
-  const mirror = readText(join(root, OPENAPI_MIRROR_PATH));
   const aiGatewayMirror = JSON.parse(readText(join(root, AI_GATEWAY_MIRROR_PATH)));
   return {
     'public/llms.txt': renderLlmsIndex(pages, schema),
     'public/llms-full.txt': renderLlmsFull(pages, schema, aiGatewayMirror, creditPolicyMirror),
-    'public/openapi.yaml': renderOpenApi(mirror),
   };
 }
 
@@ -397,7 +413,7 @@ export function check(root) {
  */
 async function checkLive(root, fetchImpl = fetch) {
   const checks = [
-    () => checkPlatformOpenApiMirror(root, fetchImpl),
+    () => checkPlatformOpenApi(root, fetchImpl),
     () => checkAiGatewayMirror(root, fetchImpl),
     () => checkCreditPolicyMirror(root, fetchImpl),
     () => checkMcpReleaseMarker(root, fetchImpl),
@@ -413,18 +429,9 @@ async function checkLive(root, fetchImpl = fetch) {
   return errors;
 }
 
-async function checkPlatformOpenApiMirror(root, fetchImpl) {
-  const live = await fetchJson(CANONICAL_OPENAPI_URL, fetchImpl);
-  let stored;
-  try {
-    stored = JSON.parse(readText(join(root, OPENAPI_MIRROR_PATH)));
-  } catch (error) {
-    return [`could not read ${OPENAPI_MIRROR_PATH}: ${error.message}`];
-  }
-  if (JSON.stringify(live) !== JSON.stringify(stored)) {
-    return [
-      `${OPENAPI_MIRROR_PATH} is stale vs ${CANONICAL_OPENAPI_URL} (refresh with --refresh-mirror, then regenerate)`,
-    ];
+async function checkPlatformOpenApi(root, fetchImpl) {
+  if ((await fetchPlatformOpenApi(fetchImpl)) !== readText(join(root, OPENAPI_PATH))) {
+    return [`${OPENAPI_PATH} is stale vs ${CANONICAL_OPENAPI_URL} (refresh with --refresh-mirror)`];
   }
   return [];
 }
@@ -489,10 +496,6 @@ async function fetchAiGatewayMirror(fetchImpl) {
   return renderAiGatewayMirror(openapi, models);
 }
 
-export async function refreshAiGatewayMirror(root, fetchImpl = fetch) {
-  writeFileSync(join(root, AI_GATEWAY_MIRROR_PATH), await fetchAiGatewayMirror(fetchImpl));
-}
-
 /**
  * The credit-policy mirror body live pricing would produce now, or null while it
  * serves no readable credit_policy (absent, or null when the producer could not
@@ -506,16 +509,11 @@ export async function fetchCreditPolicyMirror(fetchImpl) {
 }
 
 async function refreshMirror(root, fetchImpl = fetch) {
-  const response = await fetchImpl(CANONICAL_OPENAPI_URL, {
-    headers: { accept: 'application/json' },
-  });
-  if (!response.ok) throw new Error(`${CANONICAL_OPENAPI_URL} returned HTTP ${response.status}`);
-  const body = await response.text();
-  JSON.parse(body); // fail before writing anything that is not valid JSON
-  // Every mirror is fetched before any is written.
+  // Everything is fetched before anything is written.
+  const platformOpenApi = await fetchPlatformOpenApi(fetchImpl);
   const aiGatewayMirror = await fetchAiGatewayMirror(fetchImpl);
   const creditPolicyMirror = await fetchCreditPolicyMirror(fetchImpl);
-  writeFileSync(join(root, OPENAPI_MIRROR_PATH), body);
+  writeFileSync(join(root, OPENAPI_PATH), platformOpenApi);
   writeFileSync(join(root, AI_GATEWAY_MIRROR_PATH), aiGatewayMirror);
   if (creditPolicyMirror !== null) writeFileSync(join(root, CREDIT_POLICY_MIRROR_PATH), creditPolicyMirror);
 }
@@ -531,7 +529,7 @@ async function main() {
   if (args.has('--refresh-mirror')) {
     await refreshMirror(root);
     update(root);
-    console.log(`refreshed ${OPENAPI_MIRROR_PATH} and regenerated artifacts`);
+    console.log(`refreshed ${OPENAPI_PATH} and the mirrors, and regenerated artifacts`);
     return;
   }
 

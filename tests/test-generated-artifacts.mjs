@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// Drift gate for the generated AI-facing artifacts. A stale public/llms.txt,
-// public/llms-full.txt or public/openapi.yaml must never reach main: this
-// regenerates each from its checked-in source in memory and fails on any byte
-// difference. Workspace concept ownership is routed by
+// Drift gate for the generated AI-facing artifacts. A stale public/llms.txt or
+// public/llms-full.txt must never reach main: this regenerates each from its
+// checked-in source in memory and fails on any byte difference. Workspace concept ownership is routed by
 // varity-engineering/architecture/CHANGE-IMPACT.md. Regenerate with:
 //   node tools/generate-ai-gateway-artifacts.mjs --update
 //
@@ -31,7 +30,7 @@ try {
 const mirror = JSON.parse(readFileSync(new URL('../contracts/ai-gateway.mirror.json', import.meta.url), 'utf8'));
 const full = readFileSync(new URL('../public/llms-full.txt', import.meta.url), 'utf8');
 
-const platform = JSON.parse(readFileSync(new URL('../contracts/openapi.platform.mirror.json', import.meta.url), 'utf8'));
+const platform = JSON.parse(readFileSync(new URL('../public/openapi.yaml', import.meta.url), 'utf8'));
 const homepage = readFileSync(new URL('../src/components/DocsHome.astro', import.meta.url), 'utf8');
 if (platform.paths?.['/deployments/{deployment_id}/domain']?.put
     && /custom domains[^.!?]*\bnot shipped\b/i.test(homepage)) {
@@ -310,7 +309,9 @@ if (!Array.isArray(mirror.models) || mirror.models.length === 0) {
 }
 const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1] ?? '';
 {
-  const standard = mirror.models.find((m) => m.privacy === 'private');
+  // A live row: the mirror's own row plus the privacy copy that validation reads.
+  const mirrored = mirror.models.find((m) => m.privacy === 'private');
+  const standard = { ...mirrored, capabilities: { ...mirrored.capabilities, privacy: 'private' } };
   const tee = { ...standard, id: 'a-confidential', privacy: 'tee', privacy_routes: ['tee'],
     capabilities: { ...standard.capabilities, privacy: 'tee', privacy_routes: ['tee'] } };
   const snapshot = (...data) => renderAiGatewayMirror(mirror.openapi, { data });
@@ -321,9 +322,35 @@ const catalogSnapshot = full.split('\n## AI Gateway live contract snapshot\n')[1
   }
   for (const change of [{ id: 'other' }, { privacy: 'anonymized',
     capabilities: { ...standard.capabilities, privacy: 'anonymized', privacy_routes: ['anonymized'] } },
-    { capabilities: { ...standard.capabilities, tool_calls: !standard.capabilities.tool_calls } },
-    { customer_pricing: { ...standard.customer_pricing, version: 'changed' } }]) {
-    if (snapshot({ ...standard, ...change }) === expected) errors.push('published model drift must change the mirror');
+    { context_window: -1 }, { max_completion_tokens: -1 },
+    ...['input_modalities', 'output_modalities', 'chat_completions', 'tool_calls', 'streaming_tool_calls', 'max_tools']
+      .map((field) => ({ capabilities: { ...standard.capabilities, [field]: 'changed' } })),
+    ...['status', 'unit', 'currency', 'input', 'output', 'cached_input', 'request', 'version']
+      .map((field) => ({ customer_pricing: { ...standard.customer_pricing, [field]: 'changed' } }))]) {
+    if (snapshot({ ...standard, ...change }) === expected) errors.push(`published model drift must change the mirror: ${JSON.stringify(change).slice(-80)}`);
+  }
+  if (snapshot({ ...standard, capabilities: { ...standard.capabilities, seed: 'changed' } }) !== expected) {
+    errors.push('a capability that no page prints must not enter the mirror');
+  }
+  // Pages also state request bounds and retention from the contract, so a change
+  // anywhere in it must show in the mirror, under the name of the part that moved.
+  const contract = { info: { title: 't', version: 'v' }, 'x-varity-data-handling': { retention_days: 30 },
+    paths: { '/v1/embeddings': { post: { summary: 's', requestBody: { maxItems: 2048 } } } },
+    components: { schemas: { Key: { maxLength: 80 } } } };
+  const fingerprints = (change) => {
+    const live = structuredClone(contract);
+    change(live);
+    return JSON.parse(renderAiGatewayMirror(live, { data: [standard] })).openapi_sha256 ?? {};
+  };
+  const before = fingerprints(() => {});
+  for (const [part, change] of [
+    ['x-varity-data-handling', (live) => { live['x-varity-data-handling'].retention_days = 31; }],
+    ['paths./v1/embeddings', (live) => { live.paths['/v1/embeddings'].post.requestBody.maxItems = 1; }],
+    ['components.schemas.Key', (live) => { live.components.schemas.Key.maxLength = 81; }],
+  ]) {
+    const after = fingerprints(change);
+    const moved = Object.keys(after).filter((name) => after[name] !== before[name]);
+    if (moved.join() !== part) errors.push(`contract drift in ${part} must move exactly its fingerprint (moved: ${moved.join() || 'none'})`);
   }
   for (const rows of [[tee], [standard, { ...tee, id: '' }], [standard, { ...tee, privacy: 'unknown' }],
     [standard, { ...tee, privacy: 'private' }], [standard, tee, tee],
@@ -438,20 +465,22 @@ const projected = projectModel({ id: 'm', privacy: 'private', context_window: 1,
   customer_pricing: { status: 'configured', version: 'v', observed_at: 'x' }, availability: {}, refreshed_at: 'x' });
 if (volatile.test(JSON.stringify(projected)) || projected.capabilities.tool_calls !== true
     || projected.customer_pricing.version !== 'v') {
-  errors.push('projectModel must drop only the volatile fields');
+  errors.push('projectModel must keep the printed fields and drop the volatile ones');
 }
 // --check-live reports every drift, not only the first: a stale AI Gateway
 // mirror must not hide an MCP release-marker mismatch behind it. The public
-// entry point runs with a stubbed fetch: the platform OpenAPI and credit policy
-// match their mirrors, the AI Gateway is unreachable, and npm names another version.
-{
+// entry point runs with a stubbed fetch: the credit policy matches its mirror,
+// the AI Gateway is unreachable, and npm names another version. The platform
+// OpenAPI matches public/openapi.yaml in the first run and differs in the second,
+// because only this check notices a hand edit of that file.
+for (const [platformChange, expectedErrors] of [[{}, 2], [{ openapi: 'changed' }, 3]]) {
   const stubFetch = `
     import { readFileSync } from 'node:fs';
     const stored = (path) => readFileSync(new URL(path, ${JSON.stringify(new URL('../', import.meta.url).href)}), 'utf8');
     const json = (body) => new Response(body, { status: 200 });
     globalThis.fetch = async (url) => {
       url = String(url);
-      if (url === 'https://varity.app/api/openapi.json') return json(stored('contracts/openapi.platform.mirror.json'));
+      if (url === 'https://varity.app/api/openapi.json') return json(JSON.stringify({ ...JSON.parse(stored('public/openapi.yaml')), ...${JSON.stringify(platformChange)} }));
       if (url.startsWith('https://ai.varity.app/')) throw new Error('unreachable in test');
       if (url === 'https://varity.app/api/pricing') return json(JSON.stringify({ credit_policy: JSON.parse(stored('contracts/credit-policy.mirror.json')).credit_policy }));
       if (url.startsWith('https://registry.npmjs.org/')) return json(JSON.stringify({ version: '0.0.0-live-check-test' }));
@@ -469,7 +498,9 @@ if (volatile.test(JSON.stringify(projected)) || projected.capabilities.tool_call
   if (!liveErrors.some((e) => e.includes('public/mcp-schema.json release marker') && e.includes('0.0.0-live-check-test'))) {
     errors.push(`checkLive must report the MCP release-marker mismatch even when the AI Gateway check fails (got ${JSON.stringify(liveErrors)})`);
   }
-  if (liveErrors.length !== 2) errors.push(`checkLive must report exactly the two injected drifts (got ${JSON.stringify(liveErrors)})`);
+  if (liveErrors.length !== expectedErrors || liveErrors.some((e) => e.startsWith('public/openapi.yaml is stale')) !== (expectedErrors === 3)) {
+    errors.push(`checkLive must report exactly the ${expectedErrors} injected drifts (got ${JSON.stringify(liveErrors)})`);
+  }
 }
 
 if (!ok || errors.length) {
@@ -479,5 +510,5 @@ if (!ok || errors.length) {
 }
 
 console.log(
-  'PASS generated AI gateway artifacts match their sources (public/llms.txt, public/llms-full.txt, public/openapi.yaml)'
+  'PASS generated AI gateway artifacts match their sources (public/llms.txt, public/llms-full.txt)'
 );
