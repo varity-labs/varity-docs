@@ -142,9 +142,9 @@ Important lifecycle semantics:
   storage, and persistent volume. Varity cannot restore it, so copy what you need
   first.
 - `varity_redeploy` and `varity_set_env` restart the app. An app with an
-  attached database or object storage
-  [stops for a short time](/deploy/databases/#updates-and-persistent-data); its
-  data is kept.
+  attached Postgres, MySQL, or MongoDB database, or object storage
+  [stops for a short time](/deploy/databases/#updates-and-persistent-data); the
+  data in that storage is kept.
 - A redeploy never builds newly pushed code: to ship pushed changes, call
   `varity_deploy` again with the same `app_name`. Do not do this for an app with
   [services you named](/deploy/auto-wired-services/#name-services-yourself): this tool

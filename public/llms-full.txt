@@ -2962,7 +2962,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables. The app restarts with the new values at the same URL. An app without stored data keeps serving until its replacement passes health and routing checks. An app with its own persistent volume, an attached database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. If another change to the app is still running, the answer is `409` [`deployment_update_in_progress`](/api/errors/#deployment_update_in_progress): wait for it to finish, then try again. A static site answers `409`: deploy it again with the same name and the new values.
+Update environment variables. The app restarts with the new values at the same URL. An app without stored data keeps serving until its replacement passes health and routing checks. An app with its own persistent volume, an attached Postgres, MySQL, or MongoDB database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); the data in that storage is kept. If another change to the app is still running, the answer is `409` [`deployment_update_in_progress`](/api/errors/#deployment_update_in_progress): wait for it to finish, then try again. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
@@ -3523,9 +3523,9 @@ Important lifecycle semantics:
   storage, and persistent volume. Varity cannot restore it, so copy what you need
   first.
 - `varity_redeploy` and `varity_set_env` restart the app. An app with an
-  attached database or object storage
-  [stops for a short time](/deploy/databases/#updates-and-persistent-data); its
-  data is kept.
+  attached Postgres, MySQL, or MongoDB database, or object storage
+  [stops for a short time](/deploy/databases/#updates-and-persistent-data); the
+  data in that storage is kept.
 - A redeploy never builds newly pushed code: to ship pushed changes, call
   `varity_deploy` again with the same `app_name`. Do not do this for an app with
   [services you named](/deploy/auto-wired-services/#name-services-yourself): this tool
@@ -4825,7 +4825,7 @@ VarityKit is a Python-based CLI that helps you deploy and manage applications. I
 | `varitykit app restart NAME` | Restart a web app on the same URL |
 | `varitykit app logs NAME` | Show the logs of a running web app, or why a build failed (`--limit 1000` for more lines). Static sites have no runtime logs |
 
-Setting variables, `redeploy`, and `restart` all restart the app. An app with its own persistent volume, an attached database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. Any other web app keeps serving until its replacement is ready.
+Setting variables, `redeploy`, and `restart` all restart the app. An app with its own persistent volume, an attached Postgres, MySQL, or MongoDB database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); the data in that storage is kept. Any other web app keeps serving until its replacement is ready.
 
 ### Machines (CPU and GPU virtual machines)
 
@@ -5044,7 +5044,7 @@ The MCP server cannot name services. If you named services for an app, deploy it
 
     Your app receives `DATABASE_URL` automatically.
 
-    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries. Add it with `--service redis`.
+    An in-memory key-value store for caching, sessions, and queues. Ideal for rate limiting, temporary data, and speeding up repeated queries. It has no persistent storage: [an update of the app can empty it](/deploy/databases/#updates-and-persistent-data). Add it with `--service redis`.
 
     Your app then receives `REDIS_URL`.
 
@@ -5376,9 +5376,11 @@ const db = process.env.DATABASE_URL;
 
 ## Updates and Persistent Data
 
-For a dynamic app with an attached database or other persistent storage, supported restarts, redeploys, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply such a change while keeping it, the change is refused.
+For a dynamic app with an attached Postgres, MySQL, or MongoDB database, object storage, or its own persistent volume, supported restarts, redeploys, environment changes, and AI Gateway attachment updates keep that storage. If Varity cannot apply such a change while keeping it, the change is refused.
 
-When you deploy new code or a new image, include the same services. If the new version leaves out a database or object storage, Varity refuses the deploy before anything changes, and the data stays. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
+Redis has no persistent storage: any restart, redeploy, or other update of the app can empty it, even when the app also has a database that keeps its data.
+
+When you deploy new code or a new image, include the same services. If the new version leaves out a Postgres, MySQL, or MongoDB database, or object storage, Varity refuses the deploy before anything changes, and the data stays. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. Varity finds a database only from its driver in your code. Name object storage, and any database you named before, [again for every new version](/deploy/auto-wired-services/#name-services-yourself).
 
 Updates can interrupt the app while a version starts. This protection does not undo changes your code makes to database data or schema. Files on temporary container disk may not survive an update.
 
@@ -5386,7 +5388,7 @@ Deleting an app also deletes the data it stores: its attached databases, object 
 
 ## Durability in Beta: Read This
 
-Auto-wired databases are real and your data survives container restarts within a deployment. They are **not** yet a managed database product: there are no automated backups, no high availability, and no point-in-time recovery. Do not store data you cannot afford to lose without your own backups.
+Auto-wired databases are real, and data in Postgres, MySQL, and MongoDB survives container restarts within a deployment. They are **not** yet a managed database product: there are no automated backups, no high availability, and no point-in-time recovery. Do not store data you cannot afford to lose without your own backups.
 
 What this means in practice:
 
@@ -6165,7 +6167,7 @@ configuration. Never put a secret in a public-prefixed variable.
 
 ## Updating an Existing App
 
-Changing environment variables restarts an existing dynamic app. Attached databases and persistent files follow the [same update protection](/deploy/databases/#updates-and-persistent-data): supported updates keep the storage or are refused. Follow the returned operation to its terminal state before treating the change as applied.
+Changing environment variables restarts an existing dynamic app. Attached Postgres, MySQL, and MongoDB databases and persistent files follow the [same update protection](/deploy/databases/#updates-and-persistent-data): supported updates keep the storage or are refused. Follow the returned operation to its terminal state before treating the change as applied.
 
 ## Troubleshooting
 
@@ -6944,7 +6946,7 @@ These aren't available in the current beta. Don't plan around them yet:
 
 Varity is in guided beta. For demos, side projects, and apps that tolerate beta, deploy freely. For **business-critical workloads or important customer data**, treat it as beta: bring your own external database for data you can't lose, and reach out so we can help size and monitor the deployment.
 
-- **Databases are real but beta.** Auto-wired databases work and data survives container restarts within a deployment, but this is not yet a managed database product with automated backups, high availability, or point-in-time recovery. See [Databases & Data](/deploy/databases/).
+- **Databases are real but beta.** Auto-wired databases work, and data in Postgres, MySQL, and MongoDB survives container restarts within a deployment, but this is not yet a managed database product with automated backups, high availability, or point-in-time recovery. See [Databases & Data](/deploy/databases/).
 - **Private repos:** the safest path for a private or unsupported app today is a prebuilt Docker image.
 - **Heavy or unusual workloads** (browser automation, large file/video processing, long-running jobs) may need a hand. Reach out via [Getting Help](/getting-started/getting-help/).
 
@@ -8491,6 +8493,9 @@ Take all three values from the machine's `access` block. There is no default use
 A CPU VM bills hourly and never costs more than its monthly maximum for
 compute in a month. Storage is billed separately.
 
+A machine that has started is charged for at least 2 hours, even if you delete
+it sooner. The quote shows this minimum charge as `authorization_usd`.
+
 The machine's `billing` block reports:
 
 - `state` is `pending`, `active`, or `stopped`.
@@ -8605,8 +8610,8 @@ are not independent assumptions.
 
 - The binding price is the quote accepted by the create request, not a catalog
   snapshot or a value copied from this page.
-- GPU machines carry the documented minimum authorization shown by the current
-  quote flow.
+- A machine that has started is charged for at least 2 hours, even if you delete
+  it sooner. The quote shows this minimum charge as `authorization_usd`.
 - Additional storage is not accepted for GPU machines.
 - Restart and soft reboot preserve the reservation and billing.
 

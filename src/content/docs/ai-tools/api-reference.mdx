@@ -219,7 +219,7 @@ curl https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
 ```
 
-Update environment variables. The app restarts with the new values at the same URL. An app without stored data keeps serving until its replacement passes health and routing checks. An app with its own persistent volume, an attached database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); its data is kept. If another change to the app is still running, the answer is `409` [`deployment_update_in_progress`](/api/errors/#deployment_update_in_progress): wait for it to finish, then try again. A static site answers `409`: deploy it again with the same name and the new values.
+Update environment variables. The app restarts with the new values at the same URL. An app without stored data keeps serving until its replacement passes health and routing checks. An app with its own persistent volume, an attached Postgres, MySQL, or MongoDB database, or object storage [stops for a short time](/deploy/databases/#updates-and-persistent-data); the data in that storage is kept. If another change to the app is still running, the answer is `409` [`deployment_update_in_progress`](/api/errors/#deployment_update_in_progress): wait for it to finish, then try again. A static site answers `409`: deploy it again with the same name and the new values.
 
 ```bash
 curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
