@@ -230,6 +230,8 @@ curl -X PATCH https://varity.app/api/deployments/$DEPLOYMENT_ID/env \
 
 Redeploy, restart, or delete. Redeploy and restart are the same operation: they start a fresh copy of the last successful release and do not build new commits. The app keeps serving or stops for a short time by the same rule as for environment variables, and `deployment_update_in_progress` means the same. A static site has no running process, so both answer `409`. To ship pushed code, or to change a static site, create the deployment again with the same name. An app with its own persistent volume cannot take a new version yet: deploy the new version under a new name. If you named `services`, [send the same ones again](/deploy/auto-wired-services/#name-services-yourself).
 
+Deleting an app also deletes the data it stores: its attached databases, object storage, and persistent volume. Varity cannot restore it, so copy what you need first.
+
 ```bash
 curl -X POST https://varity.app/api/deployments/$DEPLOYMENT_ID/redeploy \
   -H "Authorization: Bearer $VARITY_DEPLOY_KEY"
@@ -390,7 +392,7 @@ curl -X POST https://varity.app/api/machines \
   -d '{ ... }'
 ```
 
-Create and delete return `202`. List, read, and run bounded synchronous actions:
+Create and delete return `202`. Deleting a machine destroys its disk, so copy what you need first. List, read, and run bounded synchronous actions:
 
 ```bash
 curl https://varity.app/api/machines \
